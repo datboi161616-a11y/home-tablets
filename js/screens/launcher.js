@@ -5,9 +5,9 @@
 // on the shopping list, what's next on the calendar, tonight's dinner, the newest note). A
 // tap opens the app. The extra apps the household kept on (Settings) each have a card too.
 //
-// The household arranges it like a phone's home screen: "Rearrange" (or a long press on a
-// card), then drag a card to a new place, or onto another card to make a folder; "Done"
-// keeps it. A folder opens to its apps; while rearranging it can be renamed and apps taken
+// The household arranges it like a phone's home screen: press and hold a card and it
+// lifts; drag it to a new place, or onto another card to make a folder. "Done" (shown only
+// while rearranging) or a tap on an empty spot finishes. A folder opens to its apps; while rearranging it can be renamed and apps taken
 // back out. The arrangement is saved on this screen only (menu.layout.v1); an app added
 // later goes to the end, one switched off drops out.
 //
@@ -249,12 +249,14 @@ export function mount(el) {
     .lc-clock .d{font:500 16px Inter,sans-serif;color:#D9CDE8;white-space:nowrap}
     .lc-clock .t{font:500 30px/1.1 Outfit,sans-serif;white-space:nowrap}
     .lc-clock .t span+span{font-size:17px;margin-left:6px;color:#D9CDE8}
-    .lg-edit{margin-left:auto}
+    .lg-edit{margin-left:auto;visibility:hidden}
+    .lc-root.edit .lg-edit{visibility:visible}
     .lg-hint{flex:none;text-align:center;font:600 18px Inter,sans-serif;color:#FFE9A8;height:0;overflow:hidden}
     .lc-root.edit .lg-hint{height:26px;margin-top:8px}
     .lg-grid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);grid-gap:14px;padding:18px 40px 34px}
     .lg-grid.six{grid-template-columns:repeat(6,minmax(0,1fr))}
-    .lc-root.edit .lg-grid{touch-action:none;padding-top:10px}
+    .lg-grid{touch-action:none}
+    .lc-root.edit .lg-grid{padding-top:10px}
     .lg-card{border-radius:26px;position:relative;overflow:hidden;box-sizing:border-box;text-decoration:none;display:flex;flex-direction:column;border:0;padding:0;text-align:left;font-family:inherit;cursor:pointer;
       min-width:0;min-height:0;box-shadow:0 8px 16px rgba(0,0,0,.38),inset 0 1.5px 0 rgba(255,255,255,.32),inset 0 0 0 1.5px rgba(255,255,255,.1);color:#FFFFFF;-webkit-user-drag:none}
     .lg-card:active{transform:scale(.97)}
@@ -299,7 +301,7 @@ export function mount(el) {
   <div class="lc-root" data-root>
     <div class="lc-top">${topBar({
     title: 'Menu', back: '#/home', backLabel: '← Home', tone: 'dark',
-    right: `<button type="button" class="x-btn glass sm lg-edit" data-edit>Rearrange</button>
+    right: `<button type="button" class="x-btn white sm lg-edit" data-edit>Done</button>
       <div class="lc-clock"><div class="d" data-date>${c.date}</div><div class="t"><span data-time>${c.time}</span><span data-ampm${c.ampm ? '' : ' style="display:none"'}>${c.ampm}</span></div></div>`,
   })}</div>
     <div class="lg-hint" data-hint></div>
@@ -320,15 +322,15 @@ export function mount(el) {
   const folderHtml = (f) => `<button type="button" class="lg-card lg-folder" data-key="${esc(f.f)}" data-fcard="${esc(f.f)}">
       <div class="lg-minis">${f.apps.slice(0, 4).map((id) => `<span style="background:${byId[id].bg}">${artOf(id)}</span>`).join('')}</div>
       <div class="lg-cap"><div class="lg-head"><span class="lg-name">${esc(f.name)}</span></div><div class="lg-line">${plural(f.apps.length, 'app', 'apps')}</div></div></button>`;
-  function draw() {
+  // (Kept apart from draw(): a card being held must stay the same element while it is lifted.)
+  function chrome() {
     root.classList.toggle('edit', editing);
+    $('[data-hint]').textContent = editing ? hint || 'Drag it to move it. Drop it on another to make a folder.' : '';
+  }
+  function draw() {
+    chrome();
     grid.classList.toggle('six', items.length > 15);
     grid.innerHTML = items.map((it) => (typeof it === 'string' ? cardHtml(it) : folderHtml(it))).join('');
-    const b = $('[data-edit]');
-    b.textContent = editing ? 'Done' : 'Rearrange';
-    b.classList.toggle('white', editing);
-    b.classList.toggle('glass', !editing);
-    $('[data-hint]').textContent = editing ? hint || 'Drag an app to move it. Drop it on another to make a folder.' : '';
     const f = openId ? folderOf(openId) : null;
     if (!f) openId = '';
     $('[data-folder]').innerHTML = f ? `<div class="lg-shade" data-shade><div class="lg-sheet">
@@ -401,36 +403,36 @@ export function mount(el) {
     }).catch(() => {});
   });
 
-  // ---- rearranging: "Rearrange" or a long press, then drag ----
-  const setEditing = (on) => {
-    editing = on;
-    hint = '';
-    if (!on) keep();
-    draw();
-  };
-  $('[data-edit]').addEventListener('click', () => setEditing(!editing));
-  let drag = null;       // { el, key, x, y, moved, scale, over, zone }
-  let justHeld = false;  // the long press that started rearranging mustn't also open the app
+  // ---- rearranging: press and hold a card to lift it, then drag ----
+  const finish = () => { editing = false; hint = ''; keep(); draw(); };
+  $('[data-edit]').addEventListener('click', finish);
+  let drag = null;       // { el, key, x, y, moved, scale, over, zone, held }
   const clearMarks = () => { const m = grid.querySelectorAll('.into,.before,.after'); for (let k = 0; k < m.length; k++) m[k].classList.remove('into', 'before', 'after'); };
+  const lift = (t, x, y, pointerId, held) => {
+    drag = { el: t, key: t.getAttribute('data-key'), x, y, moved: false, scale: grid.getBoundingClientRect().width / grid.offsetWidth || 1, over: null, zone: '', held };
+    try { grid.setPointerCapture(pointerId); } catch (err) { /* older engines: the grid still gets the moves over itself */ }
+  };
   grid.addEventListener('pointerdown', (e) => {
     const t = e.target instanceof Element ? e.target.closest('.lg-card') : null;
-    if (!t || !grid.contains(t)) return;
-    justHeld = false;
-    if (!editing) {
-      // A long press on a card starts rearranging (the button does the same).
-      clearTimeout(holdTimer);
-      const at = { x: e.clientX, y: e.clientY };
-      holdTimer = setTimeout(() => { if (el.isConnected && drag === null && at.live !== false) { justHeld = true; setEditing(true); } }, 600);
-      drag = null;
-      grid.__hold = at;
-      return;
-    }
-    drag = { el: t, key: t.getAttribute('data-key'), x: e.clientX, y: e.clientY, moved: false, scale: grid.getBoundingClientRect().width / grid.offsetWidth || 1, over: null, zone: '' };
-    try { grid.setPointerCapture(e.pointerId); } catch (err) { /* older engines: the grid still gets the moves over itself */ }
+    if (!t || !grid.contains(t)) { if (editing && e.target === grid) finish(); return; } // a tap on an empty spot: done
+    if (editing) { lift(t, e.clientX, e.clientY, e.pointerId, false); return; }
+    // Held still for a moment: rearranging starts and this card is already in the hand.
+    clearTimeout(holdTimer);
+    const at = { x: e.clientX, y: e.clientY };
+    grid.__hold = at;
+    holdTimer = setTimeout(() => {
+      if (!el.isConnected || at.live === false || !t.isConnected) return;
+      editing = true;
+      hint = '';
+      chrome();
+      lift(t, at.x, at.y, e.pointerId, true);
+      t.classList.add('drag');
+      t.style.transform = 'scale(1.05)';
+    }, 450);
   });
   const stopHold = () => { if (grid.__hold) grid.__hold.live = false; clearTimeout(holdTimer); };
   grid.addEventListener('pointermove', (e) => {
-    if (grid.__hold && !editing && Math.abs(e.clientX - grid.__hold.x) + Math.abs(e.clientY - grid.__hold.y) > 14) stopHold();
+    if (grid.__hold && !drag && Math.abs(e.clientX - grid.__hold.x) + Math.abs(e.clientY - grid.__hold.y) > 14) stopHold();
     if (!drag) return;
     const dx = e.clientX - drag.x;
     const dy = e.clientY - drag.y;
@@ -460,7 +462,8 @@ export function mount(el) {
     drag = null;
     if (!d) return;
     clearMarks();
-    if (!d.moved) { if (folderOf(d.key)) { openId = d.key; draw(); } return; } // a tap while rearranging opens a folder
+    // Let go without moving: a tap while rearranging opens a folder (the hold that started it just puts the card down).
+    if (!d.moved) { if (!d.held && folderOf(d.key)) openId = d.key; draw(); return; }
     if (d.over) {
       const from = items.findIndex((it) => (typeof it === 'string' ? it : it.f) === d.key);
       const moved = items.splice(from, 1)[0];
@@ -482,7 +485,7 @@ export function mount(el) {
     const t = e.target instanceof Element ? e.target : null;
     if (!t) return;
     const c0 = t.closest('.lg-card');
-    if (c0 && (editing || justHeld)) { e.preventDefault(); justHeld = false; }
+    if (c0 && editing) e.preventDefault();
     const fc = t.closest('[data-fcard]');
     if (fc && !editing) { openId = fc.getAttribute('data-fcard'); draw(); return; }
     if (t.closest('[data-fclose]') || t.matches('[data-shade]')) { if (kb) kb.close(); openId = ''; draw(); return; }
