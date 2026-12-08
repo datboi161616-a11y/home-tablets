@@ -1,8 +1,7 @@
-// The Car screen's data: which paired Bluetooth stereo is the household's car, the home
-// address, and what the Android app says right now (Car.java):
+// The Car screen's data: which paired Bluetooth stereo is the household's car, and what the Android app says right now (Car.java):
 // is the car's stereo connected, is there internet (the phone's hotspot), GPS, Maps.
 // Saved on this screen only, like everything else.
-const KEY = 'car.v1'; // { car: { name, address }, home: '' }
+const KEY = 'car.v1'; // { car: { name, address } }
 
 const N = () => (window.TabletNative && window.TabletNative.carStatus ? window.TabletNative : null);
 /** On a kitchen display whose app is new enough (or the PC preview, with made-up answers). */
@@ -12,8 +11,8 @@ export const isPreview = () => !window.TabletNative;
 function read() {
   try {
     const d = JSON.parse(localStorage.getItem(KEY) || 'null') || {};
-    return { car: d.car && d.car.address ? d.car : null, home: String(d.home || '') };
-  } catch (e) { return { car: null, home: '' }; }
+    return { car: d.car && d.car.address ? d.car : null };
+  } catch (e) { return { car: null }; }
 }
 function write(d) {
   try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) { /* storage full */ }
@@ -22,7 +21,7 @@ function write(d) {
 export const load = read;
 export const isSetUp = () => !!read().car;
 export function setCar(device) { const d = read(); d.car = device ? { name: device.name, address: device.address } : null; write(d); }
-export function setHome(address) { const d = read(); d.home = String(address || '').trim().slice(0, 120); write(d); }
+
 /** What Android says now: { bluetooth, playing: [{name, address}], paired: [{name, address, audio}], gps, maps, online }. */
 export function status() {
   let s = null;
@@ -39,12 +38,6 @@ export function connected(s = status()) {
   return !!car && s.playing.some((p) => p.address === car.address);
 }
 
-/** Directions to an address or place ("" = just the map). False when Maps can't open. */
-export function openMaps(to) {
-  const t = String(to || '').trim();
-  if (!N() || !N().openMaps) return isPreview();
-  try { return !!N().openMaps(t); } catch (e) { return false; }
-}
 export const bluetoothSettings = () => { if (N() && N().bluetoothSettings) N().bluetoothSettings(); };
 export const wifiSettings = () => { if (window.TabletNative && window.TabletNative.wifiSettings) window.TabletNative.wifiSettings(); };
 

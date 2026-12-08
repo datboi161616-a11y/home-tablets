@@ -1,17 +1,16 @@
 // Kitchen display · Car: the screen riding along in the car, laid out like a car's own
 // screen: a dock down the left (the time, the car and internet lights, the three apps used
 // most, the way back to the kitchen Home) and big app icons. Every icon opens the real app
-// full screen (Maps, Spotify, Stremio…); "Home" asks Maps for directions home. Their sound
+// full screen (Maps, Spotify, Stremio…). Their sound
 // goes wherever Android is playing, which is the car's stereo once it's paired.
 //   #/car          the icons
 //   #/car/setup    getting ready, one step at a time: internet from a phone's hotspot,
-//                  pairing with the car's stereo, the home address, a last check
+//                  pairing with the car's stereo, a last check
 // When the car's stereo connects, this screen opens by itself (car-data.js, watchCar).
 import * as car from '../services/car-data.js';
 import { getApps, openApp, noteOpened, byUse, canUpdateApps, updateApps } from '../services/apps.js';
 import { topBar } from './ui.js';
 import { esc } from './kitchen-ui.js';
-import { keyFields } from './keyboard.js';
 import { clockTime } from '../services/display.js';
 
 const MUSIC = ['com.spotify.music', 'com.google.android.apps.youtube.music', 'com.pandora.android', 'com.amazon.mp3', 'com.audible.application'];
@@ -20,19 +19,17 @@ const STREMIO = 'com.stremio.one';
 // The icons, in order: these first (shown even before they're installed, to fetch them), then every other allowed app.
 const FIRST = [[MAPS, 'Maps', '#34A853'], ['com.spotify.music', 'Spotify', '#1DB954'], [STREMIO, 'Stremio', '#7B5BF5']];
 const GLYPH = {
-  home: '<svg viewBox="0 0 64 64" width="84" height="84" aria-hidden="true"><path d="M8 30L32 9l24 21" stroke="#FFF" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 30v24h34V30" fill="#FFF"/><rect x="27" y="38" width="10" height="16" rx="2" fill="#F59E0B"/></svg>',
   gear: '<svg viewBox="0 0 64 64" width="80" height="80" aria-hidden="true"><circle cx="32" cy="32" r="11" fill="none" stroke="#FFF" stroke-width="6"/><path d="M32 6v10M32 48v10M6 32h10M48 32h10M13.600 13.600l7 7M43.400 43.400l7 7M13.600 50.400l7-7M43.400 20.600l7-7" stroke="#FFF" stroke-width="6" stroke-linecap="round"/></svg>',
   grid: '<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><g fill="#FFF"><rect x="4" y="4" width="11" height="11" rx="3"/><rect x="18.500" y="4" width="11" height="11" rx="3"/><rect x="33" y="4" width="11" height="11" rx="3"/><rect x="4" y="18.500" width="11" height="11" rx="3"/><rect x="18.500" y="18.500" width="11" height="11" rx="3"/><rect x="33" y="18.500" width="11" height="11" rx="3"/><rect x="4" y="33" width="11" height="11" rx="3"/><rect x="18.500" y="33" width="11" height="11" rx="3"/><rect x="33" y="33" width="11" height="11" rx="3"/></g></svg>',
 };
 
-let stopKeys = null;
 let offData = null;
 let onBack = null;
 let tick = 0;
 
 export function mount(el, { args = [] } = {}) {
   let view = args[0] === 'setup' || !car.isSetUp() ? 'setup' : 'main';
-  let step = 'net';          // setup: net → pair → home → ready
+  let step = 'net';          // setup: net → pair → ready
   let note = '';
 
   el.innerHTML = `
@@ -61,8 +58,6 @@ export function mount(el, { args = [] } = {}) {
     .cv-msg{font:600 20px Inter,sans-serif;color:#FFD9A8;min-height:26px;text-align:center}
     .cv-q{font:600 36px/1.15 Outfit,sans-serif}
     .cv-sub{font:500 21px/1.45 Inter,sans-serif;color:#B9C8E0}
-    .cv-in{width:100%;min-height:68px;border-radius:18px;border:2px solid transparent;background:#FFFFFF;padding:0 20px;font:500 24px Inter,sans-serif;color:#12203A}
-    .cv-in.kb-on{border-color:#FF7A59}
     .cv-card{flex:1 1 0;min-height:0;border-radius:32px;background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.1);padding:36px 48px;display:flex;flex-direction:column;gap:16px}
     .cv-nav{display:flex;gap:12px;align-items:center;margin-top:auto}
     .cv-dev{width:100%;min-height:72px;border:0;border-radius:20px;background:rgba(255,255,255,.12);color:#FFFFFF;font:600 24px Inter,sans-serif;text-align:left;padding:0 24px;cursor:pointer;display:flex;align-items:center;gap:14px}
@@ -75,13 +70,10 @@ export function mount(el, { args = [] } = {}) {
     .cv-steps{display:flex;gap:6px;margin-left:auto}
     .cv-steps span{padding:8px 14px;border-radius:999px;font:600 15px Inter,sans-serif;color:#8FA2C2}
     .cv-steps span.on{background:rgba(255,255,255,.16);color:#FFFFFF}
-    .cv.kb-typing .cv-hide{display:none}
   </style>
   <div class="cv" data-root></div>`;
   const root = el.querySelector('[data-root]');
   const $ = (s) => el.querySelector(s);
-  if (stopKeys) stopKeys();
-  stopKeys = keyFields(el, { room: root, look: { panel: '#0E1830', go: '#FF7A59', goInk: '#FFFFFF' } });
 
   const musicApp = () => { const apps = getApps(); return MUSIC.map((p) => apps.find((a) => a.pkg === p)).filter(Boolean)[0] || null; };
   const say = (t) => { note = t; const m = $('[data-msg]'); if (m) m.textContent = t; };
@@ -101,8 +93,7 @@ export function mount(el, { args = [] } = {}) {
     const on = car.connected(s);
     const { first, rest, have } = icons();
     const tiles = first.map((a) => `<button class="cv-app${a.get ? ' get' : ''}" data-app="${esc(a.pkg)}"${a.get ? ' data-get' : ''}>${pic(a)}<span>${esc(a.label)}</span></button>`)
-      .concat([`<button class="cv-app" data-home>${pic({ label: 'Home', color: '#F59E0B', glyph: GLYPH.home })}<span>${d.home ? 'Take me home' : 'Home'}</span></button>`],
-        rest.slice(0, 3).map((a) => `<button class="cv-app" data-app="${esc(a.pkg)}">${pic(a)}<span>${esc(a.label)}</span></button>`),
+      .concat(rest.slice(0, 4).map((a) => `<button class="cv-app" data-app="${esc(a.pkg)}">${pic(a)}<span>${esc(a.label)}</span></button>`),
         [`<button class="cv-app" data-setup>${pic({ label: 'Set up', color: '#5B6478', glyph: GLYPH.gear })}<span>Set up</span></button>`]);
     const dock = byUse(have).slice(0, 3);
     const trouble = !s.online ? 'No internet: turn on your phone’s hotspot' : !on ? `Not connected to ${d.car ? d.car.name : 'the car'} yet` : !s.gps ? 'Location is off: the map can’t follow the road' : '';
@@ -120,7 +111,7 @@ export function mount(el, { args = [] } = {}) {
   }
 
   // ---- getting ready, one step at a time -----------------------------------------------
-  const STEPS = [['net', 'Internet'], ['pair', 'Your car'], ['home', 'Home'], ['ready', 'Ready']];
+  const STEPS = [['net', 'Internet'], ['pair', 'Your car'], ['ready', 'Ready']];
   function setupHtml() {
     const d = car.load();
     const s = car.status();
@@ -147,11 +138,6 @@ export function mount(el, { args = [] } = {}) {
         </div>
         <div class="cv-sub">A car plays from one device at a time: when you want the music from this screen, switch Bluetooth off on your phone.</div>
         <div class="cv-nav">${back}${d.car ? next() : ''}</div>`;
-    } else if (step === 'home') {
-      body = `<div class="cv-q">Where’s home?</div>
-        <div class="cv-sub cv-hide">The street address, so “Take me home” is one tap. You can skip this.</div>
-        <div data-f="home" class="cv-in" data-kbf="text" data-max="120" data-caps="words" data-gokey="Next" data-ph="12 Maple Street, Hartford">${esc(d.home)}</div>
-        <div class="cv-nav cv-hide">${back}${next(d.home ? 'Next →' : 'Skip')}</div>`;
     } else {
       const m = musicApp();
       const line = (ok, yes, no, fix) => `<div class="cv-line${ok ? '' : ' no'}"><i>${ok ? '✓' : '!'}</i>${ok ? yes : no}${ok ? '' : fix || ''}</div>`;
@@ -160,7 +146,6 @@ export function mount(el, { args = [] } = {}) {
         ${line(s.maps, 'Maps is here for directions', 'Maps isn’t on this screen', canUpdateApps() ? '<button data-store class="x-btn white sm">Open the Play Store</button>' : '')}
         ${line(!!m, `${esc(m ? m.label : '')} is here for music`, 'No music app yet: get Spotify from the Play Store', canUpdateApps() ? '<button data-store class="x-btn white sm">Open the Play Store</button>' : '')}
         ${line(s.gps, 'The map can follow the road', 'Location is switched off on this screen')}
-        ${line(!!d.home, `Home: ${esc(d.home)}`, 'No home address', '<button data-step="home" class="x-btn white sm">Add it</button>')}
         <div class="cv-sub">Next time the car is on, this screen connects to it and opens Car by itself.</div>
         <div class="cv-nav">${back}<button data-done class="x-btn accent" style="margin-left:auto">Done</button></div>`;
     }
@@ -170,28 +155,10 @@ export function mount(el, { args = [] } = {}) {
   function render() {
     root.className = view === 'setup' ? 'cv' : 'cv car';
     root.innerHTML = view === 'setup' ? setupHtml() : mainHtml();
-    if (stopKeys) stopKeys.rewire();
   }
-  const goHome = () => {
-    const h = car.load().home;
-    if (!h) { view = 'setup'; step = 'home'; render(); return; }
-    if (!car.openMaps(h)) { say('Maps couldn’t open. Set up shows what’s missing.'); return; }
-    if (car.isPreview()) say(`(On a kitchen display, Maps opens with directions to ${h}.)`);
-  };
-  const typed = (f) => { const b = $(`[data-f="${f}"]`); return b ? String(b.value || '').trim() : ''; };
-  const saveHome = () => { car.setHome(typed('home')); };
-
-  el.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter' || !(e.target.dataset && e.target.dataset.f === 'home')) return;
-    setTimeout(() => { saveHome(); step = 'ready'; render(); }, 0);
-  });
-  el.addEventListener('input', (e) => {
-    // (Setup's "Skip" becomes "Next" once an address is typed.)
-    if (view === 'setup' && e.target.dataset && e.target.dataset.f === 'home') { const b = $('[data-next]'); if (b) b.textContent = typed('home') ? 'Next →' : 'Skip'; }
-  });
   el.addEventListener('click', (e) => {
     const t = e.target instanceof Element ? e.target.closest('button') : null;
-    if (!t || t.closest('[data-kb]')) return;
+    if (!t) return;
     const d = t.dataset;
     note = '';
     if ('app' in d) {
@@ -200,12 +167,11 @@ export function mount(el, { args = [] } = {}) {
       if (openApp(d.app)) noteOpened(d.app); else say(car.isPreview() ? `(On a kitchen display, ${label} opens.)` : `${label} couldn’t open.`);
       return;
     }
-    if ('home' in d) { goHome(); return; }
     if ('setup' in d) { view = 'setup'; step = 'net'; }
     // ---- setup
     else if ('wifi' in d) { car.wifiSettings(); return; } else if ('bt' in d) { car.bluetoothSettings(); return; } else if ('store' in d) { updateApps(); return; }
-    else if ('dev' in d) { const p = car.status().paired.filter((x) => x.address === d.dev)[0]; if (p) car.setCar(p); step = 'home'; }
-    else if ('next' in d) { if (step === 'home') saveHome(); step = STEPS[Math.min(STEPS.length - 1, STEPS.findIndex((x) => x[0] === step) + 1)][0]; }
+    else if ('dev' in d) { const p = car.status().paired.filter((x) => x.address === d.dev)[0]; if (p) car.setCar(p); step = 'ready'; }
+    else if ('next' in d) { step = STEPS[Math.min(STEPS.length - 1, STEPS.findIndex((x) => x[0] === step) + 1)][0]; }
     else if ('prev' in d) step = STEPS[Math.max(0, STEPS.findIndex((x) => x[0] === step) - 1)][0];
     else if ('step' in d) step = d.step;
     else if ('done' in d) { if (!car.isSetUp()) { step = 'pair'; } else { view = 'main'; history.replaceState(null, '', '#/car'); } } else return;
@@ -213,8 +179,8 @@ export function mount(el, { args = [] } = {}) {
   });
 
   // The car connecting or dropping, a device paired, coming back from Android's settings:
-  // draw what's true now (never under somebody's typing).
-  const fresh = () => { if (el.isConnected && !el.querySelector('[data-kb]')) render(); };
+  // draw what's true now.
+  const fresh = () => { if (el.isConnected) render(); };
   if (offData) offData();
   offData = car.onChanged(fresh);
   if (onBack) document.removeEventListener('visibilitychange', onBack);
@@ -227,7 +193,6 @@ export function mount(el, { args = [] } = {}) {
 
 export function unmount() {
   clearInterval(tick);
-  if (stopKeys) { stopKeys(); stopKeys = null; }
   if (offData) { offData(); offData = null; }
   if (onBack) { document.removeEventListener('visibilitychange', onBack); onBack = null; }
 }
