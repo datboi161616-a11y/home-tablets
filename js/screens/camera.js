@@ -1,21 +1,22 @@
-// Camera: its own app (not part of the Gallery). Full-screen live viewfinder, Photo/Video.
-// What it takes is saved to this screen's Gallery.
+// Camera: its own app (not part of the Gallery), laid out like a phone's: the live picture
+// fills the screen, and one bar down the right holds everything: flip (front / back camera),
+// the shutter with PHOTO / VIDEO beside it, and the last shot as a small picture that opens
+// it in the Gallery. What it takes is saved to this screen's Gallery.
+//
+// A photo is taken with the camera's own photo mode (ImageCapture.takePhoto: the sensor's
+// full size), not copied out of the live picture; the live picture itself is kept light
+// (1280 x 720) so it stays smooth on the kitchen screens. A frame of the live picture is the
+// fallback where photo mode is missing or fails.
 //
 // The point of this screen is the remote group photo: your dashboard opens it on
 // the tablet (so your "their screen" picture shows the live camera), everyone gets
 // in frame, and you tap "Take photo" — a 3-2-1 countdown runs, then it snaps.
-// A "Camera on" badge and shutter sound mean nobody is ever filmed unawares.
+// A green dot while the camera is on and the shutter sound mean nobody is ever filmed unawares.
 import { profile } from '../config.js';
 import { savePhoto, saveVideo, isTablet, albumFull, ALBUM_MAX } from '../services/tablet-photos.js';
 import { C } from '../art.js';
 import { timeText } from '../services/display.js';
 import { backHref } from '../services/nav.js';
-
-// The self-timer for "Take photo": off, 3 or 10 seconds, so people can step back into the
-// picture. Remembered on this screen (it is the same household taking the next one).
-const TIMERS = [0, 3, 10];
-const TIMER_KEY = 'camera.timer';
-const rememberedTimer = () => { try { const n = +localStorage.getItem(TIMER_KEY); return TIMERS.indexOf(n) >= 0 ? n : 0; } catch (e) { return 0; } };
 
 // Camera picture for the screens without a live view (starting, unavailable). Drawn for the black
 // background: a dim halo, a slate camera. Never shown over the live picture.
@@ -67,6 +68,8 @@ function blobToBase64(blob) {
   });
 }
 
+const FACING_KEY = 'camera.facing'; // 'user' (front) or 'environment' (back), as last chosen
+
 // The apps that open the camera for a photo and want it back: #/camera/<app>[/<more>].
 const RETURNS = { gallery: '#/photos', manual: '#/manual', care: '#/care' };
 
@@ -81,108 +84,98 @@ export function mount(el, { args = [] } = {}) {
   el.innerHTML = `
   <style>
     .cam-root{position:absolute;top:0;right:0;bottom:0;left:0;background:#000;color:#fff;overflow:hidden;font-family:Inter,system-ui,sans-serif}
-    .cam-video{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
-    .cam-badge{position:absolute;top:28px;left:28px;display:flex;align-items:center;gap:10px;background:rgba(0,0,0,.5);padding:10px 18px;border-radius:999px;font-size:18px;font-weight:600}
-    .cam-rec{width:12px;height:12px;border-radius:50%;background:#FF3B30;animation:cam-pulse 1.4s infinite}
-    @keyframes cam-pulse{0%,100%{opacity:1}50%{opacity:.3}}
-    .cam-done{position:absolute;top:28px;right:28px}
-    .cam-shutter{position:absolute;left:50%;bottom:32px;transform:translateX(-50%);width:88px;height:88px;border-radius:50%;background:#fff;border:6px solid rgba(255,255,255,.5);cursor:pointer}
-    .cam-shutter:active{transform:translateX(-50%) scale(.92)}
-    .cam-shutter.rec{background:#FF3B30}
-    .cam-shutter.vid:not(.rec)::after{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:40px;height:40px;border-radius:50%;background:#FF3B30}
+    .cam-video{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%;object-fit:cover}
+    .cam-video.mirror{transform:scaleX(-1)}
+    .cam-x{position:absolute;top:24px;left:24px;width:64px;height:64px;border-radius:50%;background:rgba(0,0,0,.45);color:#fff;text-decoration:none;display:flex;align-items:center;justify-content:center;font-size:28px;line-height:1}
+    .cam-dot{position:absolute;top:50px;left:104px;width:12px;height:12px;border-radius:50%;background:#34C759}
+    .cam-bar{position:absolute;top:0;right:0;bottom:0;width:168px;background:rgba(0,0,0,.42);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:32px 0;box-sizing:border-box}
+    .cam-round{width:72px;height:72px;border-radius:50%;border:0;background:rgba(255,255,255,.16);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
+    .cam-mid{display:flex;flex-direction:column;align-items:center}
+    .cam-mode{display:flex;flex-direction:column;align-items:center}
+    .cam-mode button{border:0;background:transparent;color:#fff;font:700 17px Inter,sans-serif;letter-spacing:1.5px;min-height:56px;min-width:120px;cursor:pointer;opacity:.75}
+    .cam-mode button.on{color:#FFD60A;opacity:1}
+    .cam-shutter{width:100px;height:100px;border-radius:50%;background:transparent;border:6px solid #fff;cursor:pointer;position:relative;padding:0;margin:10px 0}
+    .cam-shutter::after{content:'';position:absolute;top:50%;left:50%;width:78px;height:78px;margin:-39px 0 0 -39px;border-radius:50%;background:#fff}
+    .cam-shutter:active::after{transform:scale(.9)}
+    .cam-shutter.vid::after{background:#FF3B30}
+    .cam-shutter.rec::after{width:38px;height:38px;margin:-19px 0 0 -19px;border-radius:9px;background:#FF3B30}
     .cam-shutter.wait{opacity:.4;pointer-events:none}
-    .cam-shutter.rec::after{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:28px;height:28px;border-radius:5px;background:#fff}
-    .cam-mode{position:absolute;left:50%;bottom:138px;transform:translateX(-50%);display:flex;gap:8px;background:rgba(0,0,0,.5);border-radius:999px;padding:5px}
-    .cam-mode button{border:0;background:transparent;color:#ccc;font-size:18px;font-weight:600;padding:0 28px;border-radius:999px;cursor:pointer;min-height:56px;font-family:inherit}
-    .cam-mode button.on{background:#fff;color:#111}
-    .cam-timer{position:absolute;left:50%;bottom:44px;margin-left:84px;border:0;background:rgba(0,0,0,.55);color:#fff;border-radius:999px;padding:0 22px;
-      min-height:64px;font-size:19px;font-weight:600;cursor:pointer;font-family:inherit;white-space:nowrap}
-    .cam-timer.on{background:#fff;color:#111}
-    .cam-time{position:absolute;left:50%;top:28px;transform:translateX(-50%);background:rgba(0,0,0,.5);padding:8px 16px;border-radius:999px;font-size:18px;font-weight:600;display:none}
-    .cam-time.soon{background:#C2491F}
-    .cam-ok{position:absolute;left:50%;top:28px;transform:translateX(-50%);background:#2F6B4F;color:#fff;padding:0 28px;border-radius:999px;font-size:22px;font-weight:700;
-      min-height:56px;display:flex;align-items:center;opacity:0;transition:opacity .3s;pointer-events:none;white-space:nowrap}
-    .cam-ok.bad{background:#C2491F}
+    .cam-last{width:84px;height:84px;border-radius:16px;border:2px solid rgba(255,255,255,.7);background:rgba(255,255,255,.1) center / cover no-repeat;display:block;box-sizing:border-box}
+    .cam-last.none{border-color:transparent;background:transparent;pointer-events:none}
+    .cam-time{position:absolute;left:50%;top:28px;margin-left:-84px;transform:translateX(-50%);background:#FF3B30;padding:8px 18px;border-radius:999px;font:700 20px Inter,sans-serif;font-variant-numeric:tabular-nums;display:none;white-space:nowrap}
     .cam-flash{position:absolute;top:0;right:0;bottom:0;left:0;background:#fff;opacity:0;pointer-events:none}
-    .cam-flash.go{animation:cam-flash .35s ease-out}
-    @keyframes cam-flash{0%{opacity:.9}100%{opacity:0}}
-    .cam-count{position:absolute;top:0;right:0;bottom:0;left:0;display:none;align-items:center;justify-content:center;font-size:220px;font-weight:700;text-shadow:0 4px 30px rgba(0,0,0,.6)}
-    .cam-saved{position:absolute;bottom:36px;left:28px;max-width:460px;background:rgba(0,0,0,.7);color:#fff;text-decoration:none;border-radius:18px;padding:12px 18px 12px 12px;display:none;gap:14px;align-items:center;font-size:18px;line-height:1.3;min-height:84px}
-    .cam-see{font-weight:700;text-decoration:underline;white-space:nowrap}
-    .cam-saved img{width:96px;height:72px;object-fit:cover;border-radius:10px;flex:none}
-    .cam-wait{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,.55);padding:14px 26px;border-radius:999px;font-size:22px;font-weight:600}
-    .cam-idle{position:absolute;left:50%;top:96px;transform:translateX(-50%);background:rgba(0,0,0,.7);padding:14px 26px;border-radius:999px;font-size:20px;font-weight:600;display:none;white-space:nowrap}
-    .cam-art{position:absolute;left:50%;top:50%;margin:-215px 0 0 -120px;pointer-events:none}
+    .cam-flash.go{animation:cam-flash .3s ease-out}
+    @keyframes cam-flash{0%{opacity:.85}100%{opacity:0}}
+    .cam-count{position:absolute;top:0;right:168px;bottom:0;left:0;display:none;align-items:center;justify-content:center;font-size:220px;font-weight:700;text-shadow:0 4px 30px rgba(0,0,0,.6)}
+    .cam-toast{position:absolute;left:50%;bottom:36px;margin-left:-84px;transform:translateX(-50%);background:rgba(0,0,0,.78);color:#fff;text-decoration:none;border-radius:999px;padding:0 26px;min-height:60px;display:none;align-items:center;gap:14px;font:600 20px Inter,sans-serif;white-space:nowrap}
+    .cam-toast b{text-decoration:underline}
+    .cam-wait{position:absolute;top:50%;left:50%;margin-left:-84px;transform:translate(-50%,-50%);background:rgba(0,0,0,.55);padding:14px 26px;border-radius:999px;font-size:22px;font-weight:600}
+    .cam-art{position:absolute;left:50%;top:50%;margin:-215px 0 0 -204px;pointer-events:none}
     .cam-msg{position:absolute;top:0;right:0;bottom:0;left:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;padding:40px;background:#000}
   </style>
   <div class="cam-root">
-    <video class="cam-video" data-video autoplay playsinline muted poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video>
-    <div class="cam-badge"><span class="cam-rec"></span>Camera on</div>
-    <a class="cam-done x-btn glass" href="${back()}">Done</a>
+    <video class="cam-video mirror" data-video autoplay playsinline muted poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video>
+    <a class="cam-x" href="${back()}" aria-label="Close the camera">✕</a>
+    <span class="cam-dot" title="The camera is on"></span>
     <div class="cam-time" data-time>0:00</div>
     <div class="cam-count" data-count></div>
     <div class="cam-flash" data-flash></div>
-    <div class="cam-ok" data-ok></div>
     <div class="cam-art" data-wait-art>${camArt()}</div>
     <div class="cam-wait" data-wait>Starting camera…</div>
-    <div class="cam-idle" data-idle></div>
-    <a class="cam-saved" data-saved href="#/photos/show/newest"><img data-thumb alt=""><span data-saved-text></span><span class="cam-see" data-see>See it in the Gallery ›</span></a>
-    <div class="cam-mode"><button data-m="photo" class="on">Photo</button><button data-m="video">Video</button></div>
-    <button class="cam-shutter wait" data-shutter aria-label="Take photo"></button>
-    <button class="cam-timer" data-timer></button>
+    <a class="cam-toast" data-toast></a>
+    <div class="cam-bar">
+      <button class="cam-round" data-flip aria-label="Switch between the front and back camera"><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-2.500h6L17 8h3v11H4z"/><path d="M9.500 12.500a2.800 2.800 0 0 1 5-1M14.500 14.500a2.800 2.800 0 0 1-5 1"/><path d="M14.700 9.800v1.900h-1.900M9.300 17.200v-1.900h1.900"/></svg></button>
+      <div class="cam-mid">
+        <div class="cam-mode"><button data-m="video">VIDEO</button></div>
+        <button class="cam-shutter wait" data-shutter aria-label="Take photo"></button>
+        <div class="cam-mode"><button data-m="photo" class="on">PHOTO</button></div>
+      </div>
+      <a class="cam-last none" data-last href="#/photos/show/newest" aria-label="See the last one in the Gallery"></a>
+    </div>
     <div class="cam-msg" data-msg></div>
   </div>`;
 
   const $ = (s) => el.querySelector(s);
   const video = $('[data-video]');
   const v = visit = {
-    stream: null, ready: false, queued: null, shooting: false, mode: 'photo',
-    recorder: null, recTimer: 0, recStart: 0, timers: [],
+    stream: null, ready: false, queued: null, shooting: false, saving: false, mode: 'photo',
+    recorder: null, recTimer: 0, recStart: 0, timers: [], still: null,
   };
   const live = () => visit === v;
   const later = (fn, ms) => { v.timers.push(setTimeout(() => { if (live()) fn(); }, ms)); };
 
-  let savedTimer = 0, okTimer = 0;
-  /**
-   * The box in the corner after a photo or video: what happened, a small copy, and a link.
-   * `link`: { href, label } (default: "See it in the Gallery"), or null for none.
-   * `stay`: keep it up (used while a video is still being saved).
-   */
-  function showSaved(text, thumb, ok = true, link, stay) {
-    // (Nothing to say when it worked: the big word at the top says so, the link says where.)
-    const words = $('[data-saved-text]');
-    words.textContent = text;
-    words.style.display = text ? '' : 'none';
-    const img = $('[data-thumb]');
-    img.style.display = thumb ? '' : 'none';
-    if (thumb) img.src = thumb;
-    // "See it in the Gallery" opens the Gallery's big viewer on the newest one: this one.
-    const to = link === undefined ? (ok ? { href: '#/photos/show/newest', label: 'See it in the Gallery ›' } : null) : link;
-    const box = $('[data-saved]');
-    const see = $('[data-see]');
-    see.style.display = to ? '' : 'none';
-    if (to) { see.textContent = to.label; box.setAttribute('href', to.href); }
-    box.style.pointerEvents = to ? '' : 'none';
-    box.style.display = 'flex';
-    clearTimeout(savedTimer);
-    if (!stay) {
-      savedTimer = setTimeout(() => { if (live()) box.style.display = 'none'; }, 7000);
-      v.timers.push(savedTimer);
-    }
-  }
-  // ...and a big, plain word at the top that can be read from across the room.
-  function flashWord(text, bad) {
-    const ok = $('[data-ok]');
-    ok.textContent = text;
-    ok.classList.toggle('bad', !!bad);
-    ok.style.opacity = '1';
-    clearTimeout(okTimer);
-    okTimer = setTimeout(() => { if (live()) ok.style.opacity = '0'; }, 2500);
-    v.timers.push(okTimer);
+  // A word along the bottom, only when something needs saying (a full Gallery, a photo that
+  // couldn't be kept, a video being put away). `link`: { href, label } to tap; `stay`: keep it up.
+  let toastTimer = 0;
+  function toast(text, link, stay) {
+    const box = $('[data-toast]');
+    box.innerHTML = `<span>${text}</span>${link ? `<b>${link.label}</b>` : ''}`;
+    if (link) box.setAttribute('href', link.href); else box.removeAttribute('href');
+    box.style.pointerEvents = link ? '' : 'none';
+    box.style.display = text ? 'flex' : 'none';
+    clearTimeout(toastTimer);
+    if (!stay) { toastTimer = setTimeout(() => { if (live()) box.style.display = 'none'; }, 6000); v.timers.push(toastTimer); }
   }
   // Nothing more fits in the album: say so plainly and offer the way to make room.
   const FULL_TEXT = `The Gallery is full (${ALBUM_MAX})`;
   const MAKE_ROOM = { href: '#/photos/choose', label: 'Make room ›' };
+
+  // The last shot, small, in the corner of the bar: a copy of the live picture at that moment
+  // (never the full-size photo: far too big to shrink for a thumbnail on these screens).
+  function showLast() {
+    try {
+      const c = document.createElement('canvas');
+      c.width = 168; c.height = 168;
+      const g = c.getContext('2d');
+      const side = Math.min(video.videoWidth, video.videoHeight);
+      if (facing === 'user') { g.translate(c.width, 0); g.scale(-1, 1); }
+      g.drawImage(video, (video.videoWidth - side) / 2, (video.videoHeight - side) / 2, side, side, 0, 0, c.width, c.height);
+      const box = $('[data-last]');
+      box.style.backgroundImage = `url("${c.toDataURL('image/jpeg', 0.7)}")`;
+      box.classList.remove('none');
+      if (returnAfterSave) box.style.pointerEvents = 'none';
+    } catch (err) { log('thumbnail failed ' + err); }
+  }
 
   function setWaiting(on) {
     $('[data-wait]').style.display = on ? '' : 'none';
@@ -206,30 +199,34 @@ export function mount(el, { args = [] } = {}) {
   }
 
   // ---- start the camera (stop it if we've already left) ----
-  const VIDEO = { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1080 } };
+  // Which camera: the front one (facing the kitchen) unless the back one was chosen last time.
+  let facing = (() => { try { return localStorage.getItem(FACING_KEY) === 'environment' ? 'environment' : 'user'; } catch (e) { return 'user'; } })();
   const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
   async function startCamera() {
-    log('opening camera');
+    log('opening camera (' + facing + ')');
     $('[data-msg]').style.display = 'none';
     setWaiting(true);
-    if (v.stream) { v.stream.getTracks().forEach((t) => t.stop()); v.stream = null; v.ready = false; }
+    if (v.stream) { v.stream.getTracks().forEach((t) => t.stop()); v.stream = null; v.ready = false; v.still = null; }
+    video.classList.toggle('mirror', facing === 'user'); // the front camera shows like a mirror, as phones do
     try {
       // Camera only. The microphone is switched on just while a video is recording.
-      const stream = await navigator.mediaDevices.getUserMedia({ video: VIDEO, audio: false });
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
       if (!live()) { stream.getTracks().forEach((t) => t.stop()); return; } // left already
       v.stream = stream;
       video.srcObject = stream;
       if (video.play) video.play().catch(() => {});
       log('camera stream started');
+      // The camera's photo mode, for full-size photos (where the browser has it).
+      try { v.still = window.ImageCapture ? new window.ImageCapture(stream.getVideoTracks()[0]) : null; } catch (err) { v.still = null; }
       // "Ready" = the live picture has a size. Check directly instead of relying on events.
       const started = Date.now();
       const poll = setInterval(() => {
-        if (!live()) { clearInterval(poll); return; }
+        if (!live() || v.stream !== stream) { clearInterval(poll); return; }
         if (video.videoWidth > 0) {
           clearInterval(poll);
           v.ready = true;
           setWaiting(false);
-          log('camera ready ' + video.videoWidth + 'x' + video.videoHeight);
+          log('camera ready ' + video.videoWidth + 'x' + video.videoHeight + (v.still ? ' (photo mode)' : ' (no photo mode)'));
           if (v.queued) { const q = v.queued; v.queued = null; q(); } // a remote request was waiting
         } else if (Date.now() - started > 15000) {
           clearInterval(poll);
@@ -244,6 +241,8 @@ export function mount(el, { args = [] } = {}) {
       if (!live()) return;
       const why = (err && err.name) || '';
       log('camera unavailable: ' + why);
+      // A screen with no back camera: the front one again, quietly.
+      if (facing === 'environment' && /NotFound|DevicesNotFound|Overconstrained/.test(why)) { facing = 'user'; startCamera(); return; }
       // Say which of the usual reasons it is, so the person knows whether trying again can help.
       if (!isTablet()) showProblem('Open this on the kitchen screen to use its camera.', 'No camera here');
       else if (/NotAllowed|Security|PermissionDenied/.test(why)) showProblem('The screen hasn’t been allowed to use its camera. Switch the screen off and on again and choose “Allow” when it asks.', 'The camera isn’t allowed');
@@ -253,22 +252,25 @@ export function mount(el, { args = [] } = {}) {
     }
   }
   startCamera();
+  $('[data-flip]').onclick = () => {
+    if (v.recorder || v.shooting || v.saving) return; // not in the middle of a shot
+    facing = facing === 'user' ? 'environment' : 'user';
+    try { localStorage.setItem(FACING_KEY, facing); } catch (e) { /* fine for this visit */ }
+    startCamera();
+  };
 
   // ---- switch off by itself when nobody's using it ----
   let idleAt = Date.now();
-  const touched = () => { idleAt = Date.now(); $('[data-idle]').style.display = 'none'; };
+  let idleShown = false;
+  const touched = () => { idleAt = Date.now(); if (idleShown) { idleShown = false; toast(''); } };
   el.addEventListener('pointerdown', touched, true);
   el.addEventListener('touchstart', touched, true);
   const idlePoll = setInterval(() => {
     if (!live()) return;
     if (v.recorder || v.shooting || (v.queued && v.stream)) { idleAt = Date.now(); return; }
     const left = Math.ceil((idleAt + IDLE_MS - Date.now()) / 1000);
-    const box = $('[data-idle]');
     if (left <= 0) { log('switched off: not used'); location.hash = back(); }
-    else if (left <= IDLE_WARN_S && v.stream) {
-      box.style.display = 'block';
-      box.textContent = `Camera turning off in ${left}… tap to keep it on`;
-    }
+    else if (left <= IDLE_WARN_S && v.stream) { idleShown = true; toast(`Camera turning off in ${left}… tap to keep it on`, null, true); }
   }, 1000);
   v.timers.push(idlePoll);
 
@@ -278,29 +280,40 @@ export function mount(el, { args = [] } = {}) {
     if (v.ready) fn(); else v.queued = fn;
   };
 
-  function capture() {
-    if (!v.ready || !video.videoWidth) { log('capture skipped: camera not ready'); return; }
+  // The photo itself: the camera's photo mode (full size), else a frame of the live picture.
+  async function still() {
+    if (v.still) {
+      try {
+        const blob = await withTimeout(v.still.takePhoto(), 6000);
+        if (blob && blob.size && /jpe?g/i.test(blob.type || 'image/jpeg')) return { jpeg: await blobToBase64(blob), how: 'photo mode ' + Math.round(blob.size / 1024) + ' KB' };
+      } catch (err) { log('photo mode failed (' + (err && (err.name || err.message)) + '): using the live picture'); }
+    }
+    const c = document.createElement('canvas');
+    c.width = video.videoWidth; c.height = video.videoHeight;
+    c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
+    return { jpeg: c.toDataURL('image/jpeg', 0.92), how: 'live picture ' + c.width + 'x' + c.height };
+  }
+  async function capture() {
+    if (!v.ready || !video.videoWidth || v.saving) { log('capture skipped: camera not ready'); return; }
     // Full already: don't flash and click as if it worked.
-    if (albumFull()) { showSaved(FULL_TEXT, null, false, MAKE_ROOM); flashWord('Not saved', true); return; }
-    let jpeg = '';
-    try {
-      const c = document.createElement('canvas');
-      c.width = video.videoWidth; c.height = video.videoHeight;
-      c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
-      jpeg = c.toDataURL('image/jpeg', 0.9);
-    } catch (err) { log('capture failed ' + err); }
-    const ok = !!jpeg && (savePhoto(jpeg, `Photo · ${stamp()}`) || !isTablet());
-    log('photo ' + video.videoWidth + 'x' + video.videoHeight + ' saved=' + ok);
+    if (albumFull()) { toast(FULL_TEXT, MAKE_ROOM); return; }
+    v.saving = true;
+    // The click, the flash and the small picture come at once; the full-size photo is put away behind them.
     shutterSound();
     const flash = $('[data-flash]');
     flash.classList.remove('go'); void flash.offsetWidth; flash.classList.add('go');
-    if (ok) {
-      showSaved('', jpeg, true, returnAfterSave ? null : undefined);
-      flashWord('✓ Photo saved');
-      if (returnAfterSave) later(() => { location.hash = back(); }, 1200);
-    }
-    else if (albumFull()) { showSaved(FULL_TEXT, jpeg || null, false, MAKE_ROOM); flashWord('Not saved', true); }
-    else { showSaved('Please try again', jpeg || null, false); flashWord('Not saved', true); }
+    showLast();
+    let ok = false;
+    try {
+      const shot = await still();
+      ok = savePhoto(shot.jpeg, `Photo · ${stamp()}`) || !isTablet();
+      log('photo (' + shot.how + ') saved=' + ok);
+    } catch (err) { log('capture failed ' + err); }
+    v.saving = false;
+    if (!live()) return;
+    if (ok) { if (returnAfterSave) later(() => { location.hash = back(); }, 900); return; }
+    $('[data-last]').classList.add('none');
+    if (albumFull()) toast(FULL_TEXT, MAKE_ROOM); else toast('That one wasn’t saved. Please try again');
   }
 
   function endCountdown() {
@@ -309,11 +322,12 @@ export function mount(el, { args = [] } = {}) {
     v.shooting = false;
   }
 
+  // A countdown first (from the dashboard, so everyone can get in the picture), then the photo.
   function shoot(countdown) {
     if (v.shooting) return;
     v.shooting = true;
     const countEl = $('[data-count]');
-    const run = v.counting = {}; // tapping the button again during the countdown stops it
+    const run = v.counting = {}; // tapping the button during the countdown stops it
     const tick = (n) => {
       if (v.counting !== run) return;
       if (n > 0) {
@@ -327,31 +341,15 @@ export function mount(el, { args = [] } = {}) {
     tick(countdown);
   }
 
-  // ---- the self-timer button (photo mode only) ----
-  let timerSecs = rememberedTimer();
-  function renderTimer() {
-    const b = $('[data-timer]');
-    b.textContent = timerSecs ? `⏱ ${timerSecs} s timer` : '⏱ Timer off';
-    b.classList.toggle('on', !!timerSecs);
-    b.style.display = v.mode === 'photo' ? '' : 'none';
-    b.setAttribute('aria-label', timerSecs ? `Self-timer: ${timerSecs} seconds. Tap to change` : 'Self-timer off. Tap to change');
-  }
-  $('[data-timer]').onclick = () => {
-    timerSecs = TIMERS[(TIMERS.indexOf(timerSecs) + 1) % TIMERS.length];
-    try { localStorage.setItem(TIMER_KEY, String(timerSecs)); } catch (e) { /* fine for this visit */ }
-    renderTimer();
-  };
-  renderTimer();
-
   const fmt = (ms) => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
   async function startRec() {
     if (!v.ready || v.recorder || v.starting) return;
     const type = ['video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']
       .find((t) => window.MediaRecorder && MediaRecorder.isTypeSupported(t));
-    if (!type) { showSaved('Video isn’t supported on this screen', null, false); return; }
+    if (!type) { toast('Video isn’t supported on this screen'); return; }
     // A whole minute of filming that then can't be kept would be a sad surprise: say so first.
-    if (albumFull()) { showSaved(FULL_TEXT, null, false, MAKE_ROOM); flashWord('Not recording', true); return; }
+    if (albumFull()) { toast(FULL_TEXT, MAKE_ROOM); return; }
     v.starting = true;
     // Switch the microphone on just for this clip. If it can't open, record without sound.
     const mic = navigator.mediaDevices.getUserMedia({ audio: true, video: false });
@@ -371,18 +369,17 @@ export function mount(el, { args = [] } = {}) {
     rec.onstop = async () => {
       // Save even if they already left the screen; only touch the UI if they're still here.
       // A minute of video takes a few seconds to put away: say so, so nobody thinks it's lost.
-      if (live()) showSaved('Saving the video…', null, false, null, true);
+      if (live()) toast('Saving the video…', null, true);
       try {
         const b64 = await blobToBase64(new Blob(chunks, { type }));
         const ok = saveVideo(b64, `Video · ${stamp()}`);
         log('video ' + Math.round(b64.length * 0.75 / 1024) + ' KB saved=' + ok);
         if (!live()) return;
-        if (ok || !isTablet()) { showSaved('', null, true); flashWord('✓ Video saved'); }
-        else if (albumFull()) { showSaved(FULL_TEXT, null, false, MAKE_ROOM); flashWord('Video not saved', true); }
-        else { showSaved('It may be too big: try a shorter one', null, false); flashWord('Video not saved', true); }
+        if (ok || !isTablet()) toast('');
+        else { $('[data-last]').classList.add('none'); toast(albumFull() ? FULL_TEXT : 'The video wasn’t saved. It may be too long: try a shorter one', albumFull() ? MAKE_ROOM : null); }
       } catch (err) {
         log('video save failed ' + err);
-        if (live()) { showSaved('Please try again', null, false); flashWord('Video not saved', true); }
+        if (live()) { $('[data-last]').classList.add('none'); toast('The video wasn’t saved. Please try again'); }
       }
     };
     rec.start(1000);
@@ -390,16 +387,14 @@ export function mount(el, { args = [] } = {}) {
     v.recStart = Date.now();
     shutterSound();
     $('[data-shutter]').classList.add('rec');
-    $('[data-time]').textContent = `0:00 / ${fmt(MAX_VIDEO_MS)}`;
+    $('[data-time]').textContent = '0:00';
     $('[data-time]').style.display = 'block';
     v.recTimer = setInterval(() => {
       if (!live()) return;
       const took = Date.now() - v.recStart;
       const left = Math.ceil((MAX_VIDEO_MS - took) / 1000);
-      // The last ten seconds turn red and count down, so it doesn't stop by surprise.
-      const t = $('[data-time]');
-      t.textContent = left <= 10 ? `${fmt(took)} / ${fmt(MAX_VIDEO_MS)} · stops in ${Math.max(0, left)}` : `${fmt(took)} / ${fmt(MAX_VIDEO_MS)}`;
-      t.classList.toggle('soon', left <= 10);
+      // The last ten seconds count down, so it doesn't stop by surprise.
+      $('[data-time]').textContent = left <= 10 ? `${fmt(took)} · stops in ${Math.max(0, left)}` : fmt(took);
       if (took >= MAX_VIDEO_MS) stopRec();
     }, 250);
   }
@@ -407,29 +402,28 @@ export function mount(el, { args = [] } = {}) {
   function stopRec() {
     if (!v.recorder) return;
     clearInterval(v.recTimer);
+    showLast(); // the clip's last moment is its small picture
     try { v.recorder.stop(); } catch { /* already stopped */ }
     v.recorder = null;
     if (v.mic) { v.mic.getTracks().forEach((t) => t.stop()); v.mic = null; } // microphone off again
     $('[data-shutter]').classList.remove('rec');
     $('[data-time]').style.display = 'none';
-    $('[data-time]').classList.remove('soon');
   }
 
   function setMode(m) {
     if (v.recorder) stopRec();
     if (v.counting) endCountdown(); // switching to video stops a photo countdown
     v.mode = m;
-    renderTimer();
     el.querySelectorAll('[data-m]').forEach((b) => b.classList.toggle('on', b.dataset.m === m));
-    // Video mode shows a red record dot on the button, so it's clear it films rather than snaps.
+    // Video shows a red button, so it's clear it films rather than snaps.
     const btn = $('[data-shutter]');
     btn.classList.toggle('vid', m === 'video');
     btn.setAttribute('aria-label', m === 'video' ? 'Start recording' : 'Take photo');
   }
 
   $('[data-shutter]').onclick = () => {
-    if (v.mode === 'photo' && v.counting) { endCountdown(); flashWord('Timer stopped', true); }
-    else if (v.mode === 'photo') shoot(timerSecs);
+    if (v.mode === 'photo' && v.counting) endCountdown();
+    else if (v.mode === 'photo') capture();
     else if (v.recorder) stopRec();
     else startRec();
   };
