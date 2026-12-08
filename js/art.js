@@ -27,7 +27,7 @@ const tree = (x, y, h = 50, c = C.green) => `<path d="M${x} ${y}l${h * 0.36} ${-
 const steam = (xs, y, c = C.peach) => xs.map((x) => `<path d="M${x} ${y}q-10 14 0 26q10 12 0 26" fill="none" stroke="${c}" stroke-width="5" stroke-linecap="round" opacity="0.85"/>`).join('');
 const cloudShape = (x, y, s, c) => `<path transform="translate(${x} ${y}) scale(${s})" d="M6 40a14 14 0 0 1 6-27a20 20 0 0 1 38 3a13 13 0 0 1 4 24z" fill="${c}"/>`;
 
-// ---------- App menu tiles (285 x 170 scenes) ----------
+// ---------- App menu tiles (285 x 170 scenes): the picture on each card of the Menu ----------
 const TILE = '0 0 285 170';
 export const tileArt = {
   home: () => svg(TILE, `
@@ -89,6 +89,67 @@ export const tileArt = {
   plan: () => svg(TILE, `<rect width="285" height="170" fill="#EEF4EF"/>
     ${[56, 116, 176].map((x, i) => `<ellipse cx="${x + 26}" cy="104" rx="30" ry="30" fill="#FFF"/><ellipse cx="${x + 26}" cy="104" rx="20" ry="20" fill="${[C.cream, C.mint, C.peach][i]}"/>`).join('')}
     <circle cx="80" cy="100" r="6" fill="${C.gold}"/><circle cx="142" cy="104" r="7" fill="${C.green}"/><circle cx="204" cy="100" r="6" fill="${C.accent}"/>`),
+  convert: () => svg(TILE, `<rect width="285" height="170" fill="#EFEFF8"/>
+    <path d="M62 52h70l-8 92H70z" fill="#FFF"/><path d="M132 62h14a10 10 0 0 1 10 10v22a10 10 0 0 1-10 10h-18" fill="none" stroke="#FFF" stroke-width="9"/>
+    <path d="M66 92h62l-4 52H70z" fill="${C.sky}"/><path d="M74 70h16M74 84h10M74 106h16M74 120h10" stroke="${C.blue}" stroke-width="4" stroke-linecap="round"/>
+    <path d="M168 96h30M190 86l10 10-10 10" fill="none" stroke="${C.plum}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="206" y="118" width="56" height="26" rx="8" fill="${C.ink3}"/><rect x="200" y="104" width="68" height="12" rx="6" fill="${C.cloud}"/>
+    <circle cx="234" cy="131" r="8" fill="#FFF"/><path d="M234 131l4-5" stroke="${C.accent}" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="222" cy="92" r="11" fill="${C.accent}"/><circle cx="244" cy="94" r="9" fill="${C.gold}"/>`),
+  settings: () => svg(TILE, `<rect width="285" height="170" fill="#EEEFF2"/>
+    <g transform="translate(128 92)"><g fill="${C.ink3}">${[0, 45, 90, 135, 180, 225, 270, 315].map((a) => `<rect x="-11" y="-60" width="22" height="26" rx="6" transform="rotate(${a})"/>`).join('')}</g>
+      <circle r="44" fill="${C.ink3}"/><circle r="18" fill="#EEEFF2"/></g>
+    <g transform="translate(206 60)"><g fill="${C.accent}">${[0, 60, 120, 180, 240, 300].map((a) => `<rect x="-6" y="-32" width="12" height="14" rx="3" transform="rotate(${a})"/>`).join('')}</g>
+      <circle r="23" fill="${C.accent}"/><circle r="9" fill="#EEEFF2"/></g>`),
+  bills: () => svg(TILE, `<rect width="285" height="170" fill="#EAF3EE"/>
+    <path d="M86 24h94v122l-12-9-12 9-12-9-12 9-12-9-11 9-11-9z" fill="#FFF"/>
+    <path d="M102 50h62M102 68h62M102 86h40" stroke="#C9D8D0" stroke-width="6" stroke-linecap="round"/><path d="M102 112h62" stroke="${C.green}" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="198" cy="106" r="34" fill="${C.green}"/><path d="M183 106l11 11 20-22" fill="none" stroke="#FFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>`),
+  chores: () => svg(TILE, `<rect width="285" height="170" fill="#EAF0F8"/>
+    <rect x="80" y="26" width="112" height="128" rx="12" fill="#FFF"/><rect x="112" y="16" width="48" height="22" rx="8" fill="${C.ink3}"/>
+    ${[58, 90, 122].map((y, i) => `<rect x="96" y="${y}" width="22" height="22" rx="6" fill="${i < 2 ? C.blue : '#DCE4EF'}"/>${i < 2 ? `<path d="M101 ${y + 11}l5 5 8-9" fill="none" stroke="#FFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>` : ''}<path d="M128 ${y + 11}h48" stroke="#C5D0DF" stroke-width="6" stroke-linecap="round"/>`).join('')}
+    <path d="M214 62l10 86" stroke="${C.mustard}" stroke-width="8" stroke-linecap="round"/><path d="M204 140h44l6 14h-56z" fill="${C.gold}"/>
+    <circle cx="212" cy="44" r="6" fill="${C.sky}"/><circle cx="232" cy="32" r="9" fill="${C.sky}"/><circle cx="246" cy="52" r="5" fill="${C.sky}"/>`),
+  care: () => svg(TILE, `<rect width="285" height="170" fill="#F3F4EA"/>
+    <circle cx="124" cy="92" r="64" fill="#E6EBD6"/>
+    <path d="M124 104V64" stroke="${C.greenDeep}" stroke-width="6" stroke-linecap="round"/>
+    <path d="M124 76c-6-30-34-36-48-30 2 26 22 38 48 30z" fill="${C.green}"/><path d="M124 66c4-30 30-40 48-34-2 28-22 40-48 34z" fill="${C.greenSoft}"/><path d="M124 92c-4-18-20-24-32-20 2 16 14 24 32 20z" fill="${C.greenSoft}"/>
+    <path d="M92 104h64l-8 46h-48z" fill="${C.accentSoft}"/><rect x="86" y="98" width="76" height="14" rx="5" fill="${C.accent}"/>
+    <g fill="${C.mustard}"><ellipse cx="216" cy="118" rx="17" ry="14"/><circle cx="196" cy="98" r="7"/><circle cx="210" cy="88" r="7"/><circle cx="226" cy="88" r="7"/><circle cx="238" cy="100" r="7"/></g>`),
+  trips: () => svg(TILE, `<rect width="285" height="170" fill="#EAF1F6"/>
+    <circle cx="226" cy="42" r="20" fill="${C.sun}"/>${cloudShape(40, 22, 0.9, '#FFF')}
+    <path d="M116 56V40a10 10 0 0 1 10-10h34a10 10 0 0 1 10 10v16" fill="none" stroke="${C.ink3}" stroke-width="8"/>
+    <rect x="76" y="54" width="134" height="92" rx="14" fill="${C.accent}"/><rect x="76" y="92" width="134" height="14" fill="${C.accentDeep}"/>
+    <rect x="132" y="86" width="22" height="26" rx="5" fill="${C.gold}"/>
+    <rect x="96" y="146" width="16" height="10" rx="4" fill="${C.ink}"/><rect x="174" y="146" width="16" height="10" rx="4" fill="${C.ink}"/>
+    <rect x="176" y="64" width="24" height="16" rx="3" fill="${C.cream}" transform="rotate(8 188 72)"/>`),
+  datenight: () => svg(TILE, `<rect width="285" height="170" fill="#F7EAF0"/>
+    <circle cx="142" cy="88" r="62" fill="#F1D5E0"/>
+    <path d="M142 132c-34-24-52-40-52-62a28 28 0 0 1 52-14a28 28 0 0 1 52 14c0 22-18 38-52 62z" fill="${C.plum}"/>
+    <path d="M118 66a12 12 0 0 1 12-10" fill="none" stroke="${C.pink}" stroke-width="6" stroke-linecap="round"/>
+    <g fill="${C.gold}"><path d="M218 38l4 10 10 4-10 4-4 10-4-10-10-4 10-4z"/><path d="M62 104l3 7 7 3-7 3-3 7-3-7-7-3 7-3z"/></g>
+    <circle cx="230" cy="112" r="6" fill="${C.pink}"/><circle cx="58" cy="52" r="7" fill="${C.pink}"/>`),
+  question: () => svg(TILE, `<rect width="285" height="170" fill="#EEF0F8"/>
+    <path d="M70 34h112a18 18 0 0 1 18 18v52a18 18 0 0 1-18 18h-56l-28 26v-26H70a18 18 0 0 1-18-18V52a18 18 0 0 1 18-18z" fill="${C.blue}"/>
+    <path d="M108 66a18 18 0 1 1 26 16c-6 4-8 8-8 14" fill="none" stroke="#FFF" stroke-width="9" stroke-linecap="round"/><circle cx="126" cy="110" r="6" fill="#FFF"/>
+    <path d="M196 82h34a12 12 0 0 1 12 12v26a12 12 0 0 1-12 12h-4v16l-18-16h-12a12 12 0 0 1-12-12" fill="${C.gold}"/>
+    <g fill="#FFF"><circle cx="204" cy="108" r="4"/><circle cx="218" cy="108" r="4"/><circle cx="232" cy="108" r="4"/></g>`),
+  photoweek: () => svg(TILE, `<rect width="285" height="170" fill="#FBF3EE"/>
+    <g transform="rotate(-5 142 88)"><rect x="82" y="20" width="120" height="134" rx="8" fill="#FFF" stroke="#E6D5CB" stroke-width="2"/><rect x="94" y="32" width="96" height="88" rx="4" fill="${C.sky}"/>
+      <path d="M94 104q30-24 52-6t44-10v32H94z" fill="${C.greenSoft}"/><circle cx="168" cy="54" r="10" fill="${C.sun}"/></g>
+    <path transform="translate(204 104) scale(2.200)" d="M12 2.500l2.900 6 6.600.800-4.900 4.600 1.300 6.500L12 17.200 6.100 20.400l1.300-6.500L2.500 9.300l6.600-.800z" fill="${C.gold}" stroke="#FFF" stroke-width="1.200" stroke-linejoin="round"/>`),
+  manual: () => svg(TILE, `<rect width="285" height="170" fill="#EAF0F6"/>
+    <path d="M84 30h110a12 12 0 0 1 12 12v106H96a12 12 0 0 1-12-12z" fill="${C.blue}"/><path d="M84 136a12 12 0 0 1 12-12h110v24H96a12 12 0 0 1-12-12z" fill="#FFF"/>
+    <path d="M100 136h96" stroke="#C9D5DF" stroke-width="4" stroke-linecap="round"/>
+    ${house(121, 58, 1, '#FFF', C.gold)}
+    <path d="M226 60l22 22-10 10-22-22a16 16 0 0 1-20-20l10 10 10-2 2-10-10-10a16 16 0 0 1 18 22z" fill="${C.ink3}" transform="translate(4 30)"/>`),
+  car: () => svg(TILE, `<rect width="285" height="170" fill="#E9EEF5"/>
+    <circle cx="226" cy="40" r="18" fill="${C.sun}"/>${cloudShape(30, 18, 0.8, '#FFF')}
+    <rect y="128" width="285" height="42" fill="${C.ink3}"/><path d="M12 150h36M78 150h36M144 150h36M210 150h36" stroke="${C.gold}" stroke-width="5" stroke-linecap="round"/>
+    <path d="M58 122v-22a10 10 0 0 1 8-10l18-4 22-26a12 12 0 0 1 9-4h52a12 12 0 0 1 10 5l18 27 22 6a10 10 0 0 1 8 10v18z" fill="${C.accent}"/>
+    <path d="M94 86l18-21h26v21zM146 65h22l14 21h-36z" fill="${C.sky}"/>
+    <rect x="212" y="100" width="14" height="8" rx="3" fill="${C.gold}"/><rect x="58" y="104" width="10" height="8" rx="3" fill="${C.accentDeep}"/>
+    <circle cx="98" cy="124" r="17" fill="${C.ink}"/><circle cx="98" cy="124" r="7" fill="${C.cloud}"/><circle cx="186" cy="124" r="17" fill="${C.ink}"/><circle cx="186" cy="124" r="7" fill="${C.cloud}"/>`),
 };
 
 // ---------- Food (meal / dish scenes, 386 x 210) ----------
