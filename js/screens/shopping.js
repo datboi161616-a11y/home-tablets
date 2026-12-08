@@ -9,7 +9,7 @@
 // list is still there at the store, and ticks made there come back when the phone is on the
 // home Wi-Fi again. When that happens a little paper plane lands on the row.
 import {
-  buildShoppingList, onKitchenChanged, setGot, addExtra, setExtraGot, removeExtra, clearChecked,
+  buildShoppingList, onKitchenChanged, setGot, setHave, addExtra, setExtraGot, removeExtra, clearChecked,
   guessAisle, AISLE_NAMES, COMMON_ITEMS, recentExtras, usedExtras, setExtraQty, extraText, splitQty, listSnapshot,
   restoreList, listSeen, setListSeen, onPhoneChange,
 } from '../services/meal-plan.js';
@@ -104,6 +104,8 @@ const STYLE = `
     .sh-bud .bar{height:12px;border-radius:999px;background:rgba(255,255,255,.16);margin-top:8px;overflow:hidden}
     .sh-bud .bar i{display:block;height:100%;border-radius:999px;background:#9FE0B5}
     .sh-bud .s{width:200px;flex:none;font:500 16px/1.4 Inter,system-ui,sans-serif;color:#D7E6EB}
+    .sh-have{display:block;margin:0}
+    .sh-have .sh-h{min-height:56px;margin:0 0 8px;cursor:pointer}
     .sh-q{width:56px;height:56px;border-radius:50%;border:0;background:#F1E4CF;color:${INK};font:600 27px Inter,system-ui,sans-serif;cursor:pointer;flex:none;display:flex;align-items:center;justify-content:center}
     .sh-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;min-height:100%;padding:12px 24px}
     .sh-empty .big{font:500 34px Outfit,system-ui,sans-serif}
@@ -177,6 +179,7 @@ export function mount(el) {
   let toast = null; // { text, snap }: something just came off the list; Undo puts it back
   let toastTimer;
   let fresh = null; // planned items new since the list was last looked at (this visit)
+  let haveOpen = false; // "Already have" at the bottom: closed until tapped
   const fromPhone = {}; // rows a phone added during this visit ("From a phone")
   let flash = { land: {}, tick: {}, pop: {} }; // rows to animate on the next draw only
   const airTimers = [];
@@ -237,6 +240,19 @@ export function mount(el) {
         : ''}
     </div>`;
   };
+
+  // What the plan's recipes need but the list leaves off: pantry basics (salt, oil, flour…)
+  // and things bought on the last trip. They were left off without a word, so nobody could
+  // tell the list they had run out. Closed until tapped; a tap on one puts it on the list.
+  const haveCard = (items) => (items.length ? `
+    <div class="sh-sec sh-have">
+      <div class="sh-h" data-haveopen role="button" aria-expanded="${haveOpen}">${aisleIcon('pantry')}<span>Already have (${items.length})</span><span class="left">${haveOpen ? 'Hide ▴' : 'Show ▾'}</span></div>
+      ${haveOpen ? items.map((x, i) => `
+      <div class="sh-row${i ? '' : ' first'}">
+        <div class="sh-txt" data-need="${esc(x.key)}"><div class="sh-n">${esc(x.name)}</div>${x.amount ? `<div class="sh-a">${esc(x.amount)}</div>` : ''}</div>
+        <button class="x-btn ink sm" data-need="${esc(x.key)}">Put on the list</button>
+      </div>`).join('') : ''}
+    </div>` : '');
 
   // Planned items and your own items together, by aisle; finished aisles go to the end.
   function aisles(list, prices = {}) {
@@ -409,6 +425,7 @@ export function mount(el) {
         <div class="sh-cols">
           ${aisles(list, bud ? bud.prices : {}).map((s) => section(s.id, s.name, s.items, byGot(s.items).map(row).join(''))).join('')}
         </div>
+        ${haveCard(list.have)}
         ${list.missing ? `<div style="font-size:17px;margin-top:14px;color:${MIST}">${list.missing} planned recipe${list.missing > 1 ? 's' : ''} couldn’t load.</div>` : ''}`}
         ${toast ? '<div data-toastroom style="height:96px"></div>' : ''}`;
       body.scrollTop = scrollTop;
@@ -449,9 +466,12 @@ export function mount(el) {
   }
 
   root.addEventListener('click', async (e) => {
-    const t = e.target.closest('[data-tick],[data-less],[data-more],[data-clear],[data-undo],[data-kbopen],[data-kbadd]');
+    const t = e.target.closest('[data-tick],[data-less],[data-more],[data-clear],[data-undo],[data-kbopen],[data-kbadd],[data-haveopen],[data-need]');
     if (!t) return;
-    if (t.dataset.tick) {
+    if (t.matches('[data-haveopen]')) { haveOpen = !haveOpen; render(); } else if (t.dataset.need) {
+      say(`${cap(t.dataset.need)} is on the list now.`);
+      setHave(t.dataset.need, false);
+    } else if (t.dataset.tick) {
       const done = !t.closest('.sh-row').classList.contains('got');
       if (done) flash.pop[`${t.dataset.kind}:${t.dataset.tick}`] = 1;
       if (t.dataset.kind === 'extra') setExtraGot(t.dataset.tick, done); else setGot(t.dataset.tick, done);

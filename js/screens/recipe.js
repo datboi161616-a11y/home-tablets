@@ -20,6 +20,9 @@ const getRecipe = (id) => getRecipeRaw(id).then(withStepTimers);
 // An alarm nobody stops rings as long as the owner chose for the kitchen timers (Settings).
 const alarmMaxMs = () => Math.max(1, +display().alarmMinutes || 2) * 60 * 1000;
 const CURRENT_KEY = 'recipe.current';
+// (Storage full: cooking goes on all the same. Unguarded, it stopped the recipe opening at
+// all, with "Check the Wi-Fi".)
+const setCurrent = (id) => { try { localStorage.setItem(CURRENT_KEY, id); } catch (e) { /* storage full */ } };
 // Progress left alone longer than this is from another day's cooking: ask before carrying on.
 const STALE_MS = 6 * 60 * 60 * 1000;
 let tickTimer;
@@ -46,6 +49,19 @@ const save = (r, s) => {
   s.at = Date.now();
   try { localStorage.setItem(keyFor(r.id), JSON.stringify(s)); } catch (e) { /* storage full: keeps going on screen */ }
 };
+
+// A new cooking session (step 1, nothing ticked yet): a timer that rang last time is over,
+// stopped or not. (One that rang out with nobody there stayed "Time's up!" every time the
+// recipe was cooked again.) One still ringing now is left to ring.
+function dropRungOut(r, s) {
+  if (s.step || s.checked.some(Boolean)) return;
+  let dropped = false;
+  Object.keys(s.timers).forEach((i) => {
+    const t = s.timers[i];
+    if (t && t.end != null && (t.ack ? t.end <= Date.now() : Date.now() - t.end >= alarmMaxMs())) { delete s.timers[i]; dropped = true; }
+  });
+  if (dropped) save(r, s);
+}
 
 // ---- Timer helpers --------------------------------------------------------
 function remaining(r, s, i) {
@@ -271,9 +287,16 @@ async function start(el, args) {
   }
   if (!el.isConnected) return;
   if (!r) { location.hash = '#/recipes'; return; }
+  // A recipe from the web that came without its instructions: say so. (It used to fail on
+  // its missing first step and blame the Wi-Fi.)
+  if (!r.steps || !r.steps.length) {
+    el.innerHTML = `${STYLES}<div class="rc-plain">This recipe has no steps.<a href="#/dish/${encodeURIComponent(r.id)}" class="x-btn white">Back to the recipe</a></div>`;
+    return;
+  }
   recipes[r.id] = r;
   s = load(r);
-  localStorage.setItem(CURRENT_KEY, r.id);
+  dropRungOut(r, s);
+  setCurrent(r.id);
 
   // Other recipes with timers still going (so switching never loses a running timer).
   let others = [];
@@ -288,6 +311,7 @@ async function start(el, args) {
   let sideHtml = '';
   let ringAt = -1; // what the ring shows now (so it is only redrawn when it moves)
   let panelOpen = false; // the ingredients, beside the step
+  let nextAt = 0; // when "Next step" was last tapped
 
   el.innerHTML = `${STYLES}
   <div class="rc" data-root>
@@ -524,7 +548,7 @@ async function start(el, args) {
       if (!keep && !activeTimers(next, load(next)).length) localStorage.removeItem(keyFor(next.id));
       r = next;
       s = load(r);
-      localStorage.setItem(CURRENT_KEY, r.id);
+      setCurrent(r.id);
       loadOthers();
       renderCook();
     }
@@ -581,7 +605,13 @@ async function start(el, args) {
       if (status(s, j) === 'done') { s.timers[j].ack = true; save(r, s); }
       setStep(j);
     } else if (t.matches('[data-prev]')) setStep(i - 1);
-    else if (t.matches('[data-next]')) setStep(i + 1);
+    else if (t.matches('[data-next]')) {
+      // A double tap is one tap: it used to skip a step, and on the step before the last
+      // its second tap landed on "Done cooking" (in the same place) and finished the recipe.
+      if (Date.now() - nextAt < 600) return;
+      nextAt = Date.now();
+      setStep(i + 1);
+    }
     else if (t.matches('[data-restart]')) {
       if (!armed) {
         armed = true;
@@ -597,6 +627,7 @@ async function start(el, args) {
       showIngCount();
       setStep(0);
     } else if (t.matches('[data-finish]')) {
+      if (Date.now() - nextAt < 600) return; // the second half of a double tap on "Next step"
       // Finished: put the recipe away, so the week plan stops saying "Continue · step 5".
       // Timers still going stay (and still ring, on any screen).
       if (activeTimers(r, s).length) {
@@ -614,8 +645,9 @@ async function start(el, args) {
       $('[data-donepanel]').remove();
       s = load(r);
       s.step = 0;
+      dropRungOut(r, s);
       save(r, s);
-      localStorage.setItem(CURRENT_KEY, r.id);
+      setCurrent(r.id);
       renderCook();
     } else if (t.matches('[data-carry]')) {
       $('[data-stale]').remove();

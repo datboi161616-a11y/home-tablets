@@ -7,19 +7,32 @@
 // sheets from the buttons at the bottom; "Start cooking" goes to cooking mode.
 import { getRecipe, loadIndex, ingredientText, fmtMinutes, withStepTimers, lastCooked, cookedWhen, cookingProgress, lovedBy, toggleLove, clearLoves } from '../services/recipe-data.js';
 import { planDays, addToPlan, removeFromPlan, plannedFor, MEALS, defaultMeal, isFavorite, toggleFavorite, servingsFor, scaleFor, setServings, addExtra, removeExtra,
-  weekRecipeIds, getListState, splitQty, dayKey } from '../services/meal-plan.js';
+  weekRecipeIds, getListState, splitQty, dayKey, retextExtras } from '../services/meal-plan.js';
 import { addTimer, MAX, setRoute } from '../services/timers.js';
 import { keepWebRecipe, entryOf } from '../services/web-recipes.js';
 import { esc, plateArt, tableColors } from './kitchen-ui.js';
 import { people } from './ui.js';
 
-// Set by the Week plan's "+ Add" ("2026-11-20|lunch") so the next recipe picked goes
+// Set by the Week plan's "+ Add" ("2026-11-20|lunch|<when, ms>") so the next recipe picked goes
 // straight onto that day and meal.
 export const ADD_DAY_KEY = 'kitchen.addDay';
+// Only for the next ten minutes: it used to stay all day, so a recipe opened hours later
+// (for another reason) still offered "Add to Tuesday dinner".
+const ADD_DAY_MS = 10 * 60 * 1000;
+/** The day and meal being picked for ({ key, meal }), or null: nothing asked, or too long ago. */
+export function pendingDay() {
+  try {
+    const [key, meal, at] = String(sessionStorage.getItem(ADD_DAY_KEY) || '').split('|');
+    if (!key) return null;
+    if (Date.now() - at < ADD_DAY_MS) return { key, meal: meal || 'dinner' };
+    sessionStorage.removeItem(ADD_DAY_KEY);
+  } catch (e) { /* storage off */ }
+  return null;
+}
 const MAX_PER_MEAL = 3; // same limit as the week plan
 const MOST_PLATES = 12; // little plates in the servings row (more than that is a number)
 
-const pending = () => { const [key, meal] = String(sessionStorage.getItem(ADD_DAY_KEY) || '').split('|'); return key ? { key, meal: meal || 'dinner' } : null; };
+const pending = pendingDay;
 
 // How the shopping list names one of its own items: the words without "2 x" in front.
 const listKey = (t) => splitQty(String(t || '').slice(0, 60)).text.slice(0, 60).toLowerCase().replace(/\s+/g, ' ').trim();
@@ -177,6 +190,26 @@ export function mount(el, { args = [] } = {}) {
     const onPlan = () => weekRecipeIds().indexOf(r.id) >= 0;
     const ingText = (n) => ingredientText(r.ingredients[n], scaleFor(r));
     const listed = () => { const m = {}; getListState().extras.forEach((x) => { if (!x.got) m[listKey(x.text)] = x.id; }); return m; };
+    // The list's own item for ingredient n, whatever amount it was added with: looked for by
+    // its words at every serving size. (It used to be looked for by today's words only, so
+    // after "Serves 4" became 6, "2 cups flour" was not found and "3 cups flour" went on as well.)
+    const keysAt = {};
+    const ingKeys = (n) => {
+      if (!keysAt[n]) {
+        const ks = [listKey(ingredientText(r.ingredients[n]))];
+        for (let k = 1; r.serves && k <= 24; k++) { const key = listKey(ingredientText(r.ingredients[n], k / r.serves)); if (ks.indexOf(key) < 0) ks.push(key); }
+        keysAt[n] = ks;
+      }
+      return keysAt[n];
+    };
+    const listedId = (on, n) => on[listKey(ingText(n))] || on[ingKeys(n).filter((k) => on[k])[0]] || '';
+    // Servings changed: the ones already on the list follow (same line, new amount).
+    const relist = () => {
+      const on = listed();
+      const texts = {};
+      r.ingredients.forEach((x, n) => { const had = listedId(on, n); if (had) texts[had] = ingText(n); });
+      retextExtras(texts);
+    };
     const skip = (ing) => typeof ing !== 'string' && NO_NEED.test(String(ing.item).trim());
 
     function renderCol() {
@@ -197,7 +230,7 @@ export function mount(el, { args = [] } = {}) {
       const dots = Math.min(MOST_PLATES, Math.max(8, serves, r.serves || 0));
       const on = listed();
       const whole = onPlan();
-      const state = r.ingredients.map((ing, n) => (whole || there[n] || on[listKey(ingText(n))] ? 'on' : ''));
+      const state = r.ingredients.map((ing, n) => (whole || there[n] || listedId(on, n) ? 'on' : ''));
       const missing = r.ingredients.filter((ing, n) => !state[n] && !skip(ing)).length;
       const names = loves.length === 1 ? loves[0] : loves.length === 2 ? `${loves[0]} and ${loves[1]}` : loves.length ? `${loves.slice(0, -1).join(', ')} and ${loves[loves.length - 1]}` : '';
       const loveText = [names ? `${names} ${loves.length === 1 ? 'loves' : 'love'} it` : '',
@@ -293,6 +326,7 @@ export function mount(el, { args = [] } = {}) {
     }
     const render = () => { renderCol(); renderSheet(); };
     render();
+    let lastTimer = { n: '', at: 0 }; // the step timer started last, and when
 
     root.addEventListener('click', (e) => {
       // A sheet closes on its Close button, or a tap on the dark part beside it.
@@ -327,9 +361,10 @@ export function mount(el, { args = [] } = {}) {
       if (ing) {
         const n = +ing.dataset.ing;
         const text = ingText(n);
-        if (onPlan()) listNote = 'On the week plan: the list has these already.';
+        // (Pantry basics like salt and oil are not on the list itself: they wait under its "Already have".)
+        if (onPlan()) listNote = 'On the week plan: on the list, or under its “Already have”.';
         else {
-          const had = listed()[listKey(text)];
+          const had = listedId(listed(), n);
           if (had) { removeExtra(had); delete there[n]; listNote = ''; }
           else if (there[n]) listNote = 'Already on the list for another planned meal.';
           else {
@@ -341,17 +376,17 @@ export function mount(el, { args = [] } = {}) {
         renderCol();
         return;
       }
-      if (e.target.closest('[data-sreset]')) { setServings(r, r.serves); listNote = ''; render(); return; }
+      if (e.target.closest('[data-sreset]')) { setServings(r, r.serves); relist(); listNote = ''; render(); return; }
       if (e.target.closest('[data-tolist]')) {
         // A recipe on this week's plan is on the shopping list already, amounts and all.
         if (onPlan()) {
-          listNote = 'On the week plan: the list has these already.';
+          listNote = 'On the week plan: on the list, or under its “Already have”.';
         } else {
           let added = 0;
           let had = 0;
           const on = listed();
           r.ingredients.forEach((x, n) => {
-            if (skip(x) || there[n] || on[listKey(ingText(n))]) return;
+            if (skip(x) || there[n] || listedId(on, n)) return;
             const res = addExtra(ingText(n));
             if (res === 'added' || res === 'back') added++; else if (res === 'there') { had++; there[n] = true; }
           });
@@ -363,6 +398,9 @@ export function mount(el, { args = [] } = {}) {
       }
       const tb = e.target.closest('[data-timer]');
       if (tb) {
+        // Wet fingers often tap twice: the same step's timer twice in a moment is one tap.
+        if (lastTimer.n === tb.dataset.timer && Date.now() - lastTimer.at < 600) return;
+        lastTimer = { n: tb.dataset.timer, at: Date.now() };
         const st = r.steps[+tb.dataset.timer];
         const name = r.title.length > 22 ? `${r.title.slice(0, 21)}…` : r.title;
         const ok = addTimer(st.timer, `${st.timerLabel || 'Step'} · ${name}`);
@@ -382,9 +420,9 @@ export function mount(el, { args = [] } = {}) {
         return;
       }
       const sv = e.target.closest('[data-serves]');
-      if (sv) { setServings(r, servingsFor(r) + +sv.dataset.serves); listNote = ''; renderCol(); return; }
+      if (sv) { setServings(r, servingsFor(r) + +sv.dataset.serves); relist(); listNote = ''; renderCol(); return; }
       const pl = e.target.closest('[data-plates]');
-      if (pl) { setServings(r, +pl.dataset.plates); listNote = ''; renderCol(); return; }
+      if (pl) { setServings(r, +pl.dataset.plates); relist(); listNote = ''; renderCol(); return; }
       const m = e.target.closest('[data-meal]');
       if (m) { meal = m.dataset.meal; note = null; renderSheet(); return; }
       if (e.target.closest('[data-page]')) { page = 1 - page; note = null; renderSheet(); return; }
@@ -397,7 +435,8 @@ export function mount(el, { args = [] } = {}) {
       else if (plannedFor(k, meal).length >= MAX_PER_MEAL) {
         // The plan holds up to 3 recipes per meal; say so instead of silently doing nothing.
         note = { warn: true, text: `${d ? dayWord(d) : 'That day'} already has ${MAX_PER_MEAL} ${mealName(meal)} recipes. Take one off in Week plan first.` };
-      } else { addToPlan(k, r.id, meal); keep(); }
+      } else if (addToPlan(k, r.id, meal)) keep();
+      else note = { warn: true, text: 'Couldn’t save it: this screen’s storage is full.' }; // not "✓ Planned" for a day that didn't take it
       const pd = pending();
       if (pd && pd.key === k && pd.meal === meal) sessionStorage.removeItem(ADD_DAY_KEY);
       render();

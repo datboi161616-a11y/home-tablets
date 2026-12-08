@@ -95,7 +95,7 @@ export const cachedRecipe = (id) => byId[id] || (isWebId(id) ? cachedWebRecipe(i
 export function withStepTimers(r) {
   if (!r || !r.steps || r.stepTimersAdded) return r;
   const steps = r.steps.map((s, n) => {
-    if (s.timer || typeof s.text !== 'string') return s;
+    if (s.timer || s.noTimer || typeof s.text !== 'string') return s; // noTimer: "No timer" was chosen for this step
     const p = parseStep(s.text);
     if (!p.timer || p.timer < 60) return s;
     return Object.assign({}, s, { timer: p.timer, timerLabel: p.timerLabel === 'Timer' ? `Step ${n + 1}` : p.timerLabel, guessed: true });

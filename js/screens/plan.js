@@ -496,11 +496,12 @@ export function mount(el) {
         sheet = null;
         say(`Added ${(ix.byId[id] || {}).t || 'it'} to ${dayWords(key)} ${mealName(meal).toLowerCase()}`, { snap: snapshotDays([key]) });
         if (isWebId(id)) keepWebRecipe(ix.byId[id]); // (kept on the screen: it works offline then)
-        addToPlan(key, id, meal);
+        // Storage full: it isn't on the plan, so don't say it is. (Said before the redraw.)
+        if (!addToPlan(key, id, meal)) { say('Couldn’t save it: this screen’s storage is full.'); render(ix); }
         return;
       }
       if (t('[data-picksearch]')) { pickType(ix); return; }
-      if (t('[data-browse]')) { sessionStorage.setItem(ADD_DAY_KEY, `${sheet.key}|${sheet.meal}`); sheet = null; return; } // the link opens the recipes
+      if (t('[data-browse]')) { sessionStorage.setItem(ADD_DAY_KEY, `${sheet.key}|${sheet.meal}|${Date.now()}`); sheet = null; return; } // the link opens the recipes
       if ((x = t('[data-serves]'))) {
         const plan = getPlan();
         const n = mealServings(plan, sheet.key, sheet.meal, sheet.id, ix.byId[sheet.id]);

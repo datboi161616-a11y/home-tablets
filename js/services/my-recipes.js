@@ -120,21 +120,34 @@ export function parseIngredient(line) {
 const VERBS = /\b(preheat|bake|roast|broil|grill|simmer|boil|cook|fry|sauté|saute|brown|steam|microwave|rest|chill|cool|freeze|marinate|soak|rise|proof|toast|heat|stir|whisk|knead|blend|steep)\b/;
 
 /** How long a step says to wait, in seconds, or 0: "25 minutes", "1 hour 30 minutes",
- *  "1½ hours", "half an hour", "an hour", "45 seconds", "20-25 min" (the first number). */
+ *  "1 minute 30 seconds", "1½ hours", "half an hour", "an hour", "45 seconds", "20-25 min"
+ *  (the first number). Two times in one step ("boil 5 min then simmer 20 min"): the first. */
 export function stepSeconds(text) {
   const t = String(text).toLowerCase().replace(/half an? hour/g, '30 minutes').replace(/\ban hour\b/g, '1 hour')
     .replace(/(\d+)\s*½/g, '$1.5').replace(/½/g, '0.5').replace(/(\d+)\s+1\/2/g, '$1.5');
-  const m = t.match(/(\d+(?:\.\d+)?)\s*(?:(?:-|–|to)\s*\d+(?:\.\d+)?\s*)?(minutes?|mins?|hours?|hrs?|seconds?|secs?)\b(?:\s*(?:and\s*)?(\d+)\s*(minutes?|mins?))?/);
+  const m = t.match(/(\d+(?:\.\d+)?)\s*(?:(?:-|–|to)\s*\d+(?:\.\d+)?\s*)?(minutes?|mins?|hours?|hrs?|seconds?|secs?)\b(?:\s*(?:and\s*)?(\d+)\s*(minutes?|mins?|seconds?|secs?)\b)?/);
   if (!m) return 0;
   const unit = /^h/.test(m[2]) ? 3600 : /^s/.test(m[2]) ? 1 : 60;
-  return Math.round(parseFloat(m[1]) * unit + (m[3] && unit === 3600 ? +m[3] * 60 : 0));
+  // The smaller measure right after counts too: "1 hour 30 minutes", "1 minute 30 seconds"
+  // (that one used to come out as 60 seconds).
+  const small = m[3] ? (/^s/.test(m[4]) ? 1 : 60) : 0;
+  return Math.round(parseFloat(m[1]) * unit + (small && small < unit ? +m[3] * small : 0));
 }
+
+// How the "Add a recipe" pages write a timer chosen by hand at the end of a step: "(25 min)",
+// "(1 hr 30 min)", or "(no timer)". It wins over a time in the step's own words, so a time
+// the screen read wrongly ("20 to 25 minutes", "5 minutes before the end") can be put right.
+export const TIMER_END = /\s*\((\d+ hr(?: \d+ min)?|\d+ min)\)$/;
+export const NO_TIMER_END = /\s*\(no timer\)$/i;
 
 /** "Bake 25 minutes until golden" -> { text, timer: 1500, timerLabel: 'Bake' } */
 export function parseStep(line) {
-  const text = String(line).trim().replace(/^(\d+[.)]|step\s*\d+[:.]?)\s*/i, '');
+  let text = String(line).trim().replace(/^(\d+[.)]|step\s*\d+[:.]?)\s*/i, '');
+  // "(no timer)" is a choice, not something to read out while cooking: it comes off the words.
+  if (NO_TIMER_END.test(text)) return { text: text.replace(NO_TIMER_END, ''), noTimer: true };
   const step = { text };
-  const secs = stepSeconds(text);
+  const end = TIMER_END.exec(text);
+  const secs = stepSeconds(end ? end[1] : text);
   if (secs) {
     if (secs >= 30 && secs <= 24 * 3600) {
       step.timer = secs;

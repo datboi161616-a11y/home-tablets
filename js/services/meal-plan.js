@@ -127,9 +127,10 @@ export const plannedFor = (key, meal = 'dinner') => (getPlan()[key] || emptyDay(
 export const dayIds = (plan, key) => { const d = plan[key] || emptyDay(); return [].concat(d.breakfast, d.lunch, d.dinner); };
 const savePlan = (plan) => {
   Object.keys(plan).forEach((k) => { if (dayEmpty(plan[k])) delete plan[k]; });
-  write(PLAN_KEY, plan);
+  return write(PLAN_KEY, plan);
 };
 
+/** Resolves false when it couldn't be saved (storage full), so a screen doesn't say "Added". */
 export function addToPlan(key, id, meal = 'dinner') {
   const plan = getPlan();
   const day = plan[key] || emptyDay();
@@ -138,7 +139,7 @@ export function addToPlan(key, id, meal = 'dinner') {
     if (day.mark) { delete day.mark[meal]; if (!Object.keys(day.mark).length) delete day.mark; } // a recipe replaces "Leftovers"
   }
   plan[key] = day;
-  savePlan(plan);
+  return savePlan(plan);
 }
 export function removeFromPlan(key, id, meal = 'dinner') {
   const plan = getPlan();
@@ -296,7 +297,17 @@ export async function tonight() {
   for (const id of ids) if (ix.byId[id]) return { entry: ix.byId[id], planned: true };
   const { dinnerIdea } = await import('./recipe-data.js');
   const e = await dinnerIdea();
-  return e ? { entry: e, planned: false } : null;
+  if (e) return { entry: e, planned: false };
+  // No web recipe known yet (nobody has browsed Recipes): one of the household's own recipes
+  // or favourites is the idea, a different one each day. (Not a breakfast, lunch or dessert.)
+  const meals = {};
+  ix.cuisines.forEach((c) => { meals[c.id] = c.meal; });
+  const fits = (r) => ['breakfast', 'lunch', 'dessert'].indexOf(r.c === 'mine' || r.c === 'web' ? r.ty : meals[r.c]) < 0;
+  const own = ix.recipes.filter((r) => r.c === 'mine').concat(favorites().map((id) => ix.byId[id]))
+    .filter((r, i, a) => r && a.indexOf(r) === i && fits(r));
+  const now = new Date();
+  const day = Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000);
+  return own.length ? { entry: own[(day * 37) % own.length], planned: false } : null;
 }
 
 // ---- Shopping list ----------------------------------------------------------------
@@ -608,6 +619,22 @@ export function setExtraQty(id, n) {
   n = Math.max(1, Math.min(99, Math.round(n)));
   s.extras.forEach((x) => { if (x.id === id) { if (n > 1) x.qty = n; else delete x.qty; } });
   saveList(s);
+}
+/** New words for own items already on the list ({ id: '3 cups flour' }; "3 lemons" sets how
+ *  many): a recipe's ingredients after its servings changed, kept as the same lines. */
+export function retextExtras(texts) {
+  const s = getListState();
+  let changed = false;
+  s.extras.forEach((x) => {
+    if (!texts[x.id]) return;
+    const p = splitQty(String(texts[x.id]).slice(0, 60));
+    const qty = p.qty > 1 ? Math.min(99, p.qty) : 0;
+    if (!p.text || (x.text === p.text && (x.qty || 0) === qty)) return;
+    x.text = p.text;
+    if (qty) x.qty = qty; else delete x.qty;
+    changed = true;
+  });
+  if (changed) saveList(s);
 }
 /** "2 × Milk" / "Milk": how an own item reads on the list. */
 export const extraText = (x) => (x.qty > 1 ? `${x.qty} × ${x.text}` : x.text);

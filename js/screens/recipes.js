@@ -18,7 +18,7 @@ import { searchWeb, browseWeb, browsePlace, placePicture, fetchPlacePicture, web
 import { esc, plateArt, tableColors } from './kitchen-ui.js';
 import { openKeyboard, keyboardStyle } from './keyboard.js';
 import { topBar, phoneCode, wirePhoneCodes } from './ui.js';
-import { ADD_DAY_KEY } from './dish.js';
+import { ADD_DAY_KEY, pendingDay } from './dish.js';
 
 let searchTimer;
 let web = null; // the web recipes of the page on screen (see webStart)
@@ -130,8 +130,9 @@ function plannedLabels() {
 let pendingWas = null;
 let pendingIs = null;
 function pendingAdd() {
-  let raw = '';
-  try { raw = String(sessionStorage.getItem(ADD_DAY_KEY) || ''); } catch (e) { raw = ''; }
+  // (pendingDay: nothing once the plan's "+ Add" was more than ten minutes ago.)
+  const asked = pendingDay();
+  const raw = asked ? `${asked.key}|${asked.meal}` : '';
   const was = `${raw}@${new Date().toDateString()}`;
   if (was === pendingWas) return pendingIs;
   const [key, meal] = raw.split('|');

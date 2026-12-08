@@ -5,7 +5,7 @@
 // Each ingredient is filled in as blanks (how much / unit / what) and each step gets its own
 // timer choice, so nothing has to be typed in any particular format. Saved as lines of text
 // ("2 cups flour", "Bake (25 min)"), the same as recipes sent from a phone.
-import { savedRecipes, saveRecipe, deleteRecipe, parseStep, parseIngredient, stepSeconds, MEAL_NAMES, UNDO_KEY } from '../services/my-recipes.js';
+import { savedRecipes, saveRecipe, deleteRecipe, parseStep, parseIngredient, stepSeconds, MEAL_NAMES, UNDO_KEY, TIMER_END, NO_TIMER_END } from '../services/my-recipes.js';
 import { getRecipe, ingredientText, loadIndex } from '../services/recipe-data.js';
 import { GROCERY_WORDS } from '../services/grocery-words.js';
 import { esc } from './kitchen-ui.js';
@@ -34,7 +34,9 @@ const amountValue = (a) => {
   return (+m[1] || 0) + ({ '½': 0.5, '¼': 0.25, '¾': 0.75, '⅓': 0.33, '⅔': 0.67 }[m[2]] || 0);
 };
 const timerText = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} hr${m % 60 ? ` ${m % 60} min` : ''}`);
-const TIMER_END = /\s*\((\d+ hr(?: \d+ min)?|\d+ min)\)$/;
+// The time a step's own words give ("Bake 25 minutes"), in seconds, as cooking mode will read it; 0 for none.
+const saidSecs = (t) => parseStep(t).timer || 0;
+const saidText = (s) => (s % 60 ? `${s >= 60 ? `${Math.floor(s / 60)} min ` : ''}${s % 60} sec` : timerText(s / 60));
 
 let armTimer, draftTimer;
 let stopCodes = null; // stops the phone code being redrawn
@@ -64,9 +66,25 @@ export function mount(el, { args = [] } = {}) {
   S.ingredients = clean(S.ingredients);
   S.steps = clean(S.steps);
   if (!MEAL_NAMES[S.meal]) S.meal = 'dinner';
-  // The blanks being filled in, and which listed one they replace (-1: a new one).
-  const B = Object.assign({ amt: '', unit: '', what: '', step: '', timer: 0, at: -1 }, (draft && draft.blanks) || {});
+  // The blanks being filled in, and which listed one they replace (-1: a new one) on which
+  // list ('ingredients' or 'steps'). timer: minutes chosen by hand; 0 = not chosen (the time in
+  // the step's words, if it has one); -1 = "No timer" although the words give a time.
+  const B = Object.assign({ amt: '', unit: '', what: '', step: '', timer: 0, at: -1, of: '' }, (draft && draft.blanks) || {});
+  // A change brought back half-done ("changing step 3") still belongs to its own list: without
+  // this the next new ingredient was written over ingredient 3. (Drafts kept before the list
+  // was remembered: a step if there are step words.)
+  if (B.at >= 0) {
+    if (B.of !== 'ingredients' && B.of !== 'steps') B.of = B.step ? 'steps' : 'ingredients';
+    if (B.at >= S[B.of].length) B.at = -1;
+  }
+  // A draft opens where it was left off: on the change in progress, else on the first page
+  // with nothing on it yet (only a name typed: the meal). "Check it over" is for a recipe
+  // that has its ingredients and steps.
   let stage = existing || draft || copyOf ? 'check' : 'name';
+  if (draft && B.at >= 0) stage = B.of;
+  else if (draft && !(S.ingredients.length && S.steps.length)) {
+    stage = !S.title.trim() ? 'name' : S.ingredients.length ? 'steps' : B.what.trim() ? 'ingredients' : 'meal';
+  }
   let deleteArmed = false;
   let leaveArmed = false;
   let saving = false;
@@ -181,14 +199,18 @@ export function mount(el, { args = [] } = {}) {
   }
   const stepLine = () => {
     const t = B.step.trim().replace(/\s+/g, ' ');
-    return B.timer && !stepSeconds(t) ? `${t} (${timerText(B.timer)})` : t;
+    // A choice made by hand goes on the end, where it wins over a time in the words (my-recipes.js).
+    const said = saidSecs(t);
+    if (B.timer < 0) return said ? `${t} (no timer)` : t;
+    return B.timer && B.timer * 60 !== said ? `${t} (${timerText(B.timer)})` : t;
   };
   function loadStep(line) {
-    const m = TIMER_END.exec(line);
+    const none = NO_TIMER_END.exec(line);
+    const m = none || TIMER_END.exec(line);
     B.step = m ? line.slice(0, m.index) : line;
-    B.timer = m ? Math.round(stepSeconds(m[1]) / 60) : 0;
+    B.timer = none ? -1 : m ? Math.round(stepSeconds(m[1]) / 60) : 0;
   }
-  const clearBlanks = () => Object.assign(B, { amt: '', unit: '', what: '', step: '', timer: 0, at: -1 });
+  const clearBlanks = () => Object.assign(B, { amt: '', unit: '', what: '', step: '', timer: 0, at: -1, of: '' });
   // Put the blanks on the list (or back where they came from). False when there's nothing to add.
   function addBlanks(list, line) {
     if (!line) return false;
@@ -315,12 +337,16 @@ export function mount(el, { args = [] } = {}) {
     if (stopCodes) stopCodes();
     stopCodes = wirePhoneCodes(el);
   }
-  // The timer question for a step (or the time the words already give).
+  // The timer question for a step. A time the words already give is the first choice, and the
+  // one taken unless another is tapped: it used to replace the choices, so a time read wrongly
+  // ("5 minutes before the end, add the cheese") could not be changed or turned off.
   function timerRow() {
-    const said = stepSeconds(B.step);
-    if (said) return `<div class="mr-label">Timer: ${esc(timerText(Math.round(said / 60)))}, from what you wrote</div>`;
+    const said = saidSecs(B.step);
+    const asSaid = B.timer === 0 || B.timer * 60 === said;
     return `<div class="mr-label" style="margin-bottom:6px">Does this step need a timer?</div>
-      <div class="wz-chips">${TIMERS.map((m) => `<button class="wz-chip${B.timer === m ? ' on' : ''}" data-timer-m="${m}">${m ? timerText(m) : 'No timer'}</button>`).join('')}</div>`;
+      <div class="wz-chips">${said ? `<button class="wz-chip${asSaid ? ' on' : ''}" data-timer-m="0">${esc(saidText(said))}, as you wrote</button>` : ''}
+        <button class="wz-chip${(said ? B.timer < 0 : B.timer <= 0) ? ' on' : ''}" data-timer-m="${said ? -1 : 0}">No timer</button>
+        ${TIMERS.filter((m) => m && m * 60 !== said).map((m) => `<button class="wz-chip${B.timer === m ? ' on' : ''}" data-timer-m="${m}">${timerText(m)}</button>`).join('')}</div>`;
   }
   const go = (s) => {
     if (s === 'check') reviewed = true;
@@ -349,9 +375,9 @@ export function mount(el, { args = [] } = {}) {
     else if (LIMITS[f]) S[f] = v === '' ? S[f] : clampNum(f, v);
     else if (f === 'amt') { B.amt = v.trim(); el.querySelectorAll('[data-amt]').forEach((x) => x.classList.remove('on')); } else if (f === 'what') B.what = v;
     else if (f === 'step') {
-      const had = !!stepSeconds(B.step);
+      const had = saidSecs(B.step);
       B.step = v;
-      if (had !== !!stepSeconds(v)) $('[data-timer]').innerHTML = timerRow();
+      if (had !== saidSecs(v)) $('[data-timer]').innerHTML = timerRow();
     }
     if (f === 'title') { const sb = $('[data-save]'); if (sb) { delete sb.dataset.sure; sb.textContent = 'Save recipe'; } }
     const pv = $('[data-preview]');
@@ -475,6 +501,7 @@ export function mount(el, { args = [] } = {}) {
       clearBlanks();
       if (d.edit === 'ingredients') loadIngredient(S.ingredients[+d.i]); else loadStep(S.steps[+d.i]);
       B.at = +d.i;
+      B.of = d.edit;
       render();
     } else if (t.matches('[data-save]')) save(t);
     else if (t.matches('[data-delete]')) remove(t);
