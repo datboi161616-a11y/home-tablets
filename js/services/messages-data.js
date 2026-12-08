@@ -100,8 +100,11 @@ function flip(list, who, on) {
 function fromNative(n) {
   const photos = n.photo ? getPhotos() : [];
   const p = n.photo ? photos.find((x) => x.id === n.photo) : null;
+  // A note that was only a picture, whose photo has since been removed from the Gallery,
+  // says so (it would be a blank card otherwise).
+  const text = n.photo && !p && !String(n.text || '').trim() ? '(the photo was removed)' : n.text;
   return {
-    id: n.id, who: n.who, household: household(), text: n.text, at: n.at,
+    id: n.id, who: n.who, household: household(), text, at: n.at,
     photo: p ? p.src : null, replyTo: n.replyTo || null,
     loved: (n.love || 0) > 0, seen: !!n.read,
   };

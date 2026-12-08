@@ -674,7 +674,7 @@ function showDay(el, d) {
               <div class="kc-cut" style="min-width:0;flex:1;font:500 21px Inter,sans-serif">${esc(t.name)}<span class="kc-soft"> · day ${daysBetween(t.start, iso) + 1} of ${daysBetween(t.start, t.end) + 1}</span></div>
             </a>`).join('')}
           ${d.events.length || trips.length ? d.events.map((e) => `
-            <div${e.id ? ` data-edit="${esc(e.id)}"` : ''} class="kc-item${e.id ? ' mine' : ''}"${d.isToday && e.over ? ' style="opacity:.55"' : ''}>
+            <div${e.id ? ` data-edit="${esc(e.id)}"${e.start < d.date ? ` data-starts="${isoDay(e.start)}"` : ''}` : ''} class="kc-item${e.id ? ' mine' : ''}"${d.isToday && e.over ? ' style="opacity:.55"' : ''}>
               <span class="kc-bar" style="background:${colorOfEvent(e)}"></span>
               <div style="width:128px;flex:none;font:600 18px Inter,sans-serif">${esc(e.time)}${e.endTime && !(e.start < d.date) ? `<div class="kc-soft" style="font-weight:500;font-size:15px">to ${esc(e.endTime)}</div>` : ''}${e.ofDays ? `<div class="kc-soft" style="font-weight:500;font-size:15px">day ${e.dayOf} of ${e.ofDays}</div>` : ''}</div>
               <div style="min-width:0;flex:1"><div style="font:500 21px/1.25 Inter,sans-serif;overflow-wrap:anywhere;display:flex;align-items:center;gap:8px">${iconFor(e, 24)}<span style="min-width:0">${esc(e.title)}</span></div>
@@ -798,6 +798,7 @@ function pickMonth(f) {
 // choice showing what it is now ("Repeats · Just once ›"). Tapping a row opens just that
 // row's choices underneath it; the title is typed on the screen's own keyboard.
 let fkb = null; // the keyboard, while the title is being typed
+let wzQuiet = 0; // taps in the new-event questions are ignored until this time (see formAction)
 
 function rowValue(f, key) {
   if (key === 'date') return esc(f.date.toLocaleDateString('en-US', thisYear(f.date) ? { weekday: 'short', month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' }));
@@ -815,6 +816,9 @@ function rowValue(f, key) {
 const WZ_TIMES = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20].map((h) => h * 60);
 const wzSteps = (f) => ['what', 'day', 'time'].concat(f.allDay ? [] : ['len'], ['rep'], people().length ? ['who'] : [], ['check']);
 function wzAdvance(f) {
+  // "Change" on the check page turned an all-day event into one at a time: how long is
+  // asked before going back (it would quietly be 1 hour otherwise).
+  if (f.reviewed && f.step === 'time' && f.askLen && !f.allDay) { f.askLen = false; f.step = 'len'; return; }
   const steps = wzSteps(f);
   f.step = f.reviewed ? 'check' : steps[Math.min(steps.length - 1, steps.indexOf(f.step) + 1)];
   if (f.step === 'check') f.reviewed = true;
@@ -859,7 +863,8 @@ function drawWizard(el) {
       <div class="kf-list">
         ${line('What', esc(f.title), 'what')}
         ${line('Day', rowValue(f, 'date'), 'day')}
-        ${line('Time', f.allDay ? 'All day' : `${esc(fmtMin(f.mins))} · ${rowValue(f, 'len')}`, 'time')}
+        ${line('Time', rowValue(f, 'time'), 'time')}
+        ${f.allDay ? '' : line('Lasts', rowValue(f, 'len'), 'len')}
         ${line('Repeats', rowValue(f, 'rep'), 'rep')}
         ${people().length ? line('Who', rowValue(f, 'who'), 'who') : ''}
       </div>
@@ -951,7 +956,8 @@ function typeTitle(el) {
       if (pick) {
         f.title = pick;
         const sug = f.id ? null : SUGGEST.filter((x) => x.t === pick)[0];
-        if (sug) { f.tag = sug.tag; f.allDay = !!sug.allDay; if (sug.at != null) f.mins = sug.at; if (sug.len) f.minutes = sug.len; f.repeat = sug.repeat || 'none'; }
+        if (sug && f.reviewed) f.tag = sug.tag; // (checked over already: see the 'title' action)
+        else if (sug) { f.tag = sug.tag; f.allDay = !!sug.allDay; if (sug.at != null) f.mins = sug.at; if (sug.len) f.minutes = sug.len; f.repeat = sug.repeat || 'none'; }
       }
       if (f.wiz && f.step === 'what' && f.title.trim()) { f.error = ''; wzAdvance(f); }
       k.close();
@@ -998,6 +1004,8 @@ function offerUndo(el, text, restore) {
 function formAction(el, act, btn) {
   const f = form;
   if (!f) return;
+  // A double tap on an answer must not also answer the next question, drawn on the same spot.
+  if (f.wiz && Date.now() < wzQuiet) return;
   if (act === 'type') { typeTitle(el); return; }
   if (fkb) { fkb.close(); return; } // a tap outside the keyboard puts it away first
   if (act.indexOf('open:') === 0) { const k = act.slice(5); f.open = f.open === k ? '' : k; drawForm(el); return; }
@@ -1009,7 +1017,7 @@ function formAction(el, act, btn) {
     return;
   }
   if (act === 'w:back') { const steps = wzSteps(f); f.step = steps[Math.max(0, steps.indexOf(f.step) - 1)]; f.error = ''; drawForm(el); return; }
-  if (act.indexOf('w:go:') === 0) { f.step = act.slice(5); f.error = ''; drawForm(el); return; }
+  if (act.indexOf('w:go:') === 0) { f.step = act.slice(5); f.askLen = f.step === 'time' && f.allDay; f.error = ''; drawForm(el); return; }
   if (act !== 'delete') f.confirm = false;
   f.error = '';
   if (act === 'cancel') {
@@ -1018,12 +1026,15 @@ function formAction(el, act, btn) {
     return;
   }
   if (act === 'save') {
+    const was = f.id ? getMyEvent(f.id) : null;
     try {
       saveMyEvent({ id: f.id, title: f.title, date: isoDay(f.date), allDay: f.allDay,
         time: `${String(Math.floor(f.mins / 60)).padStart(2, '0')}:${String(f.mins % 60).padStart(2, '0')}`, minutes: f.minutes, repeat: f.repeat,
         who: f.who, tag: f.tag });
     } catch (err) { f.error = err.message || 'Couldn’t save'; drawForm(el); return; }
-    const d = f.date;
+    // A repeat's date is its first day, maybe weeks back: stay on the day that was tapped
+    // (unless the date was changed, or it no longer happens on that day).
+    const d = was && f.on && was.date === isoDay(f.date) && getDay(f.on).events.some((e) => e.id === f.id && !(e.start < f.on)) ? f.on : f.date;
     form = null;
     goToWeekOf(d);
     draw(el);
@@ -1053,7 +1064,10 @@ function formAction(el, act, btn) {
     f.title = btn ? btn.dataset.titleChip : f.title;
     // A new event takes what usually goes with the suggestion.
     const s = f.id ? null : SUGGEST.filter((x) => x.t === f.title)[0];
-    if (s) {
+    // Once it has been checked over, only the name (and its kind) changes: the time, length
+    // and repeat already chosen stay.
+    if (s && f.reviewed) f.tag = s.tag;
+    else if (s) {
       f.tag = s.tag;
       f.allDay = !!s.allDay;
       if (s.at != null) f.mins = s.at;
@@ -1062,6 +1076,7 @@ function formAction(el, act, btn) {
     }
     if (f.wiz) wzAdvance(f); // (a one-tap answer: on to the next question)
     drawForm(el);
+    if (f.wiz) wzQuiet = Date.now() + 450;
     return;
   }
   const setDay = (d) => { f.date = clampDay(d); f.cal = new Date(f.date.getFullYear(), f.date.getMonth(), 1); };
@@ -1084,8 +1099,10 @@ function formAction(el, act, btn) {
   }
   else if (act[0] === 't') f.mins = (f.mins + +act.slice(1) + 1440) % 1440;
   // One-tap answers move on by themselves (a day, a time, how long, how often).
-  if (f.wiz && /^(pick:|at:|allday$|len:|rep:)/.test(act)) wzAdvance(f);
+  const moved = f.wiz && /^(pick:|at:|allday$|len:|rep:)/.test(act);
+  if (moved) wzAdvance(f);
   drawForm(el);
+  if (moved) wzQuiet = Date.now() + 450;
 }
 
 export function mount(el) {
@@ -1152,7 +1169,9 @@ export function mount(el) {
       if (ed) {
         const shown = el.querySelector('[data-day-box]');
         const on = shown ? fromIso(shown.dataset.dayBox) : null;
-        showForm(el, { id: ed.dataset.edit, back: on, on });
+        // The "Until 1 AM" end of a late event belongs to the night before: "Just this one" and
+        // "This and later" act on the day it starts, and the sheet comes back to the day tapped.
+        showForm(el, { id: ed.dataset.edit, back: on, on: ed.dataset.starts ? fromIso(ed.dataset.starts) : on });
         return;
       }
       const check = e.target.closest('[data-check]');

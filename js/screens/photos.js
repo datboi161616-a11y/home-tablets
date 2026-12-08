@@ -79,6 +79,7 @@ export function mount(el, { args = [] } = {}) {
   let lastSeen = null;     // the photo the viewer last showed (outlined in the river)
   // The viewer
   let viewing = false, vList = [], vIndex = 0, vVideo = null, preload = null;
+  let homeMoved = false; // a photo went on or off Home in the viewer while a Home filter was chosen
   let askIds = [];
 
   el.innerHTML = `
@@ -693,10 +694,13 @@ export function mount(el, { args = [] } = {}) {
     stopVideo();
     stage.innerHTML = '';
     viewEl.style.display = 'none';
+    // Switched on or off Home in the viewer with "On Home" / "Not on Home" chosen: the list
+    // behind is made again, so a photo that no longer belongs in it is gone.
+    if (homeMoved) { homeMoved = false; renderRiver(true); }
     refreshTiles();
     river.querySelectorAll('.ga-tile.new').forEach((t) => { if (!fresh[t.__id]) t.classList.remove('new'); });
     // Back in the river where that photo is.
-    if (lastSeen) buildTo(lastSeen);
+    if (lastSeen && visible().some((p) => p.id === lastSeen)) buildTo(lastSeen); // (never building the whole river looking for one that left)
     const cur = river.querySelector('.ga-tile.cur');
     if (cur) {
       const a = cur.getBoundingClientRect(), r = river.getBoundingClientRect();
@@ -793,6 +797,7 @@ export function mount(el, { args = [] } = {}) {
     renderPicked();
     if (viewing) renderHomeSwitch();
     if (homeFilter === 'all' || viewing) refreshTiles(); else renderRiver(true);
+    if (homeFilter !== 'all' && viewing) homeMoved = true;
   });
 
   // A phone just sent photos, or some were removed (here or from the phone page).

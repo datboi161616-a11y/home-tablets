@@ -77,6 +77,15 @@ export function setPlace(place) {
   window.dispatchEvent(new Event('place-changed'));
 }
 
+let finding = null; // a look-up going on behind the scenes (one at a time)
+
+async function findAgain() {
+  const loc = await reverseGeocode(await deviceCoords());
+  const saved = { ...loc, at: Date.now() };
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify(saved)); } catch (e) { /* storage off */ }
+  return saved;
+}
+
 export async function getLocation({ fresh = false } = {}) {
   const manual = manualPlace();
   if (manual && typeof manual.lat === 'number') return Object.assign({ at: Date.now() }, manual);
@@ -84,15 +93,23 @@ export async function getLocation({ fresh = false } = {}) {
   const cached = read(CACHE_KEY);
   if (!fresh && cached && Date.now() - cached.at < MAX_AGE) return cached;
 
-  let loc;
+  // Over a day old: the kitchen hasn't moved, so answer with the last known place at once
+  // (with the internet down the look-up takes up to 18 seconds, and the saved forecast waited
+  // behind it) and look again behind the scenes. Screens hear only if the town changed.
+  if (!fresh && cached) {
+    if (!finding) {
+      finding = findAgain().then((now) => {
+        if (now.town !== cached.town && !manualPlace()) window.dispatchEvent(new Event('place-changed'));
+      }).catch(() => { /* still where it was */ }).then(() => { finding = null; });
+    }
+    return cached;
+  }
+
   try {
-    loc = await reverseGeocode(await deviceCoords());
+    return await findAgain();
   } catch (e) {
     // The lookup is down or the Wi-Fi is: yesterday's answer is still where the kitchen is.
     if (cached) return cached;
     throw e;
   }
-  const saved = { ...loc, at: Date.now() };
-  try { localStorage.setItem(CACHE_KEY, JSON.stringify(saved)); } catch (e) { /* storage off */ }
-  return saved;
 }

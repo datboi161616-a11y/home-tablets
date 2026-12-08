@@ -234,6 +234,9 @@ export function mount(el, { args = [] } = {}) {
   }
 
   function stopCountdown() { clearTimeout(flashTimer); clearInterval(tickTimer); flashTimer = 0; }
+  // The phone sends its photos one at a time: everything since the countdown began is one
+  // batch ("12 new photos arrived", not "1 new photo arrived" twelve times).
+  let batch = [];
 
   // ---- The fly-in: each photo that really arrived leaves the drawn phone and lands in the frame ----
   let queue = [];   // [{ p, at, of }] still to fly
@@ -316,16 +319,24 @@ export function mount(el, { args = [] } = {}) {
       // (Long enough for every one that flies in to land.)
       let left = Math.max(8, Math.ceil((Math.min(queue.length + 1, FLY_MOST) * FLY_EVERY) / 1000) + 4);
       const total = left;
-      const them = arrived.length > 1 ? 'them' : 'it';
+      batch = flashTimer ? arrived.concat(batch) : arrived;
+      const them = batch.length > 1 ? 'them' : 'it';
+      // The buttons are made once and only the words change after that: a tap that was under
+      // way while they were made again (every second) was lost.
       const say = () => {
         $('[data-latest]').style.display = 'none';
-        $('[data-status]').innerHTML = `<div class="ad-came">${esc(arrivedText(arrived))}</div>
-          <div style="display:flex;gap:12px;align-items:center;margin-top:10px">
-            <a href="#/photos" class="x-btn white">See ${them}</a>
-            <button data-stay class="x-btn glass">Send more</button>
-            <span style="font-size:17px;white-space:nowrap">Showing ${them} in ${left}…</span>
-          </div>`;
-        $('[data-stay]').addEventListener('click', () => { stopCountdown(); renderReady(getPhotos().length); });
+        if (!$('[data-stay]')) {
+          $('[data-status]').innerHTML = `<div class="ad-came" data-came></div>
+            <div style="display:flex;gap:12px;align-items:center;margin-top:10px">
+              <a href="#/photos" class="x-btn white" data-see></a>
+              <button data-stay class="x-btn glass">Send more</button>
+              <span style="font-size:17px;white-space:nowrap" data-left></span>
+            </div>`;
+          $('[data-stay]').addEventListener('click', () => { stopCountdown(); renderReady(getPhotos().length); });
+        }
+        $('[data-came]').textContent = arrivedText(batch);
+        $('[data-see]').textContent = `See ${them}`;
+        $('[data-left]').textContent = `Showing ${them} in ${left}…`;
       };
       stopCountdown();
       say();
