@@ -5,8 +5,14 @@
 // on the shopping list, what's next on the calendar, tonight's dinner, the newest note). A
 // tap opens the app. The extra apps the household kept on (Settings) each have a card too.
 //
-// The weak graphics chip: nothing here moves; the only thing that changes by itself is a
-// running timer's time, once a second.
+// The household arranges it like a phone's home screen: "Rearrange" (or a long press on a
+// card), then drag a card to a new place, or onto another card to make a folder; "Done"
+// keeps it. A folder opens to its apps; while rearranging it can be renamed and apps taken
+// back out. The arrangement is saved on this screen only (menu.layout.v1); an app added
+// later goes to the end, one switched off drops out.
+//
+// The weak graphics chip: nothing here moves by itself except a running timer's time, once
+// a second; while a card is dragged only that card is moved.
 import { hourText, clockTime, clockAmPm, timeText } from '../services/display.js';
 import { settings } from '../config.js';
 import { getLocation, manualPlace, knownPlace } from '../services/location.js';
@@ -22,10 +28,11 @@ import { feature } from '../services/features.js';
 import * as timerSvc from '../services/timers.js';
 import { tileArt } from '../art.js';
 import { topBar, esc } from './ui.js';
+import { openKeyboard, keyboardStyle } from './keyboard.js';
 import { extrasOn } from '../services/extras.js';
 
 let offExtras = [];
-let timer, secTimer, offNotes, offPhotos, offKitchen, offTimers, onWake, onOnline;
+let timer, secTimer, offNotes, offPhotos, offKitchen, offTimers, onWake, onOnline, holdTimer, kb;
 
 function clockParts() {
   const now = new Date();
@@ -191,78 +198,158 @@ const CARDS = [
 const EXTRA_BG = { bills: fade('#2584A6', '#12495F'), chores: fade('#4F90F2', '#2857BA'), care: fade('#F6BC62', '#DE8436'), trips: fade('#2BB9A8', '#127672'),
   datenight: fade('#E25A9E', '#9C2868'), question: fade('#8D60F2', '#5630B4'), photoweek: fade('#FF8E60', '#DD4C38'), manual: fade('#5AC6BA', '#278A82'), car: fade('#3F86DD', '#74ACEA') };
 
+// ---- How the household arranged it: [appId | { f: folderId, name, apps: [appId] }] ----
+const LAYOUT_KEY = 'menu.layout.v1';
+const FOLDER_MAX = 12;
+function readLayout() {
+  try { const d = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null'); return Array.isArray(d) ? d : []; } catch (e) { return []; }
+}
+function writeLayout(items) {
+  try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(items)); } catch (e) { /* storage full: this visit only */ }
+}
+// The saved arrangement with only the apps this screen has now (each once), and any new
+// app at the end. A folder left with one app is that app again; an empty one is gone.
+function arrange(saved, ids) {
+  const left = ids.slice();
+  const take = (id) => { const k = left.indexOf(id); if (k < 0) return false; left.splice(k, 1); return true; };
+  const out = [];
+  saved.forEach((it) => {
+    if (typeof it === 'string') { if (take(it)) out.push(it); return; }
+    if (!it || !Array.isArray(it.apps)) return;
+    const apps = it.apps.filter((id) => typeof id === 'string' && take(id));
+    if (apps.length > 1) out.push({ f: String(it.f || `f${out.length}`), name: String(it.name || 'Folder').slice(0, 18), apps });
+    else if (apps.length) out.push(apps[0]);
+  });
+  return out.concat(left);
+}
+// The picture for an app's id (the shopping list's is the grocery bag).
+const artOf = (id) => art(id === 'shopping' ? 'grocery' : id, ...(id === 'weather' ? ['sun'] : id === 'settings' ? ['#FFFFFF', '#66738C'] : []));
+
 export function mount(el) {
   const c = clockParts();
-  const shown = CARDS.filter((k) => !k.feature || feature(k.feature));
+  const apps = CARDS.filter((k) => !k.feature || feature(k.feature));
   // The extra apps the household kept switched on (Settings), just before Settings.
   const extras = extrasOn();
-  shown.splice(shown.length - 1, 0, ...extras.map((x) => ({ id: x.id, href: `#/${x.id}`, bg: EXTRA_BG[x.id] || fade('#7E8CA6', '#4D5970') })));
-  const cols = shown.length > 15 ? 6 : 5;
+  apps.splice(apps.length - 1, 0, ...extras.map((x) => ({ id: x.id, href: `#/${x.id}`, bg: EXTRA_BG[x.id] || fade('#7E8CA6', '#4D5970') })));
+  const byId = {};
+  apps.forEach((a) => { byId[a.id] = a; });
+  let items = arrange(readLayout(), apps.map((a) => a.id));
+  let editing = false;
+  let openId = '';   // the folder that is open
+  let hint = '';
+  const mods = {};   // the extra apps' own services, once loaded
+  let sky = null;    // the weather as last shown: [w, more]
 
   el.innerHTML = `
   <style>
-    .lc-root{position:absolute;top:0;right:0;bottom:0;left:0;color:#FFFFFF;display:flex;flex-direction:column;
-      background:radial-gradient(1200px 700px at 50% 30%,#4A3A5E 0%,#231B30 70%)}
+    .lc-root{position:absolute;top:0;right:0;bottom:0;left:0;color:#FFFFFF;display:flex;flex-direction:column;overflow:hidden;
+      background:radial-gradient(1200px 700px at 50% 30%,#4A3A5E 0%,#231B30 70%);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
     .lc-top{padding:26px 40px 0;flex:none}
-    .lc-clock{text-align:right;flex:none;margin-left:10px}
+    .lc-clock{text-align:right;flex:none;margin-left:16px}
     .lc-clock .d{font:500 16px Inter,sans-serif;color:#D9CDE8;white-space:nowrap}
     .lc-clock .t{font:500 30px/1.1 Outfit,sans-serif;white-space:nowrap}
     .lc-clock .t span+span{font-size:17px;margin-left:6px;color:#D9CDE8}
-    .lg-grid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(${cols},minmax(0,1fr));grid-auto-rows:minmax(0,1fr);grid-gap:14px;padding:18px 40px 34px}
-    .lg-card{border-radius:26px;position:relative;overflow:hidden;box-sizing:border-box;text-decoration:none;display:flex;flex-direction:column;
-      min-width:0;min-height:0;box-shadow:0 8px 16px rgba(0,0,0,.38),inset 0 1.5px 0 rgba(255,255,255,.32),inset 0 0 0 1.5px rgba(255,255,255,.1);color:#FFFFFF}
+    .lg-edit{margin-left:auto}
+    .lg-hint{flex:none;text-align:center;font:600 18px Inter,sans-serif;color:#FFE9A8;height:0;overflow:hidden}
+    .lc-root.edit .lg-hint{height:26px;margin-top:8px}
+    .lg-grid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);grid-gap:14px;padding:18px 40px 34px}
+    .lg-grid.six{grid-template-columns:repeat(6,minmax(0,1fr))}
+    .lc-root.edit .lg-grid{touch-action:none;padding-top:10px}
+    .lg-card{border-radius:26px;position:relative;overflow:hidden;box-sizing:border-box;text-decoration:none;display:flex;flex-direction:column;border:0;padding:0;text-align:left;font-family:inherit;cursor:pointer;
+      min-width:0;min-height:0;box-shadow:0 8px 16px rgba(0,0,0,.38),inset 0 1.5px 0 rgba(255,255,255,.32),inset 0 0 0 1.5px rgba(255,255,255,.1);color:#FFFFFF;-webkit-user-drag:none}
     .lg-card:active{transform:scale(.97)}
+    .lc-root.edit .lg-card{transform:scale(.94);outline:2.5px dashed rgba(255,255,255,.55);outline-offset:3px}
+    .lg-card.drag{z-index:6;pointer-events:none;opacity:.92;outline:0;box-shadow:0 18px 30px rgba(0,0,0,.55)}
+    .lg-card.into{outline:5px solid #FFD60A;outline-offset:3px}
+    .lg-card.before::before,.lg-card.after::before{content:'';position:absolute;top:8%;bottom:8%;width:8px;border-radius:4px;background:#FFD60A;z-index:3}
+    .lg-card.before::before{left:2px}
+    .lg-card.after::before{right:2px}
     /* (the picture, on a soft glow so it stands off the colour) */
     .lg-art{flex:1 1 0;min-height:0;padding:10px 6px 0;box-sizing:border-box;background:radial-gradient(circle at 50% 58%,rgba(255,255,255,.3) 0%,rgba(255,255,255,0) 62%);background-size:cover;background-position:center}
     .lg-art svg{width:100%;height:100%}
     .lg-cap{flex:none;padding:8px 14px 12px;background:linear-gradient(180deg,rgba(0,0,0,0) 0%,rgba(0,0,0,.22) 100%)}
     .lg-head{display:flex;align-items:baseline}
-    .lg-name{font:700 ${cols > 5 ? 20 : 22}px/1.1 Outfit,sans-serif;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-shadow:0 1px 3px rgba(0,0,0,.35)}
-    .lg-big{margin-left:auto;padding-left:8px;font:600 ${cols > 5 ? 26 : 29}px/1 Outfit,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;text-shadow:0 1px 3px rgba(0,0,0,.35)}
+    .lg-name{font:700 22px/1.1 Outfit,sans-serif;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-shadow:0 1px 3px rgba(0,0,0,.35)}
+    .lg-big{margin-left:auto;padding-left:8px;font:600 29px/1 Outfit,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;text-shadow:0 1px 3px rgba(0,0,0,.35)}
     .lg-side{position:absolute;top:10px;right:10px;padding:4px 11px;border-radius:999px;background:#FFFFFF;color:#1D2430;font:700 13px Inter,sans-serif;white-space:nowrap;box-shadow:0 2px 5px rgba(0,0,0,.25)}
-    .lg-line{font:500 ${cols > 5 ? 14 : 15}px/1.3 Inter,sans-serif;color:rgba(255,255,255,.88);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .lg-line{font:500 15px/1.3 Inter,sans-serif;color:rgba(255,255,255,.88);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .lg-line b{font-weight:700;color:#FFFFFF}
     .lg-line.warn{color:#FFFFFF;background:#C2331F;border-radius:8px;padding:1px 8px;display:inline-block;max-width:100%;box-sizing:border-box;font-weight:700}
+    .lg-grid.six .lg-name{font-size:20px}
+    .lg-grid.six .lg-big{font-size:26px}
+    .lg-grid.six .lg-line{font-size:14px}
+    /* a folder: its first four apps, small */
+    .lg-folder{background:rgba(255,255,255,.14)}
+    .lg-minis{flex:1 1 0;min-height:0;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;grid-gap:8px;padding:12px 14px 2px}
+    .lg-minis span{border-radius:12px;min-height:0;overflow:hidden;display:block}
+    .lg-minis svg{width:100%;height:100%}
+    .lg-shade{position:absolute;top:0;right:0;bottom:0;left:0;background:rgba(10,6,18,.72);z-index:5;display:flex;align-items:center;justify-content:center}
+    .lg-sheet{width:940px;max-height:660px;border-radius:34px;background:rgba(74,58,94,.96);box-shadow:0 20px 60px rgba(0,0,0,.55);padding:22px 26px 26px;display:flex;flex-direction:column}
+    .lg-sheet-top{display:flex;align-items:center;margin-bottom:16px}
+    .lg-fname{flex:1;font:600 32px Outfit,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .lg-sheet-top .x-btn{margin-left:10px}
+    .lg-fgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:170px;grid-gap:14px;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:4px}
+    .lg-fcell{position:relative;display:flex;min-height:0}
+    .lg-fcell .lg-card{flex:1}
+    .lg-out{position:absolute;top:8px;left:8px;z-index:2;min-height:44px;padding:0 14px;border:0;border-radius:999px;background:#FFFFFF;color:#1D2430;font:700 15px Inter,sans-serif;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+    .lc-root.kb-up .lg-shade{align-items:flex-start;padding-top:20px}
+    .lc-root.kb-up .lg-fgrid{display:none}
+    ${keyboardStyle({ panel: '#231B30', go: '#FFD60A', goInk: '#1D2430' })}
   </style>
-  <div class="lc-root">
+  <div class="lc-root" data-root>
     <div class="lc-top">${topBar({
     title: 'Menu', back: '#/home', backLabel: '← Home', tone: 'dark',
-    right: `<div class="lc-clock"><div class="d" data-date>${c.date}</div><div class="t"><span data-time>${c.time}</span><span data-ampm${c.ampm ? '' : ' style="display:none"'}>${c.ampm}</span></div></div>`,
+    right: `<button type="button" class="x-btn glass sm lg-edit" data-edit>Rearrange</button>
+      <div class="lc-clock"><div class="d" data-date>${c.date}</div><div class="t"><span data-time>${c.time}</span><span data-ampm${c.ampm ? '' : ' style="display:none"'}>${c.ampm}</span></div></div>`,
   })}</div>
-    <div class="lg-grid">
-      ${shown.map((k) => `<a class="lg-card" data-card="${k.id}" href="${k.href}" style="background:${k.bg}"></a>`).join('')}
-    </div>
+    <div class="lg-hint" data-hint></div>
+    <div class="lg-grid" data-grid></div>
+    <div data-folder></div>
   </div>`;
 
   const $ = (s) => el.querySelector(s);
+  const root = $('[data-root]');
+  const grid = $('[data-grid]');
   const card = (id) => $(`[data-card="${id}"]`);
   const fill = (id, html) => { const box = card(id); if (box) box.innerHTML = html; };
+  const folderOf = (fid) => items.filter((it) => typeof it !== 'string' && it.f === fid)[0] || null;
+  const keep = () => { items = arrange(items, apps.map((a) => a.id)); writeLayout(items); };
 
-  // The cards that are only a door are drawn once.
-  shown.forEach((k) => { if (k.door) fill(k.id, k.door()); });
+  // ---- drawing: the grid (apps and folders), and the folder that is open ----
+  const cardHtml = (id) => `<a class="lg-card" draggable="false" data-card="${id}" data-key="${id}" href="${byId[id].href}" style="background:${byId[id].bg}"></a>`;
+  const folderHtml = (f) => `<button type="button" class="lg-card lg-folder" data-key="${esc(f.f)}" data-fcard="${esc(f.f)}">
+      <div class="lg-minis">${f.apps.slice(0, 4).map((id) => `<span style="background:${byId[id].bg}">${artOf(id)}</span>`).join('')}</div>
+      <div class="lg-cap"><div class="lg-head"><span class="lg-name">${esc(f.name)}</span></div><div class="lg-line">${plural(f.apps.length, 'app', 'apps')}</div></div></button>`;
+  function draw() {
+    root.classList.toggle('edit', editing);
+    grid.classList.toggle('six', items.length > 15);
+    grid.innerHTML = items.map((it) => (typeof it === 'string' ? cardHtml(it) : folderHtml(it))).join('');
+    const b = $('[data-edit]');
+    b.textContent = editing ? 'Done' : 'Rearrange';
+    b.classList.toggle('white', editing);
+    b.classList.toggle('glass', !editing);
+    $('[data-hint]').textContent = editing ? hint || 'Drag an app to move it. Drop it on another to make a folder.' : '';
+    const f = openId ? folderOf(openId) : null;
+    if (!f) openId = '';
+    $('[data-folder]').innerHTML = f ? `<div class="lg-shade" data-shade><div class="lg-sheet">
+        <div class="lg-sheet-top"><div class="lg-fname" data-fname>${esc(f.name)}</div>
+          ${editing ? '<button type="button" class="x-btn glass sm" data-rename>Rename</button>' : ''}<button type="button" class="x-btn white sm" data-fclose>Close</button></div>
+        <div class="lg-fgrid">${f.apps.map((id) => `<div class="lg-fcell">${cardHtml(id)}${editing ? `<button type="button" class="lg-out" data-out="${id}">Take out</button>` : ''}</div>`).join('')}</div>
+      </div></div>` : '';
+    fillAll();
+  }
 
-  // ---- The extra apps: each one's own service says what its card shows ----
-  offExtras = [];
-  extras.forEach((x) => {
-    fill(x.id, tile({ name: esc(x.name), art: art(x.id) }));
-    x.load().then((m) => {
-      if (!el.isConnected) return;
-      const draw = () => {
-        const box = card(x.id);
-        if (!box) return;
-        const data = m.menuCard ? m.menuCard() : {};
-        box.innerHTML = tile({ name: esc(data.title || x.name), side: data.badge ? String(data.badge) : '', line: esc((data.lines || []).filter(Boolean).slice(0, 2).join(' · ')), art: art(x.id) });
-      };
-      draw();
-      if (m.onChanged) offExtras.push(m.onChanged(() => { if (el.isConnected) draw(); }));
-    }).catch(() => {});
-  });
-
-  // ---- Calendar, notes, photos: read straight from this screen's own storage ----
+  // ---- what the cards show (whichever of them are on screen now) ----
+  function drawExtra(x) {
+    const m = mods[x.id];
+    const data = m && m.menuCard ? m.menuCard() : {};
+    fill(x.id, tile({ name: esc(data.title || x.name), side: data.badge ? String(data.badge) : '', line: esc((data.lines || []).filter(Boolean).slice(0, 2).join(' · ')), art: art(x.id) }));
+  }
   const showCalendar = () => fill('calendar', calendarTile());
   const showNotes = () => fill('messages', messagesTile());
   const showGallery = () => {
     const box = card('photos');
+    if (!box) return;
     box.innerHTML = galleryTile();
     box.setAttribute('href', galleryHref());
     // The newest photo is the card's picture, as a small copy (the full picture is far too big for a card).
@@ -274,18 +361,165 @@ export function mount(el) {
       }).catch(() => {});
     }
   };
-  showCalendar();
-  showNotes();
-  showGallery();
-
-  // ---- Recipes and the shopping list ----
   const showRecipes = () => tonight().catch(() => null).then((t) => { if (el.isConnected) fill('recipes', recipesTile(t)); });
   const showShopping = () => buildShoppingList().then((l) => { if (el.isConnected) fill('shopping', shoppingTile(l)); })
     .catch(() => { if (el.isConnected) fill('shopping', tile({ name: 'Shopping list', line: 'The list is one tap away', art: art('grocery') })); });
-  fill('recipes', tile({ name: 'Recipes', art: art('recipes') }));
-  fill('shopping', tile({ name: 'Shopping list', art: art('grocery') }));
-  showRecipes();
-  showShopping();
+  let timerShape = '';
+  const shapeNow = () => liveTimers().map((t) => `${t.id}:${timerSvc.state(t)}`).join(',');
+  const showTimers = () => { timerShape = shapeNow(); fill('timers', timersTile()); };
+  const showWeather = () => {
+    const box = card('weather');
+    if (!box) return;
+    if (!sky) { box.innerHTML = tile({ name: 'Weather', line: 'Looking outside…', art: art('weather', 'cloud') }); return; }
+    if (typeof sky === 'string') { box.innerHTML = tile({ name: 'Weather', line: sky, art: art('weather', 'cloud') }); return; }
+    const k = weatherTile(sky[0], sky[1]);
+    box.style.background = k.bg;
+    box.innerHTML = k.html;
+  };
+  function fillAll() {
+    apps.forEach((k) => { if (k.door) fill(k.id, k.door()); });
+    extras.forEach(drawExtra);
+    showCalendar();
+    showNotes();
+    showGallery();
+    fill('recipes', tile({ name: 'Recipes', art: art('recipes') }));
+    fill('shopping', tile({ name: 'Shopping list', art: art('grocery') }));
+    showRecipes();
+    showShopping();
+    showTimers();
+    showWeather();
+  }
+
+  // ---- The extra apps: each one's own service says what its card shows ----
+  offExtras = [];
+  extras.forEach((x) => {
+    x.load().then((m) => {
+      if (!el.isConnected) return;
+      mods[x.id] = m;
+      drawExtra(x);
+      if (m.onChanged) offExtras.push(m.onChanged(() => { if (el.isConnected) drawExtra(x); }));
+    }).catch(() => {});
+  });
+
+  // ---- rearranging: "Rearrange" or a long press, then drag ----
+  const setEditing = (on) => {
+    editing = on;
+    hint = '';
+    if (!on) keep();
+    draw();
+  };
+  $('[data-edit]').addEventListener('click', () => setEditing(!editing));
+  let drag = null;       // { el, key, x, y, moved, scale, over, zone }
+  let justHeld = false;  // the long press that started rearranging mustn't also open the app
+  const clearMarks = () => { const m = grid.querySelectorAll('.into,.before,.after'); for (let k = 0; k < m.length; k++) m[k].classList.remove('into', 'before', 'after'); };
+  grid.addEventListener('pointerdown', (e) => {
+    const t = e.target instanceof Element ? e.target.closest('.lg-card') : null;
+    if (!t || !grid.contains(t)) return;
+    justHeld = false;
+    if (!editing) {
+      // A long press on a card starts rearranging (the button does the same).
+      clearTimeout(holdTimer);
+      const at = { x: e.clientX, y: e.clientY };
+      holdTimer = setTimeout(() => { if (el.isConnected && drag === null && at.live !== false) { justHeld = true; setEditing(true); } }, 600);
+      drag = null;
+      grid.__hold = at;
+      return;
+    }
+    drag = { el: t, key: t.getAttribute('data-key'), x: e.clientX, y: e.clientY, moved: false, scale: grid.getBoundingClientRect().width / grid.offsetWidth || 1, over: null, zone: '' };
+    try { grid.setPointerCapture(e.pointerId); } catch (err) { /* older engines: the grid still gets the moves over itself */ }
+  });
+  const stopHold = () => { if (grid.__hold) grid.__hold.live = false; clearTimeout(holdTimer); };
+  grid.addEventListener('pointermove', (e) => {
+    if (grid.__hold && !editing && Math.abs(e.clientX - grid.__hold.x) + Math.abs(e.clientY - grid.__hold.y) > 14) stopHold();
+    if (!drag) return;
+    const dx = e.clientX - drag.x;
+    const dy = e.clientY - drag.y;
+    if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 12) return;
+    drag.moved = true;
+    drag.el.classList.add('drag');
+    drag.el.style.transform = `translate3d(${Math.round(dx / drag.scale)}px,${Math.round(dy / drag.scale)}px,0) scale(1.03)`;
+    // What is under the finger: the middle of a card makes a folder with it, its edges a place beside it.
+    const under = document.elementFromPoint(e.clientX, e.clientY);
+    const over = under instanceof Element ? under.closest('.lg-card') : null;
+    clearMarks();
+    drag.over = null;
+    if (!over || !grid.contains(over) || over === drag.el) return;
+    const r = over.getBoundingClientRect();
+    const where = (e.clientX - r.left) / r.width;
+    const isFolder = (k) => !!folderOf(k);
+    const target = over.getAttribute('data-key');
+    const full = isFolder(target) && folderOf(target).apps.length >= FOLDER_MAX;
+    const into = where > 0.28 && where < 0.72 && !isFolder(drag.key) && !full;
+    drag.over = target;
+    drag.zone = into ? 'into' : where < 0.5 ? 'before' : 'after';
+    over.classList.add(drag.zone);
+  });
+  const drop = () => {
+    stopHold();
+    const d = drag;
+    drag = null;
+    if (!d) return;
+    clearMarks();
+    if (!d.moved) { if (folderOf(d.key)) { openId = d.key; draw(); } return; } // a tap while rearranging opens a folder
+    if (d.over) {
+      const from = items.findIndex((it) => (typeof it === 'string' ? it : it.f) === d.key);
+      const moved = items.splice(from, 1)[0];
+      const to = items.findIndex((it) => (typeof it === 'string' ? it : it.f) === d.over);
+      if (d.zone === 'into') {
+        const target = items[to];
+        if (typeof target === 'string') { items[to] = { f: `f${Date.now().toString(36)}`, name: 'Folder', apps: [target, moved] }; hint = 'Folder made. Tap it to name it or take apps out.'; }
+        else { target.apps.push(moved); hint = `Added to ${target.name}.`; }
+      } else items.splice(d.zone === 'before' ? to : to + 1, 0, moved);
+      writeLayout(items);
+    }
+    draw();
+  };
+  grid.addEventListener('pointerup', drop);
+  grid.addEventListener('pointercancel', drop);
+  grid.addEventListener('contextmenu', (e) => e.preventDefault());
+  // While rearranging (and right after the long press that started it) a card doesn't open its app.
+  root.addEventListener('click', (e) => {
+    const t = e.target instanceof Element ? e.target : null;
+    if (!t) return;
+    const c0 = t.closest('.lg-card');
+    if (c0 && (editing || justHeld)) { e.preventDefault(); justHeld = false; }
+    const fc = t.closest('[data-fcard]');
+    if (fc && !editing) { openId = fc.getAttribute('data-fcard'); draw(); return; }
+    if (t.closest('[data-fclose]') || t.matches('[data-shade]')) { if (kb) kb.close(); openId = ''; draw(); return; }
+    const out = t.closest('[data-out]');
+    if (out) {
+      const f = folderOf(openId);
+      const id = out.getAttribute('data-out');
+      if (f) { f.apps = f.apps.filter((x) => x !== id); items.splice(items.indexOf(f) + 1, 0, id); }
+      keep();
+      draw();
+      return;
+    }
+    if (t.closest('[data-rename]')) rename();
+  }, true);
+
+  // A folder's name, typed on the screen's own keyboard.
+  function rename() {
+    const f = folderOf(openId);
+    if (!f || kb) return;
+    root.classList.add('kb-up');
+    kb = openKeyboard(root, {
+      go: 'Done', max: 18, caps: 'words', text: f.name === 'Folder' ? '' : f.name,
+      suggest: () => ['Kitchen', 'Home', 'Fun', 'Money', 'Family', 'Extras'],
+      onChange: (text) => { const n = $('[data-fname]'); if (n) n.textContent = text || 'Folder'; },
+      onGo: (pick, k) => { if (pick) k.set(pick); k.close(); },
+      onClose: (text) => {
+        kb = null;
+        root.classList.remove('kb-up');
+        f.name = String(text || '').trim().slice(0, 18) || 'Folder';
+        writeLayout(items);
+        if (el.isConnected) draw();
+      },
+    });
+  }
+
+  draw();
+
   // Something was added from a phone while the menu is open: the cards follow.
   // (A few changes in a row are counted once.)
   let kitchenWait = 0;
@@ -296,20 +530,17 @@ export function mount(el) {
   offKitchen = () => { clearTimeout(kitchenWait); offChanges(); };
 
   // ---- Timers: the time counts down once a second, only while something is going ----
-  let timerShape = '';
-  const shapeNow = () => liveTimers().map((t) => `${t.id}:${timerSvc.state(t)}`).join(',');
-  const showTimers = () => { timerShape = shapeNow(); fill('timers', timersTile()); };
   const second = () => {
-    if (!el.isConnected || document.hidden) return;
+    if (!el.isConnected || document.hidden || drag) return;
     if (shapeNow() !== timerShape) { showTimers(); return; } // one finished, or dropped off
     if (!timerShape) return;
-    const left = card('timers').querySelector('[data-left]');
+    const box = card('timers');
+    const left = box && box.querySelector('[data-left]');
     const t = liveTimers()[0];
     if (left && t && timerSvc.state(t) === 'running') left.textContent = timeLeft(t);
   };
-  showTimers();
   secTimer = setInterval(second, 1000);
-  offTimers = timerSvc.onTimersChanged(() => { if (el.isConnected) showTimers(); });
+  offTimers = timerSvc.onTimersChanged(() => { if (el.isConnected && !drag) showTimers(); });
 
   // ---- The clock turns over exactly on the minute. At midnight the date and the cards
   // (what's next on the calendar, tonight's dinner) move on too. ----
@@ -341,14 +572,8 @@ export function mount(el) {
   offPhotos = onPhotosChanged(() => { if (el.isConnected) showGallery(); });
 
   // ---- Weather: today's saved one at once, the fresh one when it arrives ----
-  const showWeather = (w, more) => {
-    const k = weatherTile(w, more);
-    card('weather').style.background = k.bg;
-    card('weather').innerHTML = k.html;
-  };
   const early = savedWeather();
-  if (early) showWeather(early);
-  else fill('weather', tile({ name: 'Weather', line: 'Looking outside…', art: art('weather', 'cloud') }));
+  if (early) { sky = [early]; showWeather(); }
   let loading = false;
   async function loadWeather() {
     if (loading) return;
@@ -357,18 +582,19 @@ export function mount(el) {
       const loc = await getLocation();
       const w = await getWeather(loc);
       if (!el.isConnected) return;
-      showWeather(w);
+      sky = [w];
+      showWeather();
       const alerts = await getAlerts(loc).catch(() => []);
       if (!el.isConnected) return;
       // A warning takes the words' place, in red: easy to spot from across the kitchen.
-      if (alerts.length) showWeather(w, { alert: alerts[0].event });
+      if (alerts.length) { sky = [w, { alert: alerts[0].event }]; showWeather(); }
     } catch (err) {
       console.error(err);
       if (!el.isConnected) return;
       // No internet: today's last forecast beats an empty card (and says from when).
       const old = savedWeather();
-      if (old) showWeather(old, { note: `from ${timeText(new Date(old.at))}` });
-      else fill('weather', tile({ name: 'Weather', line: 'No internet right now', art: art('weather', 'cloud') }));
+      sky = old ? [old, { note: `from ${timeText(new Date(old.at))}` }] : 'No internet right now';
+      showWeather();
     } finally {
       loading = false;
     }
@@ -384,7 +610,9 @@ export function unmount() {
   offExtras.forEach((off) => { try { if (off) off(); } catch (e) { /* already gone */ } });
   offExtras = [];
   clearTimeout(timer);
+  clearTimeout(holdTimer);
   clearInterval(secTimer);
+  if (kb) { const k = kb; kb = null; k.close(); }
   offNotes?.();
   offPhotos?.();
   offKitchen?.();
