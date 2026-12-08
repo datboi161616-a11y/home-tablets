@@ -493,11 +493,19 @@ export const waiting = (names, answers) => slots(names).filter((n) => !has(answe
  * 'open': still sealed, people can answer. 'revealed': everyone has answered, or the
  * next morning has come and somebody had (the others are skipped).
  */
-export function stateOf(names, answers, day, now = new Date()) {
+export function stateOf(names, answers, day, now = new Date(), firstAt = 0) {
   const left = waiting(names, answers).length;
   if (!left) return 'revealed';
   const some = left < slots(names).length;
-  return some && now.getTime() >= opensAt(day).getTime() ? 'revealed' : 'open';
+  if (!some) return 'open';
+  // Nobody answered that evening and the first answer came the next morning (firstAt: when):
+  // it stays sealed so the others can still answer, until the next question arrives at 5 PM.
+  // (It used to open the moment that first answer went in, leaving the others "Skipped".)
+  const opens = opensAt(day).getTime();
+  const late = firstAt >= opens;
+  const d = keyDate(day);
+  const until = late ? new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, NEW_AT).getTime() : opens;
+  return now.getTime() >= until ? 'revealed' : 'open';
 }
 /** Keep only the newest `keep` days. */
 export function prune(days, keep = KEEP_DAYS) {
@@ -576,7 +584,7 @@ export function today(now = new Date()) {
     names,
     answers,
     waiting: waiting(names, answers),
-    state: stateOf(names, answers, day, now),
+    state: stateOf(names, answers, day, now, kept ? kept.t : 0),
     evening: isEvening(now),
   };
 }
@@ -592,7 +600,7 @@ export function answer(name, words, now = new Date(), day = questionDay(now)) {
   if (!text || day !== t.day || t.state !== 'open' || t.names.indexOf(name) < 0 || has(t.answers, name)) return null;
   const d = load();
   if (!d.days[day]) {
-    d.days[day] = { n: t.n, q: t.text, p: t.names, a: {} };
+    d.days[day] = { n: t.n, q: t.text, p: t.names, a: {}, t: now.getTime() }; // (t: when the first answer came)
     if (t.a && t.b) d.days[day].c = [t.a[0], t.a[1], t.b[0], t.b[1]];
   }
   d.days[day].a[name] = text;
@@ -617,13 +625,13 @@ const page = (day, e) => ({ day, n: e.n, text: e.q, a: e.c ? [e.c[0], e.c[1]] : 
 export function book(now = new Date()) {
   const d = load();
   return Object.keys(d.days).sort().reverse()
-    .filter((day) => stateOf(d.days[day].p, d.days[day].a, day, now) === 'revealed')
+    .filter((day) => stateOf(d.days[day].p, d.days[day].a, day, now, d.days[day].t) === 'revealed')
     .map((day) => page(day, d.days[day]));
 }
 /** One day of the book, or null (also null while it is still sealed). */
 export function bookDay(day, now = new Date()) {
   const e = load().days[day];
-  return e && stateOf(e.p, e.a, day, now) === 'revealed' ? page(day, e) : null;
+  return e && stateOf(e.p, e.a, day, now, e.t) === 'revealed' ? page(day, e) : null;
 }
 
 // ---------------------------------------------------------------------------------------

@@ -402,6 +402,15 @@ const norm = (s) => {
 };
 // Pantry basics that start as "Already have" (any oil, salt or pepper, whatever its name).
 const isStapleKey = (k) => STAPLES.indexOf(k) >= 0 || /^(?:.* )?(?:salt|olive oil|vegetable oil|canola oil|avocado oil|cooking spray|nonstick spray)$/.test(k);
+// Is this left off the list as "already have"? Said so by hand (true / false), bought on a
+// shopping trip (the time it was: it counts for BOUGHT_DAYS, then next week's plan asks for
+// it again), or else a pantry basic.
+const BOUGHT_DAYS = 6;
+function haveNow(have, k) {
+  const v = have[k];
+  if (typeof v === 'number') return Date.now() - v < BOUGHT_DAYS * 86400000 ? true : isStapleKey(k);
+  return k in have ? !!v : isStapleKey(k);
+}
 // Keep the size on cans and jars ("diced tomatoes (14.5 oz)"); drop other notes in brackets.
 export const itemKey = (i) => (/^(can|jar|pkg)$/.test(i.u) ? i.item.toLowerCase().trim() : norm(i.item));
 
@@ -461,7 +470,7 @@ export async function buildShoppingList() {
 
   const list = Object.keys(items).map((k) => {
     const it = items[k];
-    const have = k in st.have ? !!st.have[k] : isStapleKey(k);
+    const have = haveNow(st.have, k);
     return { key: k, name: it.name, aisle: it.aisle, amount: amountText(it.parts), from: it.from, got: !!st.got[k], have };
   }).sort((a, b) => a.name.localeCompare(b.name));
 
@@ -621,9 +630,12 @@ function plannedKeys() {
 export function setExtraGot(id, got) { const s = getListState(); s.extras.forEach((x) => { if (x.id === id) x.got = got; }); saveList(s); }
 export function removeExtra(id) { const s = getListState(); s.extras = s.extras.filter((x) => x.id !== id); saveList(s); }
 
-/** Done shopping: clear ticks and the extra items (keeps what you marked "have"). */
+/** Done shopping: the ticked things are bought. The week plan's ingredients stay off the
+ *  list as "already have" for a few days (they used to come straight back as "to get",
+ *  because the list is worked out from the plan again); the extra items go. */
 export function clearChecked() {
   const s = getListState();
+  Object.keys(s.got).forEach((k) => { if (s.got[k]) s.have[k] = Date.now(); });
   s.got = {};
   s.extras = s.extras.filter((x) => !x.got);
   saveList(s);

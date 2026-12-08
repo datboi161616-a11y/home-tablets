@@ -6,6 +6,21 @@ const CACHE = 'tablet-v2';
 // or more, and every screen change would wait on it. After this long, the saved copy is
 // used instead; the answer, if it ever comes, still replaces the saved copy for next time.
 const PATIENCE_MS = 4000;
+// The screen's own code must all come from one version. Each time the page itself is
+// loaded, how it arrived decides how its scripts and styles are fetched from then on:
+//   'fresh' (the page came from the server): the code waits much longer for the server
+//     before falling back, because a saved copy of one file among new ones can stop the
+//     screen starting at all (slow Wi-Fi during an update used to mix them after 4 s);
+//   'saved' (the page came from the saved copy: no internet, or a sick one): all the code
+//     comes from the saved copies too, the set that was saved together.
+// (Forgotten if the browser restarts this worker: then it is the plain rule above.)
+const CODE_PATIENCE_MS = 25000;
+const loads = new Map(); // the page's client id -> 'fresh' | 'saved'
+function noteLoad(id, how) {
+  if (!id) return;
+  loads.set(id, how);
+  if (loads.size > 12) loads.delete(loads.keys().next().value);
+}
 // NASA's photographs (the flight deck's resting picture, the Space image page): a picture
 // never changes, so the copy is used first and kept through updates. The newest few only:
 // each one is counted as several megabytes by the browser.
@@ -47,7 +62,7 @@ self.addEventListener('fetch', (e) => {
   // Our own files: always ask the server whether they changed ("no-cache" = revalidate,
   // a quick not-modified answer when nothing changed). Without this, the browser can
   // reuse files for up to 10 minutes after an update and mix old and new pieces.
-  const network = (own
+  const askServer = () => (own
     ? fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' })
     : fetch(req))
     .then((res) => {
@@ -57,17 +72,32 @@ self.addEventListener('fetch', (e) => {
       }
       return res;
     });
+  const page = req.mode === 'navigate';
+  const code = own && (req.destination === 'script' || req.destination === 'style');
+  const how = code ? loads.get(e.clientId) : '';
+
+  // A page that started from the saved copy: its code from the saved copies as well (and
+  // the server only for a file that was never saved).
+  if (how === 'saved') {
+    e.respondWith(caches.match(req).then((hit) => hit || askServer().catch(() => Response.error())));
+    return;
+  }
 
   e.respondWith(new Promise((resolve) => {
     let answered = false;
-    const answer = (res) => { if (!answered && res) { answered = true; resolve(res); } };
+    const answer = (res, from) => {
+      if (answered || !res) return;
+      answered = true;
+      if (page) noteLoad(e.resultingClientId || e.clientId, from);
+      resolve(res);
+    };
     // Waited long enough: the saved copy of this very file, if there is one. (With none,
     // keep waiting: there is nothing better to give.)
-    const patience = setTimeout(() => caches.match(req).then(answer), PATIENCE_MS);
-    network.then((res) => { clearTimeout(patience); answer(res); }, () => {
+    const patience = setTimeout(() => caches.match(req).then((hit) => answer(hit, 'saved')), how === 'fresh' ? CODE_PATIENCE_MS : PATIENCE_MS);
+    askServer().then((res) => { clearTimeout(patience); answer(res, 'fresh'); }, () => {
       clearTimeout(patience);
       caches.match(req).then((hit) => hit || caches.match('./index.html')).then((res) => {
-        if (!answered) { answered = true; resolve(res || Response.error()); }
+        if (!answered) { answered = true; if (page) noteLoad(e.resultingClientId || e.clientId, 'saved'); resolve(res || Response.error()); }
       });
     });
   }));

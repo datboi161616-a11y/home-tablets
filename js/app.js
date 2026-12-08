@@ -546,6 +546,13 @@ const typing = () => {
   if (at && (at.tagName === 'INPUT' || at.tagName === 'TEXTAREA')) return true;
   return Array.from(screenEl.querySelectorAll('textarea, input[type="text"], input:not([type])')).some((box) => box.value.trim());
 };
+// A form somebody is part-way through (a new event, bill, chore, plant or pet, house manual
+// entry, anything with the screen's own keys up) is held for half an hour without a touch,
+// not thrown away after the few minutes the resting screen normally waits: long enough to
+// go and read a filter's size or look up a date. After that the screen rests anyway.
+const FORMS = '[data-form], .bl-wz, .ch-nav, .cr-wz, [data-wz], [data-kb]';
+const FORM_HOLD_MS = 30 * 60 * 1000;
+const midForm = () => !!screenEl.querySelector(FORMS) && !idleFor(FORM_HOLD_MS);
 const WANDERED = ['photos', 'launcher', 'calendar', 'forecast', 'messages', 'recipes', 'plan', 'shopping', 'apps', 'addphotos', 'settings', 'whatsnew', 'convert', 'budget', 'bills', 'chores', 'manual', 'trips', 'datenight', 'question', 'photoweek', 'care'];
 
 setInterval(() => {
@@ -555,7 +562,7 @@ setInterval(() => {
   if (wiping()) return; // somebody is cleaning the glass: nothing changes underneath
   if (freshStart(here)) return;
   const night = isNightNow();
-  if (night && here !== nightRoute && idleFor(5 * 60 * 1000) && !BUSY.includes(here)) {
+  if (night && here !== nightRoute && idleFor(5 * 60 * 1000) && !BUSY.includes(here) && !midForm()) {
     rememberBeforeNight(here);
     location.hash = `#/${nightRoute}`;
   } else if (!night && here === nightRoute && idleFor(5 * 60 * 1000)) {
@@ -567,7 +574,7 @@ setInterval(() => {
     const after = display().restMinutes * 60 * 1000;
     // With the photo frame as the resting screen, Home gives way to it too.
     const wandered = WANDERED.includes(here) || (rest !== homeRoute && here === homeRoute);
-    if (after > 0 && wandered && here !== rest && idleFor(after) && !tutorialRunning() && !typing()) location.hash = `#/${rest}`;
+    if (after > 0 && wandered && here !== rest && idleFor(after) && !tutorialRunning() && !typing() && !midForm()) location.hash = `#/${rest}`;
   }
 }, 30 * 1000);
 

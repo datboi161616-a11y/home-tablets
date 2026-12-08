@@ -38,7 +38,16 @@ const find = (t) => visible(typeof t === 'function' ? t() : q(t));
 // screen (go), points at the best bit (target) or lets the whole screen show (corner),
 // and says one punchy thing. The person just taps Next (or the thing itself).
 const H = (title, line) => `<div class="tu-h">${title}</div><div class="tu-l">${line}</div>`;
-const dinnerHref = () => { const d = q('[data-dinner]'); const h = d && d.getAttribute('href'); return h && h.indexOf('#/dish/') === 0 ? h.replace('#/dish/', 'recipe/') : 'recipes'; };
+// Cooking mode needs a recipe to show: tonight's from Home's dinner card (it links to the
+// dish or straight to cooking), else one that is always there. (A brand-new screen's card
+// has no recipe yet and links to Recipes; "recipes" never matched the beat, and the tour
+// sat on "waiting for you" with no way on.)
+const SHOW_RECIPE = 'pancakes';
+const dinnerHref = () => {
+  const d = q('[data-dinner]');
+  const m = /^#\/(?:dish|recipe)\/(.+)$/.exec((d && d.getAttribute('href')) || '');
+  return `recipe/${m ? m[1] : SHOW_RECIPE}`;
+};
 
 // The kitchen screens. (Most belong to a couple, one to a family of five: no beat assumes either.)
 // Home is the photo frame now, so the tour starts there; the beats that point at one piece of
@@ -55,8 +64,8 @@ const KITCHEN = [
   { route: /^forecast/, go: 'forecast', corner: true, wait: 'next',
     say: H('Weather, at a glance', 'Live for your town, hour by hour, and it even tells you when to grab a jacket.') },
   { route: /^home/, go: 'home', target: '[data-dinner]', optional: true, wait: 'next',
-    say: H('“What’s for dinner?” Solved.', 'A new idea every night, from over 1,000 recipes built right in.') },
-  { route: /^recipe\//, go: () => dinnerHref(), corner: true, wait: 'next',
+    say: H('“What’s for dinner?” Solved.', 'A new idea every night, and a recipe for anything you can think of.') },
+  { route: /^recipe\//, go: () => dinnerHref(), corner: true, optional: true, wait: 'next',
     say: H('Cooking mode', 'Big steps you can read from across the kitchen, and timers that ring on any screen.') },
   { route: /^timers/, go: 'timers', corner: true, wait: 'next',
     say: H('A timer for everything', 'Pasta, eggs, the oven: name each one with a tap. They ring on whatever screen is up.') },

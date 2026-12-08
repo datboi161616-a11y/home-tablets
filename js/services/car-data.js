@@ -1,6 +1,8 @@
 // The Car screen's data: which paired Bluetooth stereo is the household's car, and what the Android app says right now (Car.java):
 // is the car's stereo connected, is there internet (the phone's hotspot), GPS, Maps.
 // Saved on this screen only, like everything else.
+import { extraOn } from './extras.js';
+
 const KEY = 'car.v1'; // { car: { name, address } }
 
 const N = () => (window.TabletNative && window.TabletNative.carStatus ? window.TabletNative : null);
@@ -62,7 +64,10 @@ export const homeLine = () => null;
 
 // ---- getting in the car ----------------------------------------------------------------------
 // The car's stereo connecting opens the Car screen by itself; it dropping (the car switched
-// off) goes back Home. Only for the household's own car, and only on a change.
+// off) goes back Home. Only for the household's own car, only on a change, only while Car
+// is switched on in Settings, and never out of something that mustn't be interrupted
+// (the first-start questions and tour, the camera, a recipe being cooked or typed in).
+const STAY = ['welcome', 'camera', 'recipe', 'myrecipe'];
 let was = null;
 export function watchCar() {
   if (!N()) return;
@@ -72,6 +77,10 @@ export function watchCar() {
     if (now === was) return;
     was = now;
     const here = location.hash.replace(/^#\/?/, '').split('/')[0];
+    let toured = true;
+    try { toured = !!localStorage.getItem('welcome.done.v1'); } catch (e) { /* storage off */ }
+    const touring = !!document.querySelector('[data-tu-bub]'); // the first-start tour is on screen
+    if (now && (!extraOn('car') || !toured || touring || STAY.indexOf(here) >= 0)) return;
     if (now && here !== 'car') location.hash = '#/car';
     else if (!now && here === 'car') location.hash = '#/home';
   });

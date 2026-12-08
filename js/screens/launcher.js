@@ -206,10 +206,10 @@ const FOLDER_MAX = 12;
 // ones looked at all day left out on their own.
 const DEFAULT_LAYOUT = [
   'weather',
-  { f: 'kitchen', name: 'Kitchen', apps: ['recipes', 'plan', 'shopping', 'timers', 'convert'] },
-  { f: 'family', name: 'Family', apps: ['calendar', 'messages', 'question', 'datenight', 'trips'] },
-  { f: 'photos', name: 'Photos', apps: ['photos', 'camera', 'photoweek'] },
-  { f: 'home', name: 'Home', apps: ['bills', 'chores', 'manual', 'care'] },
+  { f: 'f:kitchen', name: 'Kitchen', apps: ['recipes', 'plan', 'shopping', 'timers', 'convert'] },
+  { f: 'f:family', name: 'Family', apps: ['calendar', 'messages', 'question', 'datenight', 'trips'] },
+  { f: 'f:photos', name: 'Photos', apps: ['photos', 'camera', 'photoweek'] },
+  { f: 'f:home', name: 'Home', apps: ['bills', 'chores', 'manual', 'care'] },
   'car', 'apps', 'settings',
 ];
 function readLayout() {
@@ -228,7 +228,9 @@ function arrange(saved, ids) {
     if (typeof it === 'string') { if (take(it)) out.push(it); return; }
     if (!it || !Array.isArray(it.apps)) return;
     const apps = it.apps.filter((id) => typeof id === 'string' && take(id));
-    if (apps.length > 1) out.push({ f: String(it.f || `f${out.length}`), name: String(it.name || 'Folder').slice(0, 18), apps });
+    // (A folder's id always starts "f:", so it can never be mistaken for an app's: the Photos
+    // folder and the Gallery app were both "photos" for a day.)
+    if (apps.length > 1) out.push({ f: `f:${String(it.f || out.length).replace(/^f:/, '')}`, name: String(it.name || 'Folder').slice(0, 18), apps });
     else if (apps.length) out.push(apps[0]);
   });
   return out.concat(left);
@@ -420,6 +422,7 @@ export function mount(el) {
   const finish = () => { editing = false; hint = ''; keep(); draw(); };
   $('[data-edit]').addEventListener('click', finish);
   let drag = null;       // { el, key, x, y, moved, scale, over, zone, held }
+  let deafUntil = 0;     // taps are ignored until then (the click after a release that opened a folder)
   const clearMarks = () => { const m = grid.querySelectorAll('.into,.before,.after'); for (let k = 0; k < m.length; k++) m[k].classList.remove('into', 'before', 'after'); };
   const lift = (t, x, y, pointerId, held) => {
     drag = { el: t, key: t.getAttribute('data-key'), x, y, moved: false, scale: grid.getBoundingClientRect().width / grid.offsetWidth || 1, over: null, zone: '', held };
@@ -475,15 +478,22 @@ export function mount(el) {
     drag = null;
     if (!d) return;
     clearMarks();
-    // Let go without moving: a tap while rearranging opens a folder (the hold that started it just puts the card down).
-    if (!d.moved) { if (!d.held && folderOf(d.key)) openId = d.key; draw(); return; }
+    // Let go without moving: a tap while rearranging opens a folder (the hold that started it
+    // just puts the card down). The click that follows this release is thrown away: it would
+    // land on the folder's sheet that has just appeared under the finger (closing it at once,
+    // or taking an app out).
+    if (!d.moved) {
+      if (!d.held && folderOf(d.key)) { openId = d.key; deafUntil = Date.now() + 500; }
+      draw();
+      return;
+    }
     if (d.over) {
       const from = items.findIndex((it) => (typeof it === 'string' ? it : it.f) === d.key);
       const moved = items.splice(from, 1)[0];
       const to = items.findIndex((it) => (typeof it === 'string' ? it : it.f) === d.over);
       if (d.zone === 'into') {
         const target = items[to];
-        if (typeof target === 'string') { items[to] = { f: `f${Date.now().toString(36)}`, name: 'Folder', apps: [target, moved] }; hint = 'Folder made. Tap it to name it or take apps out.'; }
+        if (typeof target === 'string') { items[to] = { f: `f:${Date.now().toString(36)}`, name: 'Folder', apps: [target, moved] }; hint = 'Folder made. Tap it to name it or take apps out.'; }
         else { target.apps.push(moved); hint = `Added to ${target.name}.`; }
       } else items.splice(d.zone === 'before' ? to : to + 1, 0, moved);
       writeLayout(items);
@@ -491,12 +501,13 @@ export function mount(el) {
     draw();
   };
   grid.addEventListener('pointerup', drop);
-  grid.addEventListener('pointercancel', drop);
+  grid.addEventListener('pointercancel', () => { stopHold(); if (!drag) return; drag = null; clearMarks(); draw(); }); // (a palm, a system gesture: back where it was)
   grid.addEventListener('contextmenu', (e) => e.preventDefault());
   // While rearranging (and right after the long press that started it) a card doesn't open its app.
   root.addEventListener('click', (e) => {
     const t = e.target instanceof Element ? e.target : null;
     if (!t) return;
+    if (Date.now() < deafUntil) { e.preventDefault(); e.stopPropagation(); return; }
     const c0 = t.closest('.lg-card');
     if (c0 && editing) e.preventDefault();
     const fc = t.closest('[data-fcard]');
