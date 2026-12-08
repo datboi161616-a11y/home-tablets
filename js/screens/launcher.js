@@ -9,7 +9,8 @@
 // lifts; drag it to a new place, or onto another card to make a folder. "Done" (shown only
 // while rearranging) or a tap on an empty spot finishes. A folder opens to its apps; while rearranging it can be renamed and apps taken
 // back out. The arrangement is saved on this screen only (menu.layout.v1); an app added
-// later goes to the end, one switched off drops out.
+// later goes to the end, one switched off drops out. Before anyone arranges it, the apps
+// come sorted into four folders (DEFAULT_LAYOUT).
 //
 // The weak graphics chip: nothing here moves by itself except a running timer's time, once
 // a second; while a card is dragged only that card is moved.
@@ -201,8 +202,18 @@ const EXTRA_BG = { bills: fade('#2584A6', '#12495F'), chores: fade('#4F90F2', '#
 // ---- How the household arranged it: [appId | { f: folderId, name, apps: [appId] }] ----
 const LAYOUT_KEY = 'menu.layout.v1';
 const FOLDER_MAX = 12;
+// Until a household arranges it themselves: the apps sorted into four folders, with the
+// ones looked at all day left out on their own.
+const DEFAULT_LAYOUT = [
+  'weather',
+  { f: 'kitchen', name: 'Kitchen', apps: ['recipes', 'plan', 'shopping', 'timers', 'convert'] },
+  { f: 'family', name: 'Family', apps: ['calendar', 'messages', 'question', 'datenight', 'trips'] },
+  { f: 'photos', name: 'Photos', apps: ['photos', 'camera', 'photoweek'] },
+  { f: 'home', name: 'Home', apps: ['bills', 'chores', 'manual', 'care'] },
+  'car', 'apps', 'settings',
+];
 function readLayout() {
-  try { const d = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null'); return Array.isArray(d) ? d : []; } catch (e) { return []; }
+  try { const d = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null'); return Array.isArray(d) ? d : DEFAULT_LAYOUT; } catch (e) { return DEFAULT_LAYOUT; }
 }
 function writeLayout(items) {
   try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(items)); } catch (e) { /* storage full: this visit only */ }
@@ -255,6 +266,7 @@ export function mount(el) {
     .lc-root.edit .lg-hint{height:26px;margin-top:8px}
     .lg-grid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);grid-gap:14px;padding:18px 40px 34px}
     .lg-grid.six{grid-template-columns:repeat(6,minmax(0,1fr))}
+    .lg-grid.four{grid-template-columns:repeat(4,minmax(0,1fr))}
     .lg-grid{touch-action:none}
     .lc-root.edit .lg-grid{padding-top:10px}
     .lg-card{border-radius:26px;position:relative;overflow:hidden;box-sizing:border-box;text-decoration:none;display:flex;flex-direction:column;border:0;padding:0;text-align:left;font-family:inherit;cursor:pointer;
@@ -330,6 +342,7 @@ export function mount(el) {
   function draw() {
     chrome();
     grid.classList.toggle('six', items.length > 15);
+    grid.classList.toggle('four', items.length <= 8); // (a few big cards fill the page evenly)
     grid.innerHTML = items.map((it) => (typeof it === 'string' ? cardHtml(it) : folderHtml(it))).join('');
     const f = openId ? folderOf(openId) : null;
     if (!f) openId = '';
