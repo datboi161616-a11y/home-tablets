@@ -214,7 +214,8 @@ export function mount(el) {
     resetBusy = null;
     const canUpdate = canUpdateApps();
     // After the apps: the ways to more of them (a tap on either opens the Play Store).
-    const more = canUpdate || !window.TabletNative
+    // (Kitchen screens only: Tom's deck keeps its Play Store button in the corner.)
+    const more = !tom && (canUpdate || !window.TabletNative)
       ? (apps.some((a) => a.pkg === STREMIO) ? [] : [{ pkg: STREMIO, label: 'Stremio', note: 'Get it', icon: 'data/app-icons/stremio.png' }]).concat([{ pkg: 'com.android.vending', label: 'Play Store', note: 'Add apps', icon: 'data/app-icons/play-store.png' }])
       : [];
     const count = apps.length + more.length;
@@ -245,6 +246,7 @@ export function mount(el) {
       <div style="display:flex;align-items:center;gap:24px">
         <a href="${tom ? t.back : backHref()}" class="pill ap-btn" style="${tom ? '' : 'font-weight:600'}">${tom ? t.backLabel : backLabel()}</a>
         <div style="font-family:${t.font};font-size:${tom ? '22px' : '44px'};font-weight:500;${tom ? 'letter-spacing:6px;color:#5CE1E6' : ''}">${t.title}</div>
+        ${tom && canUpdate ? '<button data-update class="pill ap-btn" style="margin-left:auto">PLAY STORE</button>' : ''}
       </div>
       ${count ? `
         <div class="ap-grid">
