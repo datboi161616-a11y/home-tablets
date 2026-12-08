@@ -1,7 +1,7 @@
 // Kitchen display · App menu: every app on one page.
 //
 // A grid of cards, all in view at once (no swiping): each is an app's picture (art.js,
-// tileArt) with its name and one line of what it has right now (the temperature, the timer counting down, how much is
+// tileArt) on the app's own colour, with its name and one line of what it has right now (the temperature, the timer counting down, how much is
 // on the shopping list, what's next on the calendar, tonight's dinner, the newest note). A
 // tap opens the app. The extra apps the household kept on (Settings) each have a card too.
 //
@@ -89,7 +89,9 @@ const tile = ({ name, side = '', big = '', line = '', art = '', warn = false }) 
   ${side ? `<span class="lg-side">${side}</span>` : ''}
   <div class="lg-cap"><div class="lg-head"><span class="lg-name">${name}</span>${big ? `<span class="lg-big">${big}</span>` : ''}</div>
     ${line ? `<div class="lg-line${warn ? ' warn' : ''}">${line}</div>` : ''}</div>`;
-const art = (k) => (tileArt[k] ? tileArt[k]() : '');
+const bare = (svg) => String(svg).replace(/<rect width="285" height="170" fill="[^"]*"\/>/, '');
+const art = (k, ...how) => (tileArt[k] ? bare(tileArt[k](...how)) : '');
+const fade = (top, bottom) => `linear-gradient(180deg,${top} 0%,${bottom} 100%)`;
 
 function calendarTile() {
   const week = thisWeekCount();
@@ -97,12 +99,16 @@ function calendarTile() {
   return tile({ name: 'Calendar', side: week ? `${week} this week` : '', line: next ? `<b>${esc(whenWords(next))}</b> · ${esc(next.name)}` : 'Nothing coming up yet', art: art('calendar') });
 }
 
+// The sky the weather card is painted in.
+const WX_BG = { sun: fade('#3F9BEA', '#8CC8F5'), partly: fade('#4F8FCC', '#9CC3E6'), cloud: fade('#5E6E88', '#93A2B6'), fog: fade('#6E7C90', '#A3AFBE'),
+  rain: fade('#4A5F80', '#7C90AC'), snow: fade('#6F86A6', '#B4C4D6'), storm: fade('#3A4358', '#646F86') };
 // w: a weather result; note: a word after it ("from 3:40 PM"); alert: a warning's name.
 function weatherTile(w, { note = '', alert = '' } = {}) {
   const kind = describe(w.code).icon;
   const night = isNight();
   return {
-    html: tile({ name: 'Weather', big: `${esc(w.temp)}°`, line: alert ? `⚠ ${esc(alert)}` : `${esc(weatherLine(w))}${note ? ` · ${esc(note)}` : ''}`, warn: !!alert, art: tileArt.weather(kind, night) }),
+    html: tile({ name: 'Weather', big: `${esc(w.temp)}°`, line: alert ? `⚠ ${esc(alert)}` : `${esc(weatherLine(w))}${note ? ` · ${esc(note)}` : ''}`, warn: !!alert, art: art('weather', kind, night) }),
+    bg: night ? fade('#2B3558', '#1A2140') : WX_BG[kind] || WX_BG.cloud,
   };
 }
 
@@ -168,29 +174,29 @@ function planLine() {
   const n = weekRecipeIds().length;
   return n ? plural(n, 'meal planned this week', 'meals planned this week') : 'Plan the week’s meals';
 }
-// (bg: the colour of the picture's own background, so the card is one piece)
 const CARDS = [
-  { id: 'calendar', href: '#/calendar', bg: '#F3F1EC' },
-  { id: 'weather', href: '#/forecast', bg: '#EAF1F6' },
-  { id: 'shopping', href: '#/shopping', bg: '#EEF4EF' },
-  { id: 'timers', href: '#/timers', bg: '#FBF3EE' },
-  { id: 'recipes', href: '#/recipes', bg: '#FBEFE6' },
-  { id: 'messages', href: '#/messages', bg: '#FBF6E9' },
-  { id: 'photos', href: '#/photos', bg: '#FBF3EE' },
-  { id: 'plan', href: '#/plan', bg: '#EEF4EF', door: () => tile({ name: 'Week plan', line: esc(planLine()), art: art('plan') }) },
-  { id: 'camera', href: '#/camera', bg: '#EEF0F4', feature: 'camera', door: () => tile({ name: 'Camera', line: 'Photos and group shots', art: art('camera') }) },
-  { id: 'convert', href: '#/convert', bg: '#EFEFF8', door: () => tile({ name: 'Conversions', line: 'Cups, grams, oven', art: art('convert') }) },
-  { id: 'apps', href: '#/apps', bg: '#F1EFF5', feature: 'apps', door: () => tile({ name: 'Apps', line: esc(appsSub()), art: art('apps') }) },
-  { id: 'settings', href: '#/settings', bg: '#EEEFF2', door: () => tile({ name: 'Settings', art: art('settings') }) },
+  { id: 'calendar', href: '#/calendar', bg: fade('#7F62DC', '#4A389E') },
+  { id: 'weather', href: '#/forecast', bg: fade('#5E6E88', '#93A2B6') },
+  { id: 'shopping', href: '#/shopping', bg: fade('#41AD70', '#1F7247') },
+  { id: 'timers', href: '#/timers', bg: fade('#30417A', '#161E42') },
+  { id: 'recipes', href: '#/recipes', bg: fade('#F28C3E', '#C2461A') },
+  { id: 'messages', href: '#/messages', bg: fade('#22A8A6', '#0D6B76') },
+  { id: 'photos', href: '#/photos', bg: fade('#F06F8E', '#B8365E') },
+  { id: 'plan', href: '#/plan', bg: fade('#5DBB8E', '#2C7A58'), door: () => tile({ name: 'Week plan', line: esc(planLine()), art: art('plan') }) },
+  { id: 'camera', href: '#/camera', bg: fade('#FFCB52', '#EE8A22'), feature: 'camera', door: () => tile({ name: 'Camera', line: 'Photos and group shots', art: art('camera') }) },
+  { id: 'convert', href: '#/convert', bg: fade('#7170DE', '#3E3D9C'), door: () => tile({ name: 'Conversions', line: 'Cups, grams, oven', art: art('convert') }) },
+  { id: 'apps', href: '#/apps', bg: fade('#454B66', '#1D2031'), feature: 'apps', door: () => tile({ name: 'Apps', line: esc(appsSub()), art: art('apps') }) },
+  { id: 'settings', href: '#/settings', bg: fade('#7E8CA6', '#4D5970'), door: () => tile({ name: 'Settings', art: art('settings', '#FFFFFF', '#66738C') }) },
 ];
-const EXTRA_BG = { bills: '#EAF3EE', chores: '#EAF0F8', care: '#F3F4EA', trips: '#EAF1F6', datenight: '#F7EAF0', question: '#EEF0F8', photoweek: '#FBF3EE', manual: '#EAF0F6', car: '#E9EEF5' };
+const EXTRA_BG = { bills: fade('#2584A6', '#12495F'), chores: fade('#4F90F2', '#2857BA'), care: fade('#F6BC62', '#DE8436'), trips: fade('#2BB9A8', '#127672'),
+  datenight: fade('#E25A9E', '#9C2868'), question: fade('#8D60F2', '#5630B4'), photoweek: fade('#FF8E60', '#DD4C38'), manual: fade('#5AC6BA', '#278A82'), car: fade('#3F86DD', '#74ACEA') };
 
 export function mount(el) {
   const c = clockParts();
   const shown = CARDS.filter((k) => !k.feature || feature(k.feature));
   // The extra apps the household kept switched on (Settings), just before Settings.
   const extras = extrasOn();
-  shown.splice(shown.length - 1, 0, ...extras.map((x) => ({ id: x.id, href: `#/${x.id}`, bg: EXTRA_BG[x.id] || '#EEEFF2' })));
+  shown.splice(shown.length - 1, 0, ...extras.map((x) => ({ id: x.id, href: `#/${x.id}`, bg: EXTRA_BG[x.id] || fade('#7E8CA6', '#4D5970') })));
   const cols = shown.length > 15 ? 6 : 5;
 
   el.innerHTML = `
@@ -203,19 +209,20 @@ export function mount(el) {
     .lc-clock .t{font:500 30px/1.1 Outfit,sans-serif;white-space:nowrap}
     .lc-clock .t span+span{font-size:17px;margin-left:6px;color:#D9CDE8}
     .lg-grid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(${cols},minmax(0,1fr));grid-auto-rows:minmax(0,1fr);grid-gap:14px;padding:18px 40px 34px}
-    .lg-card{border-radius:24px;position:relative;overflow:hidden;box-sizing:border-box;text-decoration:none;display:flex;flex-direction:column;
-      min-width:0;min-height:0;box-shadow:0 3px 8px rgba(0,0,0,.25);color:#1D2430}
+    .lg-card{border-radius:26px;position:relative;overflow:hidden;box-sizing:border-box;text-decoration:none;display:flex;flex-direction:column;
+      min-width:0;min-height:0;box-shadow:0 8px 16px rgba(0,0,0,.38),inset 0 1.5px 0 rgba(255,255,255,.32),inset 0 0 0 1.5px rgba(255,255,255,.1);color:#FFFFFF}
     .lg-card:active{transform:scale(.97)}
-    .lg-art{flex:1 1 0;min-height:0;background-size:cover;background-position:center}
+    /* (the picture, on a soft glow so it stands off the colour) */
+    .lg-art{flex:1 1 0;min-height:0;padding:10px 6px 0;box-sizing:border-box;background:radial-gradient(circle at 50% 58%,rgba(255,255,255,.3) 0%,rgba(255,255,255,0) 62%);background-size:cover;background-position:center}
     .lg-art svg{width:100%;height:100%}
-    .lg-cap{flex:none;padding:0 14px 12px}
+    .lg-cap{flex:none;padding:8px 14px 12px;background:linear-gradient(180deg,rgba(0,0,0,0) 0%,rgba(0,0,0,.22) 100%)}
     .lg-head{display:flex;align-items:baseline}
-    .lg-name{font:700 ${cols > 5 ? 19 : 21}px/1.1 Outfit,sans-serif;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .lg-big{margin-left:auto;padding-left:8px;font:600 ${cols > 5 ? 24 : 27}px/1 Outfit,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
-    .lg-side{position:absolute;top:10px;right:10px;padding:4px 10px;border-radius:999px;background:#C2491F;color:#FFFFFF;font:600 13px Inter,sans-serif;white-space:nowrap}
-    .lg-line{font:500 ${cols > 5 ? 14 : 15}px/1.3 Inter,sans-serif;color:#5A6474;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .lg-line b{font-weight:700;color:#1D2430}
-    .lg-line.warn{color:#C2331F;font-weight:700}
+    .lg-name{font:700 ${cols > 5 ? 20 : 22}px/1.1 Outfit,sans-serif;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-shadow:0 1px 3px rgba(0,0,0,.35)}
+    .lg-big{margin-left:auto;padding-left:8px;font:600 ${cols > 5 ? 26 : 29}px/1 Outfit,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;text-shadow:0 1px 3px rgba(0,0,0,.35)}
+    .lg-side{position:absolute;top:10px;right:10px;padding:4px 11px;border-radius:999px;background:#FFFFFF;color:#1D2430;font:700 13px Inter,sans-serif;white-space:nowrap;box-shadow:0 2px 5px rgba(0,0,0,.25)}
+    .lg-line{font:500 ${cols > 5 ? 14 : 15}px/1.3 Inter,sans-serif;color:rgba(255,255,255,.88);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .lg-line b{font-weight:700;color:#FFFFFF}
+    .lg-line.warn{color:#FFFFFF;background:#C2331F;border-radius:8px;padding:1px 8px;display:inline-block;max-width:100%;box-sizing:border-box;font-weight:700}
   </style>
   <div class="lc-root">
     <div class="lc-top">${topBar({
@@ -263,7 +270,7 @@ export function mount(el) {
     if (newest) {
       thumbnail(newest.src, { w: 260, h: 160, wanted: () => el.isConnected && box.isConnected }).then((url) => {
         const pic = box.querySelector('.lg-art');
-        if (url && pic) { pic.innerHTML = ''; pic.style.backgroundImage = `url("${url}")`; }
+        if (url && pic) { pic.innerHTML = ''; pic.style.padding = '0'; pic.style.backgroundImage = `url("${url}")`; }
       }).catch(() => {});
     }
   };
@@ -336,11 +343,12 @@ export function mount(el) {
   // ---- Weather: today's saved one at once, the fresh one when it arrives ----
   const showWeather = (w, more) => {
     const k = weatherTile(w, more);
+    card('weather').style.background = k.bg;
     card('weather').innerHTML = k.html;
   };
   const early = savedWeather();
   if (early) showWeather(early);
-  else fill('weather', tile({ name: 'Weather', line: 'Looking outside…', art: tileArt.weather('cloud') }));
+  else fill('weather', tile({ name: 'Weather', line: 'Looking outside…', art: art('weather', 'cloud') }));
   let loading = false;
   async function loadWeather() {
     if (loading) return;
@@ -360,7 +368,7 @@ export function mount(el) {
       // No internet: today's last forecast beats an empty card (and says from when).
       const old = savedWeather();
       if (old) showWeather(old, { note: `from ${timeText(new Date(old.at))}` });
-      else fill('weather', tile({ name: 'Weather', line: 'No internet right now', art: tileArt.weather('cloud') }));
+      else fill('weather', tile({ name: 'Weather', line: 'No internet right now', art: art('weather', 'cloud') }));
     } finally {
       loading = false;
     }

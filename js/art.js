@@ -96,11 +96,12 @@ export const tileArt = {
     <rect x="206" y="118" width="56" height="26" rx="8" fill="${C.ink3}"/><rect x="200" y="104" width="68" height="12" rx="6" fill="${C.cloud}"/>
     <circle cx="234" cy="131" r="8" fill="#FFF"/><path d="M234 131l4-5" stroke="${C.accent}" stroke-width="3" stroke-linecap="round"/>
     <circle cx="222" cy="92" r="11" fill="${C.accent}"/><circle cx="244" cy="94" r="9" fill="${C.gold}"/>`),
-  settings: () => svg(TILE, `<rect width="285" height="170" fill="#EEEFF2"/>
-    <g transform="translate(128 92)"><g fill="${C.ink3}">${[0, 45, 90, 135, 180, 225, 270, 315].map((a) => `<rect x="-11" y="-60" width="22" height="26" rx="6" transform="rotate(${a})"/>`).join('')}</g>
-      <circle r="44" fill="${C.ink3}"/><circle r="18" fill="#EEEFF2"/></g>
-    <g transform="translate(206 60)"><g fill="${C.accent}">${[0, 60, 120, 180, 240, 300].map((a) => `<rect x="-6" y="-32" width="12" height="14" rx="3" transform="rotate(${a})"/>`).join('')}</g>
-      <circle r="23" fill="${C.accent}"/><circle r="9" fill="#EEEFF2"/></g>`),
+  // (big: the large gear's colour; hole: what shows through the middles, the card's own colour)
+  settings: (big = C.ink3, hole = '#EEEFF2') => svg(TILE, `<rect width="285" height="170" fill="#EEEFF2"/>
+    <g transform="translate(128 92)"><g fill="${big}">${[0, 45, 90, 135, 180, 225, 270, 315].map((a) => `<rect x="-11" y="-60" width="22" height="26" rx="6" transform="rotate(${a})"/>`).join('')}</g>
+      <circle r="44" fill="${big}"/><circle r="18" fill="${hole}"/></g>
+    <g transform="translate(206 60)"><g fill="${C.gold}">${[0, 60, 120, 180, 240, 300].map((a) => `<rect x="-6" y="-32" width="12" height="14" rx="3" transform="rotate(${a})"/>`).join('')}</g>
+      <circle r="23" fill="${C.gold}"/><circle r="9" fill="${hole}"/></g>`),
   bills: () => svg(TILE, `<rect width="285" height="170" fill="#EAF3EE"/>
     <path d="M86 24h94v122l-12-9-12 9-12-9-12 9-12-9-11 9-11-9z" fill="#FFF"/>
     <path d="M102 50h62M102 68h62M102 86h40" stroke="#C9D8D0" stroke-width="6" stroke-linecap="round"/><path d="M102 112h62" stroke="${C.green}" stroke-width="6" stroke-linecap="round"/>
