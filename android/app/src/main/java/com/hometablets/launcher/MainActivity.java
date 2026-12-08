@@ -64,7 +64,9 @@ import java.util.Set;
 public class MainActivity extends Activity {
 
     static final String PREFS = "tablet";
-    private static final long UPDATE_EVERY_MS = 6 * 60 * 60 * 1000L; // 6 hours
+    // Hourly, so one look always falls in the night hours when a newer app may install
+    // (Updater.quietHours); by day it only installs when asked for, or to mend a broken screen.
+    private static final long UPDATE_EVERY_MS = 60 * 60 * 1000L;
     private static final long CORNER_HOLD_MS = 5000;
     private static final int CORNER_PX = 160;
 
@@ -115,6 +117,7 @@ public class MainActivity extends Activity {
     private final Runnable cornerHold = this::askPin;
     private final Runnable updateCheck = new Runnable() {
         @Override public void run() {
+            Updater.alive(MainActivity.this); // (this screen is up and running: see Updater.check)
             Updater.check(MainActivity.this, false);
             handler.postDelayed(this, UPDATE_EVERY_MS);
         }
@@ -1178,6 +1181,24 @@ public class MainActivity extends Activity {
         public void updateApps() {
             if (isGhost) return;
             runOnUiThread(MainActivity.this::openPlayStore);
+        }
+
+        /** "Get it" on an app that isn't installed yet: the Play Store on that app's own page
+         *  (the store itself if that page won't open). */
+        @JavascriptInterface
+        public void openStore(String pkg) {
+            if (isGhost) return;
+            runOnUiThread(() -> {
+                if (pkg == null || !pkg.matches("[A-Za-z0-9_.]{3,120}")) { openPlayStore(); return; }
+                Kiosk.allowApps(MainActivity.this);
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + pkg))
+                            .setPackage("com.android.vending").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    foregroundApp = "Play Store";
+                } catch (Exception e) {
+                    openPlayStore();
+                }
+            });
         }
 
         @JavascriptInterface
