@@ -215,7 +215,7 @@ export function mount(el) {
     const canUpdate = canUpdateApps();
     // After the apps: the ways to more of them (a tap on either opens the Play Store).
     const more = canUpdate || !window.TabletNative
-      ? (apps.some((a) => a.pkg === STREMIO) ? [] : [{ pkg: STREMIO, label: 'Stremio', note: 'Get it' }]).concat([{ pkg: 'com.android.vending', label: 'Play Store', note: 'Add apps' }])
+      ? (apps.some((a) => a.pkg === STREMIO) ? [] : [{ pkg: STREMIO, label: 'Stremio', note: 'Get it', icon: 'data/app-icons/stremio.png' }]).concat([{ pkg: 'com.android.vending', label: 'Play Store', note: 'Add apps', icon: 'data/app-icons/play-store.png' }])
       : [];
     const count = apps.length + more.length;
     const g = gridSize(count);
@@ -257,7 +257,7 @@ export function mount(el) {
             </div>`).join('')}
           ${more.map((a) => `
             <div class="ap-tile" data-update role="button" aria-label="${esc(a.label)}: ${esc(a.note)} (opens the Play Store)">
-              ${letterIcon(a, g.icon)}
+              <img class="ap-icon" src="${a.icon}" alt="">
               <div class="ap-name">${esc(up(a.label))}</div>
               ${g.compact ? '' : `<div class="ap-note" style="color:${t.accent};font-weight:700">${esc(up(a.note))}</div>`}
             </div>`).join('')}

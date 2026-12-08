@@ -17,7 +17,8 @@ const MUSIC = ['com.spotify.music', 'com.google.android.apps.youtube.music', 'co
 const MAPS = 'com.google.android.apps.maps';
 const STREMIO = 'com.stremio.one';
 // The icons, in order: these first (shown even before they're installed, to fetch them), then every other allowed app.
-const FIRST = [[MAPS, 'Maps', '#34A853'], ['com.spotify.music', 'Spotify', '#1DB954'], [STREMIO, 'Stremio', '#7B5BF5']];
+// (the last of each: the app's own icon, for before it is installed; Android supplies the real one after)
+const FIRST = [[MAPS, 'Maps', '#34A853', 'data/app-icons/maps.png'], ['com.spotify.music', 'Spotify', '#1DB954', 'data/app-icons/spotify.png'], [STREMIO, 'Stremio', '#7B5BF5', 'data/app-icons/stremio.png']];
 const GLYPH = {
   gear: '<svg viewBox="0 0 64 64" width="80" height="80" aria-hidden="true"><circle cx="32" cy="32" r="11" fill="none" stroke="#FFF" stroke-width="6"/><path d="M32 6v10M32 48v10M6 32h10M48 32h10M13.600 13.600l7 7M43.400 43.400l7 7M13.600 50.400l7-7M43.400 20.600l7-7" stroke="#FFF" stroke-width="6" stroke-linecap="round"/></svg>',
   grid: '<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><g fill="#FFF"><rect x="4" y="4" width="11" height="11" rx="3"/><rect x="18.500" y="4" width="11" height="11" rx="3"/><rect x="33" y="4" width="11" height="11" rx="3"/><rect x="4" y="18.500" width="11" height="11" rx="3"/><rect x="18.500" y="18.500" width="11" height="11" rx="3"/><rect x="33" y="18.500" width="11" height="11" rx="3"/><rect x="4" y="33" width="11" height="11" rx="3"/><rect x="18.500" y="33" width="11" height="11" rx="3"/><rect x="33" y="33" width="11" height="11" rx="3"/></g></svg>',
@@ -77,13 +78,13 @@ export function mount(el, { args = [] } = {}) {
 
   const musicApp = () => { const apps = getApps(); return MUSIC.map((p) => apps.find((a) => a.pkg === p)).filter(Boolean)[0] || null; };
   const say = (t) => { note = t; const m = $('[data-msg]'); if (m) m.textContent = t; };
-  // An app's own icon (Android's, on a kitchen display); a coloured tile with its first letter until it's installed.
+  // An app's own icon (Android's, on a kitchen display; a saved copy until it's installed), or a coloured tile with its first letter.
   const pic = (a) => `<span class="cv-pic" style="background:${a.icon ? 'transparent' : a.color || '#4B5568'}">${a.icon ? `<img src="${esc(a.icon)}" alt="">` : a.glyph || esc(a.label.charAt(0))}</span>`;
 
   // ---- the Car screen: a dock and big icons -------------------------------------------
   function icons() {
     const have = getApps();
-    const first = FIRST.map(([pkg, label, color]) => { const a = have.find((x) => x.pkg === pkg); return a ? Object.assign({ color }, a) : { pkg, label, color, get: true }; });
+    const first = FIRST.map(([pkg, label, color, icon]) => { const a = have.find((x) => x.pkg === pkg); return a ? Object.assign({ color }, a) : { pkg, label, color, icon, get: true }; });
     const rest = have.filter((a) => !FIRST.some((f) => f[0] === a.pkg));
     return { first, rest, have };
   }
