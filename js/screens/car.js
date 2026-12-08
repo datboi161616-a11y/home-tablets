@@ -26,6 +26,9 @@ const GLYPH = {
 
 let offData = null;
 let onBack = null;
+let offBehind = null;
+let openCheck = 0;
+let wentBehindAt = 0;
 let tick = 0;
 
 export function mount(el, { args = [] } = {}) {
@@ -144,8 +147,8 @@ export function mount(el, { args = [] } = {}) {
       const line = (ok, yes, no, fix) => `<div class="cv-line${ok ? '' : ' no'}"><i>${ok ? '✓' : '!'}</i>${ok ? yes : no}${ok ? '' : fix || ''}</div>`;
       body = `<div class="cv-q">${d.car && s.maps && m ? 'You’re ready' : 'Nearly there'}</div>
         ${line(!!d.car, `Your car: ${esc(d.car ? d.car.name : '')}`, 'No car chosen yet', '<button data-step="pair" class="x-btn white sm">Choose it</button>')}
-        ${line(s.maps, 'Maps is here for directions', 'Maps isn’t on this screen', canUpdateApps() ? '<button data-store class="x-btn white sm">Open the Play Store</button>' : '')}
-        ${line(!!m, `${esc(m ? m.label : '')} is here for music`, 'No music app yet: get Spotify from the Play Store', canUpdateApps() ? '<button data-store class="x-btn white sm">Open the Play Store</button>' : '')}
+        ${line(getApps().some((a) => a.pkg === MAPS), 'Maps is here for directions', 'Maps isn’t on this screen', canUpdateApps() ? `<button data-store="${MAPS}" class="x-btn white sm">Get Maps</button>` : '')}
+        ${line(!!m, `${esc(m ? m.label : '')} is here for music`, 'No music app yet', canUpdateApps() ? '<button data-store="com.spotify.music" class="x-btn white sm">Get Spotify</button>' : '')}
         ${line(s.gps, 'The map can follow the road', 'Location is switched off on this screen')}
         <div class="cv-sub">Next time the car is on, this screen connects to it and opens Car by itself.</div>
         <div class="cv-nav">${back}<button data-done class="x-btn accent" style="margin-left:auto">Done</button></div>`;
@@ -164,13 +167,21 @@ export function mount(el, { args = [] } = {}) {
     note = '';
     if ('app' in d) {
       const label = t.getAttribute('aria-label') || t.lastElementChild.textContent.trim();
-      if ('get' in d) { if (canUpdateApps()) updateApps(); else say(car.isPreview() ? `(On a kitchen display, the Play Store opens to get ${label}.)` : `${label} isn’t on this screen yet.`); return; }
-      if (openApp(d.app)) noteOpened(d.app); else say(car.isPreview() ? `(On a kitchen display, ${label} opens.)` : `${label} couldn’t open.`);
+      if ('get' in d) { if (canUpdateApps()) updateApps(d.app); else say(car.isPreview() ? `(On a kitchen display, the Play Store opens to get ${label}.)` : `${label} isn’t on this screen yet.`); return; }
+      if (!openApp(d.app)) { say(car.isPreview() ? `(On a kitchen display, ${label} opens.)` : `${label} couldn’t open.`); return; }
+      // Android says "opened" as soon as it has asked for the app. If this screen is still in
+      // front a while later (it never went behind anything), the app didn't come up.
+      const askedAt = Date.now();
+      clearTimeout(openCheck);
+      openCheck = setTimeout(() => {
+        if (!el.isConnected) return;
+        if (wentBehindAt >= askedAt) noteOpened(d.app); else say(`${label} didn’t open. Try again, or look in Set up.`);
+      }, 7000);
       return;
     }
     if ('setup' in d) { view = 'setup'; step = 'net'; }
     // ---- setup
-    else if ('wifi' in d) { car.wifiSettings(); return; } else if ('bt' in d) { car.bluetoothSettings(); return; } else if ('store' in d) { updateApps(); return; }
+    else if ('wifi' in d) { car.wifiSettings(); return; } else if ('bt' in d) { car.bluetoothSettings(); return; } else if ('store' in d) { updateApps(d.store); return; }
     else if ('dev' in d) { const p = car.status().paired.filter((x) => x.address === d.dev)[0]; if (p) car.setCar(p); step = 'ready'; }
     else if ('next' in d) { step = STEPS[Math.min(STEPS.length - 1, STEPS.findIndex((x) => x[0] === step) + 1)][0]; }
     else if ('prev' in d) step = STEPS[Math.max(0, STEPS.findIndex((x) => x[0] === step) - 1)][0];
@@ -178,6 +189,14 @@ export function mount(el, { args = [] } = {}) {
     else if ('done' in d) { if (!car.isSetUp()) { step = 'pair'; } else { view = 'main'; history.replaceState(null, '', '#/car'); } } else return;
     render();
   });
+
+  // Did this screen go behind another app? (When: to tell an app that opened from one that didn't.)
+  const behind = () => { if (document.hidden || !document.hasFocus()) wentBehindAt = Date.now(); };
+  if (offBehind) offBehind();
+  document.addEventListener('visibilitychange', behind);
+  window.addEventListener('blur', behind);
+  window.addEventListener('pagehide', behind);
+  offBehind = () => { document.removeEventListener('visibilitychange', behind); window.removeEventListener('blur', behind); window.removeEventListener('pagehide', behind); };
 
   // The car connecting or dropping, a device paired, coming back from Android's settings:
   // draw what's true now.
@@ -194,6 +213,8 @@ export function mount(el, { args = [] } = {}) {
 
 export function unmount() {
   clearInterval(tick);
+  clearTimeout(openCheck);
+  if (offBehind) { offBehind(); offBehind = null; }
   if (offData) { offData(); offData = null; }
   if (onBack) { document.removeEventListener('visibilitychange', onBack); onBack = null; }
 }

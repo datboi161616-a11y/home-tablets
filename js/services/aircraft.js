@@ -324,7 +324,14 @@ function nativeFetch(url) {
     window[id] = (ok, body) => {
       clearTimeout(timer);
       delete window[id];
-      if (!ok) return reject(new Error(body));
+      if (!ok) {
+        // The app answers a refusal as the words "HTTP 429": keep the number, so "slow down"
+        // is heard (it used to be lost, and the feed was asked again every 90 seconds).
+        const err = new Error(body);
+        const code = /^HTTP (\d{3})/.exec(String(body));
+        if (code) err.status = +code[1];
+        return reject(err);
+      }
       try { resolve(JSON.parse(body)); } catch (e) { reject(e); }
     };
     window.TabletNative.fetchText(url, id);
@@ -333,7 +340,10 @@ function nativeFetch(url) {
 
 async function getJSON(url) {
   if (window.TabletNative?.fetchText) {
-    try { return await nativeFetch(url); } catch (e) { console.warn('native fetch failed', e); }
+    try { return await nativeFetch(url); } catch (e) {
+      console.warn('native fetch failed', e);
+      if (e && e.status === 429) throw e; // told to slow down: don't ask the same feed again another way
+    }
   }
   const proxy = localStorage.getItem('aircraft.proxy');
   const tries = [url];

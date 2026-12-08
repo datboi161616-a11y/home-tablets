@@ -195,11 +195,12 @@ export function mount(el) {
     removeEventListener('pointerdown', onPointer, true);
   };
 
-  function startUpdate() {
+  // `pkg`: the app whose own page to open ("Get it"); none: the Play Store itself.
+  function startUpdate(pkg) {
     if (!window.TabletNative) { say('On the kitchen screen, this opens the Play Store.'); return; }
     storeBefore = (current || []).map((a) => a.pkg);
     storeAt = Date.now();
-    if (!updateApps()) {
+    if (!updateApps(pkg)) {
       storeBefore = null;
       say(tom ? 'THE PLAY STORE WON’T OPEN' : 'The Play Store won’t open right now. Try again in a minute.');
     }
@@ -240,7 +241,6 @@ export function mount(el) {
         ${tom ? 'border-radius:0;letter-spacing:3px;font-family:JetBrains Mono,monospace;font-size:15px' : 'font-family:inherit'}}
       .ap-msg{position:absolute;left:50%;bottom:32px;transform:translateX(-50%);max-width:1000px;display:none;background:${tom ? '#0B1220' : '#1D2430'};color:${tom ? t.accent : '#fff'};
         ${tom ? `border:1px solid ${t.accent};font-family:JetBrains Mono,monospace;letter-spacing:1px;` : ''}padding:16px 28px;border-radius:${tom ? '0' : '28px'};font-size:20px;font-weight:600;text-align:center;z-index:5;line-height:1.35}
-        display:flex;flex-direction:column;gap:18px;box-shadow:0 20px 60px rgba(0,0,0,.25)}
     </style>
     <div class="ap-root">
       <div style="display:flex;align-items:center;gap:24px">
@@ -258,7 +258,7 @@ export function mount(el) {
                 : fresh.indexOf(a.pkg) >= 0 && !g.compact ? `<div class="ap-note" style="color:${t.accent};font-weight:700">${tom ? 'NEW' : 'New'}</div>` : ''}
             </div>`).join('')}
           ${more.map((a) => `
-            <div class="ap-tile" data-update role="button" aria-label="${esc(a.label)}: ${esc(a.note)} (opens the Play Store)">
+            <div class="ap-tile" data-update="${a.pkg === 'com.android.vending' ? '' : esc(a.pkg)}" role="button" aria-label="${esc(a.label)}: ${esc(a.note)} (opens the Play Store)">
               <img class="ap-icon" src="${a.icon}" alt="">
               <div class="ap-name">${esc(up(a.label))}</div>
               ${g.compact ? '' : `<div class="ap-note" style="color:${t.accent};font-weight:700">${esc(up(a.note))}</div>`}
@@ -285,7 +285,7 @@ export function mount(el) {
     });
 
     // Play Store: install or update apps (YouTube asks for an update now and then).
-    el.querySelectorAll('[data-update]').forEach((b) => b.addEventListener('click', startUpdate));
+    el.querySelectorAll('[data-update]').forEach((b) => b.addEventListener('click', () => startUpdate(b.getAttribute('data-update') || '')));
 
     el.querySelectorAll('[data-pkg]').forEach((tile) => {
       tile.addEventListener('click', () => {

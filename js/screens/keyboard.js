@@ -151,6 +151,7 @@ export function openKeyboard(host, opts = {}) {
     close() {
       if (!kb.open) return;
       kb.open = false;
+      stopHold();
       if (panel.parentNode) panel.parentNode.removeChild(panel);
       delete host.__kb;
       chipMoves(false);
@@ -172,7 +173,9 @@ export function openKeyboard(host, opts = {}) {
       if (c !== ' ' && shift === 1) shift = 0;
       if (kb.text.length < o.max) kb.text += c;
       if (c === ' ' && caps === 'words' && !shift) shift = 1; // each word a capital
-      if (c === ' ' && num) setNum(''); // "2 x milk": back to letters
+      // "2 x milk": back to letters. (Not in a box that opened on the number keys, such as a
+      // phone number: "555 123 4567" needed the 123 key again after every space.)
+      if (c === ' ' && num && o.page !== 'n') setNum('');
     } else if (t.hasAttribute('data-kshift')) {
       const quick = shift === 1 && Date.now() - shiftAt < 500;
       shift = quick ? 2 : shift ? 0 : 1;
@@ -198,6 +201,26 @@ export function openKeyboard(host, opts = {}) {
     } else if (t.hasAttribute('data-kclose')) { kb.close(); return; }
     kb.refresh();
   });
+  // Holding the delete key keeps deleting (a letter per tap made clearing a long line a chore):
+  // after a moment's hold, a letter every 90 ms until the finger lifts.
+  let holdAt = 0;
+  let holdEach = 0;
+  const stopHold = () => { clearTimeout(holdAt); clearInterval(holdEach); };
+  const startHold = (e) => {
+    stopHold();
+    if (!(e.target instanceof Element) || !e.target.closest('[data-kback]')) return;
+    holdAt = setTimeout(() => {
+      holdEach = setInterval(() => {
+        if (!kb.open || !kb.text) { stopHold(); return; }
+        kb.text = kb.text.slice(0, -1);
+        kb.refresh();
+      }, 90);
+    }, 450);
+  };
+  panel.addEventListener('pointerdown', startHold);
+  panel.addEventListener('pointerup', stopHold);
+  panel.addEventListener('pointercancel', stopHold);
+  panel.addEventListener('pointerleave', stopHold);
   if (o.page) setNum(o.page);
   host.appendChild(panel);
   host.__kb = kb;

@@ -233,6 +233,13 @@ function arrange(saved, ids) {
     if (apps.length > 1) out.push({ f: `f:${String(it.f || out.length).replace(/^f:/, '')}`, name: String(it.name || 'Folder').slice(0, 18), apps });
     else if (apps.length) out.push(apps[0]);
   });
+  // An app that wasn't there when this was saved (switched on since, or new in an update)
+  // joins the folder it comes in, if the household still has that folder; else it goes last.
+  left.slice().forEach((id) => {
+    const home = DEFAULT_LAYOUT.filter((it) => typeof it !== 'string' && it.apps.indexOf(id) >= 0)[0];
+    const there = home && out.filter((it) => typeof it !== 'string' && it.f === home.f)[0];
+    if (there && there.apps.length < FOLDER_MAX) { there.apps.push(id); left.splice(left.indexOf(id), 1); }
+  });
   return out.concat(left);
 }
 // The picture for an app's id (the shopping list's is the grocery bag).
@@ -378,9 +385,14 @@ export function mount(el) {
       }).catch(() => {});
     }
   };
-  const showRecipes = () => tonight().catch(() => null).then((t) => { if (el.isConnected) fill('recipes', recipesTile(t)); });
-  const showShopping = () => buildShoppingList().then((l) => { if (el.isConnected) fill('shopping', shoppingTile(l)); })
-    .catch(() => { if (el.isConnected) fill('shopping', tile({ name: 'Shopping list', line: 'The list is one tap away', art: art('grocery') })); });
+  // Tonight's dinner and the shopping list take a moment to work out: asked for when the
+  // Menu opens and when they change, and remembered, so drawing the grid again (a folder
+  // opened, a card dropped) shows them at once instead of blank and then asking again.
+  let dinnerHtml = tile({ name: 'Recipes', art: art('recipes') });
+  let listHtml = tile({ name: 'Shopping list', art: art('grocery') });
+  const showRecipes = () => tonight().catch(() => null).then((t) => { dinnerHtml = recipesTile(t); if (el.isConnected) fill('recipes', dinnerHtml); });
+  const showShopping = () => buildShoppingList().then((l) => { listHtml = shoppingTile(l); if (el.isConnected) fill('shopping', listHtml); })
+    .catch(() => { listHtml = tile({ name: 'Shopping list', line: 'The list is one tap away', art: art('grocery') }); if (el.isConnected) fill('shopping', listHtml); });
   let timerShape = '';
   const shapeNow = () => liveTimers().map((t) => `${t.id}:${timerSvc.state(t)}`).join(',');
   const showTimers = () => { timerShape = shapeNow(); fill('timers', timersTile()); };
@@ -399,10 +411,8 @@ export function mount(el) {
     showCalendar();
     showNotes();
     showGallery();
-    fill('recipes', tile({ name: 'Recipes', art: art('recipes') }));
-    fill('shopping', tile({ name: 'Shopping list', art: art('grocery') }));
-    showRecipes();
-    showShopping();
+    fill('recipes', dinnerHtml);
+    fill('shopping', listHtml);
     showTimers();
     showWeather();
   }
@@ -419,7 +429,11 @@ export function mount(el) {
   });
 
   // ---- rearranging: press and hold a card to lift it, then drag ----
-  const finish = () => { editing = false; hint = ''; keep(); draw(); };
+  // (Only an arrangement somebody changed is kept: a long press by accident, then Done, used
+  // to fix the Menu as it stood that day, so an app switched on later no longer went into
+  // its folder.)
+  let changed = false;
+  const finish = () => { editing = false; hint = ''; if (changed) keep(); changed = false; draw(); };
   $('[data-edit]').addEventListener('click', finish);
   let drag = null;       // { el, key, x, y, moved, scale, over, zone, held }
   let deafUntil = 0;     // taps are ignored until then (the click after a release that opened a folder)
@@ -430,6 +444,7 @@ export function mount(el) {
   };
   grid.addEventListener('pointerdown', (e) => {
     const t = e.target instanceof Element ? e.target.closest('.lg-card') : null;
+    if (drag) return; // (a second finger: the card already in the hand stays the one being moved)
     if (!t || !grid.contains(t)) { if (editing && e.target === grid) finish(); return; } // a tap on an empty spot: done
     if (editing) { lift(t, e.clientX, e.clientY, e.pointerId, false); return; }
     // Held still for a moment: rearranging starts and this card is already in the hand.
@@ -444,7 +459,7 @@ export function mount(el) {
       lift(t, at.x, at.y, e.pointerId, true);
       t.classList.add('drag');
       t.style.transform = 'scale(1.05)';
-    }, 450);
+    }, 650);
   });
   const stopHold = () => { if (grid.__hold) grid.__hold.live = false; clearTimeout(holdTimer); };
   grid.addEventListener('pointermove', (e) => {
@@ -467,7 +482,7 @@ export function mount(el) {
     const isFolder = (k) => !!folderOf(k);
     const target = over.getAttribute('data-key');
     const full = isFolder(target) && folderOf(target).apps.length >= FOLDER_MAX;
-    const into = where > 0.28 && where < 0.72 && !isFolder(drag.key) && !full;
+    const into = where > 0.34 && where < 0.66 && !isFolder(drag.key) && !full;
     drag.over = target;
     drag.zone = into ? 'into' : where < 0.5 ? 'before' : 'after';
     over.classList.add(drag.zone);
@@ -496,6 +511,7 @@ export function mount(el) {
         if (typeof target === 'string') { items[to] = { f: `f:${Date.now().toString(36)}`, name: 'Folder', apps: [target, moved] }; hint = 'Folder made. Tap it to name it or take apps out.'; }
         else { target.apps.push(moved); hint = `Added to ${target.name}.`; }
       } else items.splice(d.zone === 'before' ? to : to + 1, 0, moved);
+      changed = true;
       writeLayout(items);
     }
     draw();
@@ -518,6 +534,7 @@ export function mount(el) {
       const f = folderOf(openId);
       const id = out.getAttribute('data-out');
       if (f) { f.apps = f.apps.filter((x) => x !== id); items.splice(items.indexOf(f) + 1, 0, id); }
+      changed = true;
       keep();
       draw();
       return;
@@ -539,6 +556,7 @@ export function mount(el) {
         kb = null;
         root.classList.remove('kb-up');
         f.name = String(text || '').trim().slice(0, 18) || 'Folder';
+        changed = true;
         writeLayout(items);
         if (el.isConnected) draw();
       },
@@ -546,6 +564,8 @@ export function mount(el) {
   }
 
   draw();
+  showRecipes();
+  showShopping();
 
   // Something was added from a phone while the menu is open: the cards follow.
   // (A few changes in a row are counted once.)

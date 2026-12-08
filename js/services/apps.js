@@ -57,9 +57,13 @@ export function openApp(pkg) {
 /** Can the Play Store be opened from here to update apps? (Needs a recent launcher app.) */
 export const canUpdateApps = () => !!(N() && N().updateApps);
 
-/** Opens the Play Store for a grown-up (the launcher asks for the PIN first). */
-export function updateApps() {
-  try { N().updateApps(); return true; } catch (e) { return false; }
+/** Opens the Play Store: on `pkg`'s own page where the app on this screen can (version 1.37
+ *  and later), otherwise on its list of this screen's apps. */
+export function updateApps(pkg) {
+  try {
+    if (pkg && N().openStore) N().openStore(pkg); else N().updateApps();
+    return true;
+  } catch (e) { return false; }
 }
 
 export function onAppsChanged(cb) {

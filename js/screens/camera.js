@@ -100,6 +100,7 @@ export function mount(el, { args = [] } = {}) {
     .cam-shutter.vid::after{background:#FF3B30}
     .cam-shutter.rec::after{width:38px;height:38px;margin:-19px 0 0 -19px;border-radius:9px;background:#FF3B30}
     .cam-shutter.wait{opacity:.4;pointer-events:none}
+    .cam-shutter.busy{opacity:.55}
     .cam-last{width:84px;height:84px;border-radius:16px;border:2px solid rgba(255,255,255,.7);background:rgba(255,255,255,.1) center / cover no-repeat;display:block;box-sizing:border-box}
     .cam-last.none{border-color:transparent;background:transparent;pointer-events:none}
     .cam-time{position:absolute;left:50%;top:28px;margin-left:-84px;transform:translateX(-50%);background:#FF3B30;padding:8px 18px;border-radius:999px;font:700 20px Inter,sans-serif;font-variant-numeric:tabular-nums;display:none;white-space:nowrap}
@@ -202,7 +203,9 @@ export function mount(el, { args = [] } = {}) {
   // Which camera: the front one (facing the kitchen) unless the back one was chosen last time.
   let facing = (() => { try { return localStorage.getItem(FACING_KEY) === 'environment' ? 'environment' : 'user'; } catch (e) { return 'user'; } })();
   const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
+  let starts = 0; // each start gets a number: only the newest one may take the screen
   async function startCamera() {
+    const mine = ++starts;
     log('opening camera (' + facing + ')');
     $('[data-msg]').style.display = 'none';
     setWaiting(true);
@@ -211,7 +214,9 @@ export function mount(el, { args = [] } = {}) {
     try {
       // Camera only. The microphone is switched on just while a video is recording.
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
-      if (!live()) { stream.getTracks().forEach((t) => t.stop()); return; } // left already
+      // Left already, or a newer start (Flip again) is on its way: this camera goes off again.
+      if (!live() || mine !== starts) { stream.getTracks().forEach((t) => t.stop()); return; }
+      $('[data-msg]').style.display = 'none'; // (an earlier try's "isn't working" card)
       v.stream = stream;
       video.srcObject = stream;
       if (video.play) video.play().catch(() => {});
@@ -238,11 +243,17 @@ export function mount(el, { args = [] } = {}) {
       }, 200);
       v.timers.push(poll);
     } catch (err) {
-      if (!live()) return;
+      if (!live() || mine !== starts) return;
       const why = (err && err.name) || '';
       log('camera unavailable: ' + why);
       // A screen with no back camera: the front one again, quietly.
-      if (facing === 'environment' && /NotFound|DevicesNotFound|Overconstrained/.test(why)) { facing = 'user'; startCamera(); return; }
+      if (facing === 'environment' && /NotFound|DevicesNotFound|Overconstrained/.test(why)) {
+        facing = 'user';
+        try { localStorage.setItem(FACING_KEY, facing); } catch (e) { /* fine for this visit */ } // (or every visit would try the back one first)
+        toast('This screen has one camera');
+        startCamera();
+        return;
+      }
       // Say which of the usual reasons it is, so the person knows whether trying again can help.
       if (!isTablet()) showProblem('Open this on the kitchen screen to use its camera.', 'No camera here');
       else if (/NotAllowed|Security|PermissionDenied/.test(why)) showProblem('The screen hasn’t been allowed to use its camera. Switch the screen off and on again and choose “Allow” when it asks.', 'The camera isn’t allowed');
@@ -253,7 +264,7 @@ export function mount(el, { args = [] } = {}) {
   }
   startCamera();
   $('[data-flip]').onclick = () => {
-    if (v.recorder || v.shooting || v.saving) return; // not in the middle of a shot
+    if (!v.ready || v.recorder || v.shooting || v.saving) return; // not while it's starting, nor in the middle of a shot
     facing = facing === 'user' ? 'environment' : 'user';
     try { localStorage.setItem(FACING_KEY, facing); } catch (e) { /* fine for this visit */ }
     startCamera();
@@ -286,7 +297,10 @@ export function mount(el, { args = [] } = {}) {
       try {
         const blob = await withTimeout(v.still.takePhoto(), 6000);
         if (blob && blob.size && /jpe?g/i.test(blob.type || 'image/jpeg')) return { jpeg: await blobToBase64(blob), how: 'photo mode ' + Math.round(blob.size / 1024) + ' KB' };
-      } catch (err) { log('photo mode failed (' + (err && (err.name || err.message)) + '): using the live picture'); }
+      } catch (err) {
+        log('photo mode failed (' + (err && (err.name || err.message)) + '): using the live picture from now on');
+        v.still = null; // (a camera that hung once would make every later photo wait as long)
+      }
     }
     const c = document.createElement('canvas');
     c.width = video.videoWidth; c.height = video.videoHeight;
@@ -298,6 +312,8 @@ export function mount(el, { args = [] } = {}) {
     // Full already: don't flash and click as if it worked.
     if (albumFull()) { toast(FULL_TEXT, MAKE_ROOM); return; }
     v.saving = true;
+    $('[data-shutter]').classList.add('busy');
+    $('[data-last]').style.pointerEvents = 'none';
     // The click, the flash and the small picture come at once; the full-size photo is put away behind them.
     shutterSound();
     const flash = $('[data-flash]');
@@ -311,6 +327,8 @@ export function mount(el, { args = [] } = {}) {
     } catch (err) { log('capture failed ' + err); }
     v.saving = false;
     if (!live()) return;
+    $('[data-shutter]').classList.remove('busy');
+    if (!returnAfterSave) $('[data-last]').style.pointerEvents = '';
     if (ok) { if (returnAfterSave) later(() => { location.hash = back(); }, 900); return; }
     $('[data-last]').classList.add('none');
     if (albumFull()) toast(FULL_TEXT, MAKE_ROOM); else toast('That one wasn’t saved. Please try again');
