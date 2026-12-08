@@ -159,7 +159,8 @@ export function mount(el) {
     const now = new Date();
     const at = new Date(now.getFullYear(), now.getMonth(), now.getDate(), DINNER_HOUR, 0, 0);
     at.setMinutes(at.getMinutes() - minutes);
-    return at > now ? `Start by ${timeText(at)}` : '';
+    // (Says the dinner time it is worked out for, so nobody eating at 7 is misled.)
+    return at > now ? `Start by ${timeText(at)} to eat at ${DINNER_HOUR - 12}` : '';
   }
   const allDays = () => planDays(0).concat(planDays(1));
   const dayOf = (key) => allDays().find((d) => d.key === key);
@@ -326,7 +327,7 @@ export function mount(el) {
     return `
       <div style="display:flex;align-items:center;gap:16px" data-pickhead>
         <div style="flex:1;min-width:0"><div class="wp-sh">${esc(mealName(meal))} for ${esc(d ? (d.n < 2 ? d.label : `${d.label} ${d.sub}`) : '')}</div></div>
-        ${week === 0 ? `<a href="#/recipes/${meal}" class="x-btn amber" data-browse>All recipes</a>` : ''}
+        <a href="#/recipes/${meal}" class="x-btn amber" data-browse>All recipes</a>
         <button class="x-btn soft" data-close>Close</button>
       </div>
       <button type="button" data-picksearch class="wp-in" aria-label="Search the recipes">${searchBoxHtml(sheet.q || '', false)}</button>

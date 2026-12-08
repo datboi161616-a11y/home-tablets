@@ -71,6 +71,7 @@ const UNITS = {
   bunch: 'bunch', bunches: 'bunch', slice: 'slice', slices: 'slice', pinch: 'pinch', pinches: 'pinch',
   head: 'head', heads: 'head', stalk: 'stalk', stalks: 'stalk', sprig: 'sprig', sprigs: 'sprig',
   quart: 'quart', quarts: 'quart', qt: 'quart', pint: 'pint', pints: 'pint', pt: 'pint',
+  g: 'g', l: 'l', ml: 'ml',
   stick: 'stick', sticks: 'stick', piece: 'piece', pieces: 'piece', dash: 'dash', dashes: 'dash',
 };
 // Best guess at the store aisle, so the shopping list groups things sensibly.
@@ -107,7 +108,10 @@ export function parseIngredient(line) {
   if (paren) { size = ` (${paren[1]})`; s = s.slice(paren[0].length); }
   let u = '';
   const w = s.match(/^([A-Za-z]+)\.?\s+(of\s+)?/);
-  if (q != null && w && UNITS[w[1].toLowerCase()]) { u = UNITS[w[1].toLowerCase()]; s = s.slice(w[0].length); }
+  // A lone T is a tablespoon and a lone t a teaspoon (cookbook shorthand): the one place the
+  // capital matters. (Only as a whole word before a space, so "2 t-bones" stays two t-bones.)
+  const unit = w && (w[1] === 'T' ? 'tbsp' : w[1] === 't' ? 'tsp' : UNITS[w[1].toLowerCase()]);
+  if (q != null && unit) { u = unit; s = s.slice(w[0].length); }
   let note = '';
   const comma = s.indexOf(',');
   if (comma > 0) { note = s.slice(comma + 1).trim(); s = s.slice(0, comma).trim(); }

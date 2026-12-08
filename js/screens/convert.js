@@ -12,6 +12,7 @@
 // 1 pint = 2 cups, 1 quart = 4 cups; 1 tsp = 4.929 ml. 1 oz = 28.35 g, 1 lb = 16 oz.
 // A stick of butter = 8 tbsp = 4 oz = 113 g.
 import { backHref } from '../services/nav.js';
+import { addTimer, MAX } from '../services/timers.js';
 import { topBar, esc } from './ui.js';
 import { soften } from '../services/soft-bg.js';
 import { flushCompat } from '../compat.js';
@@ -180,6 +181,7 @@ export function mount(el) {
   let fromLevel = CUP_H, fromNeedle = -135;
   let pick = null; // the open picker in Cups & grams: 'amt', 'unit' or 'ing'
   let sheet = null; // the open sheet in Oven: 'roast', 'done' or 'table'
+  let roastAt = 0; // when the roast's timer was last started (a double tap is one tap)
 
   el.innerHTML = `
   <style>
@@ -482,6 +484,8 @@ export function mount(el) {
     const lb = Math.max(r.min, Math.min(r.max, Math.round(+s.lb) || r.start));
     s.lb = lb;
     const at = (r.done - 120) / 60 * 100; // the bar runs from 120 °F to 180 °F
+    // The timer is for the shorter time of "3 to 3¾ hours": that is when to look first.
+    const [from, to] = roastMinutes(r, lb).map((m) => Math.round(m / 5) * 5);
     return `
       <div class="ov-meats">${ROASTS.map((x) => `<button class="ov-chip${x.id === r.id ? ' on' : ''}" data-meat="${x.id}">${esc(x.name)}</button>`).join('')}</div>
       <div class="ov-row">
@@ -494,6 +498,10 @@ export function mount(el) {
       <div class="ov-done">
         <div style="flex:1;min-width:0">Done at <b>${r.done}°F · ${r.doneC}°C</b> in the thickest part${r.rest ? `, ${esc(r.rest)}` : ''}.</div>
         <button class="x-btn sm frost" data-set-oven="${r.oven}">Set knob to ${r.oven}°F</button>
+      </div>
+      <div class="ov-done">
+        <div style="flex:1;min-width:0" data-roast-said>${from === to ? 'In the oven?' : `In the oven? The timer is for ${esc(hoursText(from))}: check it then.`}</div>
+        <button class="x-btn sm frost" data-roast-timer="${from * 60}" data-roast-name="${esc(r.name)}">Start this timer</button>
       </div>
       <div class="ov-guide">USDA chart, meat from the fridge.</div>`;
   }
@@ -690,6 +698,14 @@ export function mount(el) {
     if (d.w) { showPick(pick === d.w ? null : d.w); return; }
     if (d.sheetOpen) { showSheet(d.sheetOpen); return; }
     if (b.hasAttribute('data-close')) { showSheet(null); return; }
+    if (d.roastTimer) {
+      // The roast's time as a kitchen timer (it rings on every screen). Full: say so instead.
+      if (Date.now() - roastAt < 1000) return;
+      roastAt = Date.now();
+      const ok = addTimer(Number(d.roastTimer), d.roastName);
+      $('[data-roast-said]').textContent = ok ? `${d.roastName} timer started: it rings on every screen.` : `All ${MAX} timers are in use.`;
+      return;
+    }
     if (d.mode) { if (d.mode === s.mode) return; s.mode = d.mode; }
     else if (d.pk === 'amt') s.cAmt = Number(d.v);
     else if (d.pk === 'unit') {

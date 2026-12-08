@@ -5,7 +5,7 @@
 // little plates you tap, every ingredient is a chip that goes on the shopping list with a
 // tap, and each person at home has a heart to give. The steps and the week plan open as
 // sheets from the buttons at the bottom; "Start cooking" goes to cooking mode.
-import { getRecipe, loadIndex, ingredientText, fmtMinutes, withStepTimers, lastCooked, cookedWhen, cookingProgress, lovedBy, toggleLove, clearLoves } from '../services/recipe-data.js';
+import { getRecipe, loadKnown, ingredientText, fmtMinutes, withStepTimers, lastCooked, cookedWhen, cookingProgress, lovedBy, toggleLove, clearLoves } from '../services/recipe-data.js';
 import { planDays, addToPlan, removeFromPlan, plannedFor, MEALS, defaultMeal, isFavorite, toggleFavorite, servingsFor, scaleFor, setServings, addExtra, removeExtra,
   weekRecipeIds, getListState, splitQty, dayKey, retextExtras } from '../services/meal-plan.js';
 import { addTimer, MAX, setRoute } from '../services/timers.js';
@@ -130,7 +130,9 @@ export function mount(el, { args = [] } = {}) {
   const goBack = () => { if (history.length > 1) history.back(); else location.hash = '#/recipes'; };
   root.addEventListener('click', (e) => { if (e.target.closest('[data-back]')) goBack(); });
 
-  const load = () => Promise.all([getRecipe(id), loadIndex()]).then(([r0, ix]) => {
+  // (loadKnown: only the cuisine's name comes from the library's list, so one of the household's
+  // own recipes still opens when that list can't be fetched.)
+  const load = () => Promise.all([getRecipe(id), loadKnown()]).then(([r0, ix]) => {
     if (!el.isConnected) return;
     if (!r0) {
       root.querySelector('[data-wait]').innerHTML = 'That recipe isn’t here any more.<a href="#/recipes" class="x-btn white">Browse recipes</a>';

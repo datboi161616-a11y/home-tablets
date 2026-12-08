@@ -13,10 +13,10 @@ import { topBar, phoneCode, wirePhoneCodes } from './ui.js';
 import { keyFields } from './keyboard.js';
 
 const AMOUNTS = ['¼', '⅓', '½', '1', '1½', '2', '3', '4', '5', '6'];
-const UNITS = ['cup', 'tbsp', 'tsp', 'lb', 'oz', 'can', 'clove', 'pinch'];
-const PLURAL = { cup: 'cups', can: 'cans', clove: 'cloves', pinch: 'pinches' };
+const UNITS = ['cup', 'tbsp', 'tsp', 'lb', 'oz', 'can', 'clove', 'pinch', 'stick', 'package', 'slice', 'bunch'];
+const PLURAL = { cup: 'cups', can: 'cans', clove: 'cloves', pinch: 'pinches', stick: 'sticks', package: 'packages', slice: 'slices', bunch: 'bunches' };
 const UNIT_OF = { cups: 'cup', cans: 'can', cloves: 'clove', pinches: 'pinch', tablespoon: 'tbsp', tablespoons: 'tbsp', teaspoon: 'tsp',
-  teaspoons: 'tsp', pound: 'lb', pounds: 'lb', lbs: 'lb', ounce: 'oz', ounces: 'oz' };
+  teaspoons: 'tsp', pound: 'lb', pounds: 'lb', lbs: 'lb', ounce: 'oz', ounces: 'oz', sticks: 'stick', packages: 'package', slices: 'slice', bunches: 'bunch' };
 const TIMERS = [0, 5, 10, 15, 20, 25, 30, 45, 60, 90, 120];
 const FIRST_THINGS = ['salt', 'pepper', 'butter', 'eggs', 'flour', 'sugar'];
 const ING_WORDS = ['chopped', 'diced', 'sliced', 'minced', 'melted', 'softened', 'shredded', 'grated', 'peeled', 'fresh', 'frozen',
@@ -86,6 +86,7 @@ export function mount(el, { args = [] } = {}) {
     stage = !S.title.trim() ? 'name' : S.ingredients.length ? 'steps' : B.what.trim() ? 'ingredients' : 'meal';
   }
   let deleteArmed = false;
+  let askedAt = 0; // when Save or Delete last asked for its second tap
   let leaveArmed = false;
   let saving = false;
   let note = missing ? 'That recipe was deleted. You can type it in again as a new one.' : draft ? 'Your unsaved recipe is back.' : '';
@@ -515,7 +516,10 @@ export function mount(el, { args = [] } = {}) {
     // Two recipes with the same name are hard to tell apart: check once, then save if they insist.
     const name = S.title.trim();
     const twin = savedRecipes().find((x) => x.title.trim().toLowerCase() === name.toLowerCase() && (!existing || x.id !== existing.id));
+    // (The second half of a double tap is not the answer: "Save anyway" waits a moment.)
+    if (twin && b.dataset.sure && Date.now() - askedAt < 700) return;
     if (twin && !b.dataset.sure) {
+      askedAt = Date.now();
       b.dataset.sure = '1';
       b.textContent = 'Save anyway';
       msg(`You already have “${twin.title}”. Tap Change by the name to rename it.`, true);
@@ -540,7 +544,9 @@ export function mount(el, { args = [] } = {}) {
     } catch (err) { saving = false; msg(err.message, true); }
   }
   function remove(b) {
+    if (deleteArmed && Date.now() - askedAt < 700) return; // a double tap is not "yes, delete it"
     if (!deleteArmed) {
+      askedAt = Date.now();
       deleteArmed = true; b.textContent = 'Tap again to delete'; b.style.color = '#FFB3A8';
       clearTimeout(armTimer);
       armTimer = setTimeout(() => { if (b.isConnected) { deleteArmed = false; b.textContent = 'Delete'; b.style.color = ''; } }, 4000);

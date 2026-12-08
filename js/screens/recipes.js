@@ -472,7 +472,7 @@ export function mount(el, { args = [] } = {}) {
     if (!sheet) { if (box) box.remove(); return; }
     if (!box) { box = document.createElement('div'); box.setAttribute('data-sheet', ''); root.appendChild(box); }
     const r = ixNow.byId[sheet.id];
-    const days = planDays(0);
+    const days = planDays(sheet.week || 0);
     box.innerHTML = `<div class="rb-sheet" data-shut><div class="rb-panel">
       <div class="rb-row"><h2>Plan “${esc(r.t)}”</h2><button data-shut class="rb-pbtn on">Done</button></div>
       <div class="rb-row">${MEALS.map(([m, name]) => `<button class="rb-pbtn${m === sheet.meal ? ' on' : ''}" data-pmeal="${m}" style="flex:1">${name}</button>`).join('')}</div>
@@ -480,7 +480,10 @@ export function mount(el, { args = [] } = {}) {
         const on = plannedFor(d.key, sheet.meal).indexOf(r.id) >= 0;
         return `<button class="rb-day${on ? ' on' : ''}" data-pday="${d.key}"><span class="l">${d.label === 'Today' ? 'Today' : d.short}</span><span class="s">${on ? '✓ Planned' : d.sub}</span></button>`;
       }).join('')}</div>
-      <div class="rb-pnote${sheet.warn ? ' warn' : ''}">${esc(sheet.note || 'Pick the meal, then tap a day')}</div>
+      <div class="rb-row">
+        <div class="rb-pnote${sheet.warn ? ' warn' : ''}" style="flex:1;min-width:0">${esc(sheet.note || 'Pick the meal, then tap a day')}</div>
+        <button class="rb-pbtn" data-pweek>${sheet.week ? '◂ This week' : 'Next week ▸'}</button>
+      </div>
     </div></div>`;
   }
   root.addEventListener('click', (e) => {
@@ -527,15 +530,18 @@ export function mount(el, { args = [] } = {}) {
     }
     const pm = e.target.closest('[data-pmeal]');
     if (pm) { sheet.meal = pm.dataset.pmeal; sheet.note = ''; sheet.warn = false; drawSheet(); return; }
+    // Next week's days too, as on a recipe's own page (this sheet only had this week's).
+    if (e.target.closest('[data-pweek]')) { sheet.week = sheet.week ? 0 : 1; sheet.note = ''; sheet.warn = false; drawSheet(); return; }
     const pd = e.target.closest('[data-pday]');
     if (!pd) return;
     const k = pd.dataset.pday;
-    const d = planDays(0).find((x) => x.key === k);
+    const d = planDays(0).concat(planDays(1)).find((x) => x.key === k);
     sheet.note = ''; sheet.warn = false;
-    const said = `${d ? (d.label === 'Today' ? 'today’s' : `${d.label}’s`) : 'that day’s'} ${mealWord(sheet.meal)}`;
+    // (A day next week says its date: "Wednesday" alone would mean this week's.)
+    const said = `${d ? (d.label === 'Today' ? 'today’s' : d.n >= 7 ? `${d.label} ${d.sub}’s` : `${d.label}’s`) : 'that day’s'} ${mealWord(sheet.meal)}`;
     if (plannedFor(k, sheet.meal).indexOf(sheet.id) >= 0) { removeFromPlan(k, sheet.id, sheet.meal); sheet.note = `Taken off ${said}`; } else if (plannedFor(k, sheet.meal).length >= MAX_PER_MEAL) {
       sheet.warn = true;
-      sheet.note = `${d ? d.label : 'That day'} already has ${MAX_PER_MEAL} ${mealWord(sheet.meal)} recipes. Take one off in Week plan first.`;
+      sheet.note = `${d ? (d.n >= 7 ? `${d.label} ${d.sub}` : d.label) : 'That day'} already has ${MAX_PER_MEAL} ${mealWord(sheet.meal)} recipes. Take one off in Week plan first.`;
     } else { addToPlan(k, sheet.id, sheet.meal); keep(sheet.id); sheet.note = `✓ Added to ${said}`; }
     drawSheet();
   });
@@ -543,7 +549,7 @@ export function mount(el, { args = [] } = {}) {
   // Picking a recipe for a day of the week plan: say so along the top.
   const pendingBar = () => {
     const p = pendingAdd();
-    return p ? `<div class="rb-bar" data-pendbar><span class="t">Picking for <b>${esc(p.day.label)} ${mealWord(p.meal)}</b></span>
+    return p ? `<div class="rb-bar" data-pendbar><span class="t">Picking for <b>${esc(p.day.n >= 7 ? `${p.day.label} ${p.day.sub}` : p.day.label)} ${mealWord(p.meal)}</b></span>
       <button data-pendstop class="x-btn sm ink">Never mind</button></div>` : '';
   };
   root.addEventListener('click', (e) => {
