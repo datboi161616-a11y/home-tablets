@@ -17,6 +17,8 @@ export const EXTRAS = [
   { id: 'question', name: 'Question of the day', bg: '#1B2440', ink: '#FFFFFF', soft: '#CFD6EE', load: () => import('./question-data.js') },
   { id: 'photoweek', name: 'Photo of the week', bg: '#F6F1E9', ink: '#22303F', soft: '#6E6A60', load: () => import('./photoweek-data.js') },
   { id: 'manual', name: 'House manual', bg: '#1E3A5F', ink: '#FFFFFF', soft: '#CFE0F2', load: () => import('./manual-data.js') },
+  // (needs: something the Android app must offer; a screen whose app is still too old doesn't show it)
+  { id: 'car', name: 'Car', bg: '#12203A', ink: '#FFFFFF', soft: '#B9C8E0', needs: 'carStatus', load: () => import('./car-data.js') },
 ];
 
 function offList() {
@@ -42,6 +44,7 @@ const USED = {
   question: (d) => d.days && Object.keys(d.days).length,
   photoweek: (d) => d.picks && Object.keys(d.picks).length,
   care: (d) => d.items && d.items.length,
+  car: (d) => d.car && d.car.address,
 };
 export function extraUsed(id) {
   try {
@@ -51,7 +54,7 @@ export function extraUsed(id) {
 }
 
 /** The extras that are switched on, in menu order. */
-export const extrasOn = () => EXTRAS.filter((x) => extraOn(x.id));
+export const extrasOn = () => EXTRAS.filter((x) => extraOn(x.id) && (!x.needs || !window.TabletNative || window.TabletNative[x.needs]));
 
 const TONE = { late: 0, due: 1, info: 2 };
 /**

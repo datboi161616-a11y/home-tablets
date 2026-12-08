@@ -92,6 +92,7 @@ public class MainActivity extends Activity {
     final RemoteHost hostImpl = new RemoteHost();
     private String currentScreen = "";
     private Apps apps;
+    private Car car; // the car's stereo over Bluetooth, and Maps (the Car screen)
     private String foregroundApp;   // label of an app (YouTube...) they opened from our Apps screen
     private boolean resumed;
     private boolean requestingProjection;
@@ -189,6 +190,10 @@ public class MainActivity extends Activity {
         pf.addDataScheme("package");
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(packageWatcher, pf, android.content.Context.RECEIVER_EXPORTED);
         else registerReceiver(packageWatcher, pf);
+
+        // The Car screen: told whenever the car's stereo connects or drops.
+        car = new Car(this, () -> web.evaluateJavascript("window.dispatchEvent(new Event('tablet-car'))", null));
+        car.start();
 
         // Remote admin (your dashboard). Does nothing until you approve this tablet.
         if (remote == null) {
@@ -391,6 +396,7 @@ public class MainActivity extends Activity {
         if (current == this) current = null;
         destroyGhost();
         if (packageWatcher != null) unregisterReceiver(packageWatcher);
+        if (car != null) car.stop();
         super.onDestroy();
     }
 
@@ -1304,6 +1310,28 @@ public class MainActivity extends Activity {
                 Kiosk.pause(MainActivity.this, 10);
                 startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS));
             }));
+        }
+
+        /** The Car screen: Bluetooth, the speakers connected and paired, GPS, Maps (see Car.status). */
+        @JavascriptInterface
+        public String carStatus() { return car == null ? "{}" : car.status().toString(); }
+
+        /** Android's Bluetooth settings, to pair with the car once: asks for the PIN, like Wi-Fi settings. */
+        @JavascriptInterface
+        public void bluetoothSettings() {
+            if (isGhost) return;
+            runOnUiThread(() -> askPin("Bluetooth settings (grown-ups)", () -> {
+                Kiosk.pause(MainActivity.this, 10);
+                startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
+            }));
+        }
+
+        /** Maps with directions to an address or place ("" = just the map). False when Maps isn't there or isn't allowed. */
+        @JavascriptInterface
+        public boolean openMaps(String to) {
+            if (isGhost || !apps.isAllowed(Car.MAPS)) return false;
+            runOnUiThread(() -> Car.openMaps(MainActivity.this, to));
+            return true;
         }
 
         /** Message-board notes, newest first. */

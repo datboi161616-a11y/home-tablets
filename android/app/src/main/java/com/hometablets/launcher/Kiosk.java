@@ -57,6 +57,10 @@ final class Kiosk {
                     Manifest.permission.CAMERA }) {
                 dpm.setPermissionGrantState(admin, pkg, p, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED);
             }
+            // Newer Android asks before an app may see Bluetooth devices (the Car screen); the tablets' Android 10 doesn't.
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                dpm.setPermissionGrantState(admin, pkg, Manifest.permission.BLUETOOTH_CONNECT, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED);
+            }
         } catch (SecurityException e) {
             e.printStackTrace();
         }

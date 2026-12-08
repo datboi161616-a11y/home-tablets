@@ -162,7 +162,7 @@ const FAMILY = {
   messages: 'Messages', shopping: 'Shopping list', timers: 'Timers', plan: 'Week plan', dish: 'Recipe',
   recipe: 'Cooking mode', myrecipe: 'My recipe', night: 'Night clock', settings: 'Settings', convert: 'Conversions', budget: 'Plan on a budget',
   bills: 'Bills', chores: 'Chores', manual: 'House manual', trips: 'Trips', datenight: 'Date night', question: 'Question of the day',
-  photoweek: 'Photo of the week', care: 'Plants & pets',
+  photoweek: 'Photo of the week', care: 'Plants & pets', car: 'Car',
 };
 // Tom · Space & Flight
 const TOM = {
@@ -343,6 +343,9 @@ try {
 // Once a day: put away what is finished with in the screen's own storage (services/tidy.js).
 if (!isGhostCopy()) import('./services/tidy.js').then((m) => m.startTidying()).catch(() => {});
 
+// Family tablets: the Car screen opens by itself when the car's stereo connects.
+if (profile !== 'tom' && !isGhostCopy()) import('./services/car-data.js').then((m) => m.watchCar()).catch(() => {});
+
 // Family tablets: kitchen timers that ring on any screen.
 if (profile !== 'tom') import('./services/timers.js').then((m) => {
   m.startTimers();
@@ -393,7 +396,7 @@ setInterval(holdStill, 2000);
 const screenName = () => location.hash.replace(/^#\/?/, '').split('/')[0] || homeRoute;
 const isGhost = (() => { try { return !!(window.TabletNative && window.TabletNative.isGhost && window.TabletNative.isGhost()); } catch { return false; } })();
 // Never yank someone out of these.
-const BUSY = ['camera', 'recipe', 'myrecipe'];
+const BUSY = ['camera', 'recipe', 'myrecipe', 'car'];
 
 // ---- Keep every screen on the device ----
 // A screen's code is fetched the first time it is opened, and sw.js keeps a copy of

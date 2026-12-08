@@ -9,7 +9,7 @@
 //  - pictures drawn much larger or smaller than their own size (resampled every paint).
 // It changes nothing. ROUTES overrides the list; STUB seeds the page (see try.mjs).
 //   node tools/sim/site-drive.mjs http://localhost:5173/ tools/sim/paint-audit.mjs
-const FAMILY = 'home,launcher,photos,recipes,recipes/dinner,plan,shopping,timers,calendar,forecast,messages,night,convert,settings,budget,bills,chores,manual,trips,datenight,question,photoweek,care,apps,addphotos,camera,myrecipe,whatsnew';
+const FAMILY = 'home,launcher,photos,recipes,recipes/dinner,plan,shopping,timers,calendar,forecast,messages,night,convert,settings,budget,bills,chores,manual,trips,datenight,question,photoweek,care,car,apps,addphotos,camera,myrecipe,whatsnew';
 
 const INPAGE = `
 window.__pa = (() => {

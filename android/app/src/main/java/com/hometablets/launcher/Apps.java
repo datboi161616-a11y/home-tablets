@@ -36,6 +36,7 @@ final class Apps {
         SUGGESTED.put("com.google.android.youtube", "YouTube");
         SUGGESTED.put("com.google.android.apps.youtube.kids", "YouTube Kids");
         SUGGESTED.put("com.spotify.music", "Spotify");
+        SUGGESTED.put("com.google.android.apps.maps", "Maps");
         SUGGESTED.put("com.netflix.mediaclient", "Netflix");
         SUGGESTED.put("com.disney.disneyplus", "Disney+");
         SUGGESTED.put("com.amazon.avod.thirdpartyclient", "Prime Video");

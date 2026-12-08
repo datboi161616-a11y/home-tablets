@@ -283,7 +283,8 @@ jobs:
 
   release:
     needs: [build, emulator-test]
-    if: needs.build.outputs.signed == 'true'
+    # Only the main line reaches the tablets: a build of any other branch (run by hand) stops at the APK, for trying on one tablet first.
+    if: needs.build.outputs.signed == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
