@@ -51,6 +51,15 @@ check('every 2 weeks (Sat), done on Monday: the Saturday two weeks on', ch.nextD
 check('every 2 weeks, three weeks late: the first of its Saturdays still ahead', ch.nextDue({ repeat: every(2, 'week') }, '2026-11-28', '2026-12-19'), '2026-12-26');
 check('every 3 months from 30 Nov: 28 Feb', ch.nextDue({ repeat: every(3, 'month') }, '2026-11-30', '2026-11-30'), '2027-02-28');
 check('done early (Mon for Wed): the Wednesday after that one', ch.nextDue({ repeat: weekly([3]) }, '2026-11-25', '2026-11-23'), '2026-12-02');
+// A monthly chore begun on the 31st: short months pull it back, and it returns to the 31st.
+const m31 = { repeat: every(1, 'month'), start: '2027-01-31' };
+check('monthly from 31 Jan: 28 Feb', ch.nextDue(m31, '2027-01-31', '2027-01-31'), '2027-02-28');
+check('...then 31 Mar, not 28 Mar', ch.nextDue(m31, '2027-02-28', '2027-02-28'), '2027-03-31');
+check('...then 30 Apr', ch.nextDue(m31, '2027-03-31', '2027-03-31'), '2027-04-30');
+check('...then 31 May', ch.nextDue(m31, '2027-04-30', '2027-04-30'), '2027-05-31');
+check('February\'s done late (5 Mar): 31 Mar', ch.nextDue(m31, '2027-02-28', '2027-03-05'), '2027-03-31');
+check('one that had already slipped to the 28th: back on its day next month', ch.nextDue(m31, '2027-03-28', '2027-03-28'), '2027-04-30');
+check('every 2 months from 31 Dec: 28 Feb, then 30 Apr', [ch.nextDue({ repeat: every(2, 'month'), start: '2026-12-31' }, '2026-12-31', '2026-12-31'), ch.nextDue({ repeat: every(2, 'month'), start: '2026-12-31' }, '2027-02-28', '2027-02-28')], ['2027-02-28', '2027-04-30']);
 
 // ---- turns
 const bins = { id: 'b', name: 'Bins to the curb', art: 'bins', size: 1, evening: true, repeat: weekly([3]), start: '2026-11-25', turns: ['Jordan', 'Alex'], next: '2026-11-25', turn: 0 };
@@ -175,6 +184,18 @@ const monthly = ch.addChore({ name: 'Furnace filter', size: 2, evening: false, r
 check('menu card: a monthly chore two weeks off is still shown, by its date', ch.menuCard(new Date(at('2026-11-25'))).lines, ['Dec 10 · Furnace filter']);
 check('menu card: a turn this week is shown by its weekday', ch.menuCard(new Date(at('2026-12-06'))).lines, ['Thu · Furnace filter']);
 ch.removeChore(monthly.id);
+
+// ---- a name respelled in Settings keeps its turns and its marbles; a save that fails says so
+const mop = ch.addChore({ name: 'Mop', size: 1, evening: false, repeat: every(1, 'day'), start: ch.ymd(new Date()), turns: ['Jordon', 'Alex'], pick: 'turns' }, new Date());
+ch.save(ch.settle(ch.load(), mop.id, { names: ['Jordon', 'Alex'] }));
+ch.renamePerson('Jordon', 'Jordan');
+check('respelled: the turns and the marble carry the new name', [ch.load().chores[0].turns, ch.load().log.map((e) => e.who)], [['Jordan', 'Alex'], ['Jordan']]);
+const keepSet = localStorage.setItem;
+localStorage.setItem = () => { throw new Error('full'); };
+check('a save that fails: no chore comes back', ch.addChore({ name: 'Nope', size: 1, repeat: weekly([3]), start: '2026-11-25', turns: [] }), null);
+check('...and a change says it was not kept', ch.updateChore(mop.id, { name: 'Mop it', size: 1, repeat: every(1, 'day'), start: ch.ymd(new Date()), turns: [] }), false);
+localStorage.setItem = keepSet;
+ch.save({ v: 1, chores: [], log: [] });
 
 // ---- Home's tick, and its Undo
 const daily = ch.addChore({ name: 'Dishes', size: 1, evening: false, repeat: every(1, 'day'), start: ch.ymd(new Date()), turns: [], pick: 'turns' }, new Date());

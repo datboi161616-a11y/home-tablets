@@ -117,13 +117,16 @@ function load() {
   seen = { raw, state: st };
   return st;
 }
+// True when it was kept (false: storage is full, so the sheet can say so).
 function save(st, quiet) {
+  let ok = true;
   try {
     const raw = JSON.stringify(st);
     localStorage.setItem(KEY, raw);
     seen = { raw, state: st };
-  } catch (e) { seen = { raw: undefined, state: null }; }
+  } catch (e) { seen = { raw: undefined, state: null }; ok = false; }
   if (!quiet) window.dispatchEvent(new Event(EVENT));
+  return ok;
 }
 
 function cleanWhere(x, other) { return x === 'in' || x === 'out' ? x : other; }
@@ -229,7 +232,7 @@ export function setFilter(change) {
 /** The ideas that fit the switches as they are set. */
 export const fitting = () => { const f = filter(); return ideas().filter((i) => fits(i, f)); };
 
-/** Add their own idea (or change it: give its id). Returns it, or null when nothing was typed. */
+/** Add their own idea (or change it: give its id). Returns it, or null when nothing was typed or it couldn't be saved. */
 export function saveIdea({ id, title, where, cost }) {
   const t = tidyTitle(title);
   if (!t) return null;
@@ -243,7 +246,7 @@ export function saveIdea({ id, title, where, cost }) {
     if (st.mine.length >= MAX_MINE) st.mine.pop();
     st.mine.unshift({ id: `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, title: t, where: cleanWhere(where, 'in'), cost: cleanCost(cost, 'cheap'), at: Date.now() });
   }
-  save(st);
+  if (!save(st)) return null;
   return getIdea(old ? old.id : st.mine[0].id);
 }
 /** Take an idea out of the jar. Returns what restoreIdea() needs to put it back. */

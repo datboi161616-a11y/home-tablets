@@ -101,6 +101,10 @@ check('their own idea goes first', [dn.ideas()[0].title, dn.ideas()[0].mine, dn.
 check('the same words again add nothing', [dn.saveIdea({ title: 'ICE skating', where: 'in', cost: 'fancy' }).id, dn.ideas().length], [mine.id, 61]);
 check('nothing typed adds nothing', [dn.saveIdea({ title: '   ' }), dn.ideas().length], [null, 61]);
 dn.saveIdea({ id: mine.id, title: 'Ice skating at dusk', where: 'out', cost: 'fancy' });
+const keepSet = localStorage.setItem;
+localStorage.setItem = () => { throw new Error('full'); };
+check('a save that fails says so (a new idea, and a change)', [dn.saveIdea({ title: 'Stargazing on the roof' }), dn.saveIdea({ id: mine.id, title: 'Roller skating' })], [null, null]);
+localStorage.setItem = keepSet;
 check('changed', [dn.getIdea(mine.id).title, dn.getIdea(mine.id).cost], ['Ice skating at dusk', 'fancy']);
 const u1 = dn.removeIdea(mine.id);
 const u2 = dn.removeIdea('s01');

@@ -345,6 +345,8 @@ function firstWords(d) {
   const n = daysBetween(now, f);
   return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : `${DAY3[weekday(f)]}, ${shortDate(f)}`;
 }
+// Why a save didn't happen (the list is full, or it couldn't be kept): shown on the sheet, which stays open.
+const whyNot = (d, gap = 'margin-top:14px') => (d.error ? `<div style="${gap};font:600 19px Inter,sans-serif;color:#B5502E">${esc(d.error)}</div>` : '');
 const nameInside = (d) => `${choreArt(artFor(d.name), 52)}<span${d.name ? '' : ' class="ph"'}>${esc(d.name || (d.wiz ? 'Tap to type it, or pick one below' : 'Name'))}</span>`;
 
 function formMain(d) {
@@ -352,7 +354,7 @@ function formMain(d) {
   const used = load().chores.map((c) => c.name.toLowerCase());
   const chips = PRESETS.filter((p) => p === d.name || used.indexOf(p.toLowerCase()) < 0);
   return `<div class="ch-sh"><button data-act="close">Cancel</button><div>${d.id ? 'Chore' : 'New chore'}</div><button class="go" data-act="save"${d.name.trim() ? '' : ' disabled'}>${d.id ? 'Save' : 'Add'}</button></div>
-    <div class="ch-nb"><button class="ch-nm" data-act="type">${nameInside(d)}</button>
+    <div class="ch-nb">${whyNot(d, 'margin-bottom:12px')}<button class="ch-nm" data-act="type">${nameInside(d)}</button>
       <div class="ch-chips">${chips.map((p) => `<button class="ch-chip${p === d.name ? ' on' : ''}" data-act="preset" data-v="${esc(p)}">${p === d.name ? TICK(22, '#FFF7E6') : ''}${esc(p)}</button>`).join('')}</div></div>
     <div class="ch-form">
       <button class="ch-fr" data-act="page" data-v="repeats"><span>Repeats</span><span class="v">${esc(repeatWords(repeatOf(d)))}${d.evening ? ' · evening' : ''}</span><span class="c">›</span></button>
@@ -485,7 +487,7 @@ function formWizard(d) {
         ${names.length >= 2 ? line('Who', esc(whoWords(d)), 'who') : ''}
         ${line('Size', SIZES[d.size], 'size')}
       </div>
-      ${nav('<button class="ch-chip go" data-act="save">Add chore</button>')}`;
+      ${whyNot(d)}${nav('<button class="ch-chip go" data-act="save">Add chore</button>')}`;
   }
   return `<div class="ch-sh"><button data-act="close">Cancel</button><div>New chore</div><button style="visibility:hidden"></button></div>
     <div class="ch-pg">${body}</div>`;
@@ -588,6 +590,7 @@ function onTap(e) {
   const v = t.getAttribute('data-v');
   const id = t.getAttribute('data-id');
   const d = sheet && sheet.type === 'form' ? sheet.d : null;
+  if (d) d.error = '';
   // One tap, one tick: the list redraws at once and the next chore's tick lands in the same place.
   if (act === 'tick' || act === 'untick') {
     if (Date.now() - lastTick < 700) return;
@@ -699,7 +702,12 @@ function onTap(e) {
     case 'save':
       if (kb) kb.close();
       if (!d.name.trim()) break;
-      if (d.id) updateChore(d.id, fieldsOf(d)); else addChore(fieldsOf(d));
+      // Not kept: the sheet stays open and says why, instead of closing as if it worked.
+      if (!(d.id ? updateChore(d.id, fieldsOf(d)) : addChore(fieldsOf(d)))) {
+        d.error = !d.id && !canAdd() ? 'The list is full: remove one first' : 'It couldn’t be saved. Try again';
+        drawSheet();
+        break;
+      }
       sheet = null;
       drawSheet();
       render();

@@ -172,6 +172,16 @@ T.setPacker('Jordan');
 const left = JSON.parse(store['trips.v1']).trips.map((t) => t.name);
 check('long over: gone from storage; Ski week (ended yesterday) kept', [left.indexOf('Cabin weekend'), left.indexOf('Christmas at Mom’s'), left.indexOf('Ski week') >= 0], [-1, -1, true]);
 check('who is packing is remembered', T.packer(), 'Jordan');
+// A full list counts only the trips still shown: Ski week is over (kept a month, not shown) and makes room.
+const late = [0, 1, 2].map((i) => T.saveTrip({ name: `Late ${i}`, start: '2027-06-01', end: '2027-06-02', template: 'empty' }));
+check('three more fit: 24 shown, the one that was over is gone', [late.every(Boolean), T.trips().length, T.getTrip(ski.id)], [true, 24, null]);
+check('full now: not saved, and the sheet can tell why', [T.saveTrip({ name: 'One too many', start: '2027-06-01', end: '2027-06-02', template: 'empty' }), T.tripsFull()], [null, true]);
+// A name respelled in Settings keeps what that person packed.
+const sock = T.addItem(late[0].id, 'Socks');
+T.toggleItem(late[0].id, sock.id, 'Jordon');
+T.setPacker('Jordon');
+T.renamePerson('Jordon', 'Jordan');
+check('respelled: the tick and the packer carry the new name', [T.getTrip(late[0].id).items[0].by, T.packer()], ['Jordan', 'Jordan']);
 
 console.log(bad ? `${bad} of ${n} FAILED` : `all ${n} passed`);
 process.exit(bad ? 1 : 0);

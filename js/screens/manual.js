@@ -461,7 +461,7 @@ export function mount(el, { args = [] } = {}) {
       }
       const ok = canSave();
       return `${ask}<div class="hm-rows ck">${rows}</div>${ok ? '' : `<div class="hm-why">${whyNot()}</div>`}
-        <div class="hm-nav"><button class="go big" data-save${ok ? '' : ' disabled'}>Save</button></div>`;
+        <div class="hm-nav"><button class="go big" data-save${ok ? '' : ' disabled'}>Add it</button></div>`;
     }
     if (st === 'pwcheck') {
       return `<div class="hm-q">Is this exactly right?</div><div class="hm-hint">Capital letters matter</div>
@@ -507,7 +507,7 @@ export function mount(el, { args = [] } = {}) {
       const col = (part, words) => `<div><button data-step="${part}" data-by="1">+</button><b>${words}</b><button data-step="${part}" data-by="-1">−</button></div>`;
       const none = !draft.wiz ? 'No date' : p === 'warranty' ? 'No warranty / Don’t know' : 'Don’t know';
       return `<div class="hm-date">${col('m', data.dayWords(dateOf(p)).split(' ')[0])}${col('d', d.getDate())}${col('y', d.getFullYear())}</div>
-        <div class="hm-dq">${p === 'changed' ? '<button data-set="changed" data-v="today">Today</button>' : ''}<button data-set="${p}" data-v="">${none}</button></div>`;
+        <div class="hm-dq">${p === 'changed' ? '<button data-set="changed" data-v="today">Today</button>' : ''}${p === 'warranty' && !draft.wiz && !draft[p] ? `<button data-set="warranty" data-v="${dateOf(p)}">Set</button>` : ''}<button data-set="${p}" data-v="">${none}</button></div>`;
     }
     if (p === 'photo') {
       const id = draft.photos[draft.sel] || draft.photos[0];
@@ -682,11 +682,9 @@ export function mount(el, { args = [] } = {}) {
       } else {
         if (t.hasAttribute('data-pane')) {
           const p = a('data-pane');
+          // (A date row opened just to look saves nothing: the date shown is only where + and −
+          // start from, kept once it is changed or "Set" / "Today" is tapped.)
           draft.pane = draft.pane === p && p !== 'pick' && draft.section ? restPane() : p;
-          if ((p === 'warranty' || p === 'changed') && !draft[p]) {
-            const d = new Date();
-            draft[p] = data.isoDay(p === 'warranty' ? new Date(d.getFullYear() + 1, d.getMonth(), d.getDate()) : d);
-          }
         } else if (t.hasAttribute('data-set')) {
           const f = a('data-set');
           const v = a('data-v');

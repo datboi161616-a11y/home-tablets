@@ -17,6 +17,10 @@ import { wipeScreen } from '../services/wipe.js';
 import { trouble, troubleCount, clearTrouble, runningSince, storageUsed } from '../services/trouble.js';
 import { batteryNow } from '../services/notices.js';
 import { keyFields } from './keyboard.js';
+import { renamePerson as renameInBills } from '../services/bills-data.js';
+import { renamePerson as renameInChores } from '../services/chores-data.js';
+import { renamePerson as renameInCare } from '../services/care-data.js';
+import { renamePerson as renameInTrips } from '../services/trips-data.js';
 
 const N = () => window.TabletNative;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -356,21 +360,46 @@ export function mount(el) {
       const person = pane.querySelector('[data-person]');
       const addPerson = pane.querySelector('[data-add-person]');
       let list = (getFamily().people || []).map((p) => String(p).trim()).filter(Boolean);
-      let asking = -1; // the person whose chip asks "Remove …?" (a second tap removes them)
+      let asking = -1; // the person whose chip offers Rename and Remove (a tap on either does it)
+      let renaming = -1; // the person whose name is in the box to be respelled
       let askTimer;
       const drawPeople = () => {
         chips.innerHTML = list.length
-          ? list.map((p, i) => `<button class="st-chip" data-off="${i}" aria-label="Take ${esc(p)} off"${canSave ? '' : ' disabled'}${asking === i ? ' style="box-shadow:inset 0 0 0 2px #FF6B5E"' : ''}><i style="background:${PERSON_COLORS[i % PERSON_COLORS.length]}">${esc(p.charAt(0).toUpperCase())}</i>${asking === i ? `Remove ${esc(p)}?` : esc(p)}${canSave ? '<b>×</b>' : ''}</button>`).join('')
+          ? list.map((p, i) => `<button class="st-chip" data-off="${i}" aria-label="${esc(p)}: rename or remove"${canSave ? '' : ' disabled'}${asking === i ? ' style="box-shadow:inset 0 0 0 2px #FF6B5E"' : ''}><i style="background:${PERSON_COLORS[i % PERSON_COLORS.length]}">${esc(p.charAt(0).toUpperCase())}</i>${esc(p)}${canSave ? '<b>×</b>' : ''}</button>${
+            asking === i ? `<button class="st-chip" data-rename="${i}" style="padding-left:16px">Rename</button><button class="st-chip" data-remove="${i}" style="padding-left:16px;color:#FF6B5E">Remove</button>` : ''}`).join('')
           : '<span class="st-hint">Nobody yet.</span>';
-        person.disabled = !canSave || list.length >= MAX_PEOPLE;
+        person.disabled = !canSave || (list.length >= MAX_PEOPLE && renaming < 0);
       };
       const keepPeople = (next) => {
         if (!saveFamily({ people: next })) return;
         list = next;
         drawPeople(); saved(); moreBelow();
       };
+      // A spelling put right: the same person under a new name. Taking them off and adding them
+      // again would un-assign their bills and drop them from every chore, so the new name is
+      // carried into whatever was saved under the old one.
+      const doRename = () => {
+        const i = renaming;
+        const from = list[i];
+        const to = person.value.split(/[,;]/)[0].replace(/\s+/g, ' ').trim().slice(0, 24);
+        renaming = -1;
+        person.value = '';
+        addPerson.textContent = 'Add';
+        addPerson.disabled = true;
+        person.blur();
+        drawPeople();
+        if (!to || to === from || list.some((q, j) => j !== i && q.toLowerCase() === to.toLowerCase())) return;
+        const next = list.map((p, j) => (j === i ? to : p));
+        keepPeople(next);
+        if (list !== next) return; // (not saved: nothing else changes either)
+        renameInBills(from, to);
+        renameInChores(from, to);
+        renameInCare(from, to);
+        renameInTrips(from, to);
+      };
       // ("Alex, Jordan" typed in one go counts as two.)
       const doAdd = () => {
+        if (renaming >= 0) { doRename(); return; }
         const next = list.slice();
         person.value.split(/[,;]/).map((p) => p.replace(/\s+/g, ' ').trim().slice(0, 24)).filter(Boolean).forEach((p) => {
           if (next.length < MAX_PEOPLE && !next.some((q) => q.toLowerCase() === p.toLowerCase())) next.push(p);
@@ -382,21 +411,35 @@ export function mount(el) {
       drawPeople();
       person.addEventListener('input', () => { addPerson.disabled = !canSave || !person.value.trim(); });
       person.addEventListener('keydown', (e) => { if (e.key === 'Enter') doAdd(); });
-      person.addEventListener('change', () => { if (person.value.trim()) doAdd(); }); // (typed, then the keys put away: still added)
+      person.addEventListener('change', () => { if (person.value.trim() || renaming >= 0) doAdd(); }); // (typed, then the keys put away: still added)
       addPerson.addEventListener('click', doAdd);
       chips.addEventListener('click', (e) => {
-        const b = e.target.closest('[data-off]');
+        const b = e.target.closest('[data-off],[data-rename],[data-remove]');
         if (!b || !canSave) return;
-        const i = +b.dataset.off;
         clearTimeout(askTimer);
-        if (asking !== i) {
-          asking = i;
-          drawPeople();
-          askTimer = setTimeout(() => { if (el.isConnected) { asking = -1; drawPeople(); } }, 4000);
+        if (b.dataset.remove != null) {
+          asking = -1;
+          keepPeople(list.filter((_, j) => j !== +b.dataset.remove));
           return;
         }
-        asking = -1;
-        keepPeople(list.filter((_, j) => j !== i));
+        if (b.dataset.rename != null) {
+          // Their name goes in the box below, to be put right with the screen's own keys.
+          renaming = +b.dataset.rename;
+          asking = -1;
+          drawPeople();
+          person.value = list[renaming];
+          addPerson.textContent = 'Rename';
+          addPerson.disabled = false;
+          person.setAttribute('data-gokey', 'Rename');
+          person.focus();
+          person.setAttribute('data-gokey', 'Add');
+          return;
+        }
+        // A tap on a name offers the two choices beside it (a second tap puts them away).
+        const i = +b.dataset.off;
+        asking = asking === i ? -1 : i;
+        drawPeople();
+        if (asking >= 0) askTimer = setTimeout(() => { if (el.isConnected) { asking = -1; drawPeople(); } }, 6000);
       });
     },
     screen() {

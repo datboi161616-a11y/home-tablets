@@ -225,10 +225,13 @@ function newForm(kind, now) {
 // A new one is asked for one question at a time, then shown to check over before it is added.
 // Changing a saved one uses the rows in drawForm instead.
 function wizForm(now, kind = 'plant') {
-  return Object.assign(newForm(kind, now), { wiz: true, step: 'kind', reviewed: false, got: {}, ago: 0, feeds: [], dom: 1, error: '' });
+  return Object.assign(newForm(kind, now), { wiz: true, step: 'kind', reviewed: false, got: {}, ago: 0, feeds: [], dom: 1, vetMonth: '', error: '' });
 }
+// The date a pet's Flea & tick or Vet row starts from when none is set yet (shown, not saved,
+// until it is changed or "Set" is tapped: only looking never makes a task).
+const startDay = (k, today) => (k === 'flea' ? nextMonthly(today, 1) : addMonths(today, 1));
 const wzSteps = (f) => (f.kind === 'plant' ? ['kind', 'name', 'look', 'every', 'last', 'spot', 'check']
-  : ['kind', 'name', 'look', 'meals'].concat(f.feeds.map((x, i) => `meal${i}`), ['flea'], f.flea ? ['fleaday'] : [], ['vet', 'check']));
+  : ['kind', 'name', 'look', 'meals'].concat(f.feeds.map((x, i) => `meal${i}`), ['flea'], f.flea ? ['fleaday'] : [], ['vet'], f.vetMonth ? ['vetday'] : [], ['check']));
 function wzAdvance(f) {
   const steps = wzSteps(f);
   const later = steps.slice(steps.indexOf(f.step) + 1);
@@ -402,8 +405,8 @@ export function mount(el, { args = [] } = {}) {
   function formRows(f, now) {
     const today = isoDay(now);
     const chip = (act, on, label, cls = '') => `<button data-f="${act}" class="cr-chip${on ? ' on' : ''}${cls}">${label}</button>`;
-    const date = (k, big) => `<div class="cr-more">${big ? chip(`d:${k}:none`, false, 'None') : chip(`d:${k}:today`, f[k] === today, 'Today')}<span class="cr-gap"></span>
-      ${big ? chip(`d:${k}:-7`, false, '−1 wk') : ''}${chip(`d:${k}:-1`, false, '−', ' step')}<div class="cr-val">${esc(dateWords(f[k], now))}</div>${chip(`d:${k}:1`, false, '+', ' step')}
+    const date = (k, big) => `<div class="cr-more">${big ? (f[k] ? chip(`d:${k}:none`, false, 'None') : chip(`d:${k}:set`, true, 'Set')) : chip(`d:${k}:today`, f[k] === today, 'Today')}<span class="cr-gap"></span>
+      ${big ? chip(`d:${k}:-7`, false, '−1 wk') : ''}${chip(`d:${k}:-1`, false, '−', ' step')}<div class="cr-val"${f[k] ? '' : ' style="opacity:.55"'}>${esc(dateWords(f[k] || startDay(k, today), now))}</div>${chip(`d:${k}:1`, false, '+', ' step')}
       ${chip(`d:${k}:7`, false, '+1 wk')}${big ? chip(`d:${k}:mo`, false, '+1 mo') : ''}</div>`;
     const more = {
       every: () => `<div class="cr-more" style="flex-wrap:nowrap">${chip('ev:-', false, '−', ' step')}${[3, 5, 7, 10, 14].map((n) => chip(`ev:${n}`, f.every === n, n, ' wide')).join('')}${chip('ev:+', false, '+', ' step')}</div>`,
@@ -481,15 +484,24 @@ export function mount(el, { args = [] } = {}) {
     } else if (s === 'fleaday') {
       body = `<div class="cr-q">Which day of the month for flea &amp; tick?</div>${opts(FLEA_DAYS.map((d) => chip(`dom:${d}`, f.dom === d, `The ${ordinal(d)}`)))}${nav(next)}`;
     } else if (s === 'vet') {
-      const months = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((i) => isoDay(new Date(now.getFullYear(), now.getMonth() + i, 1)));
+      // This month counts too (a visit next week), and the day is asked next: the 1st of a month
+      // would read "Due now" long before the real appointment.
+      const months = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => isoDay(new Date(now.getFullYear(), now.getMonth() + i, 1)));
       body = `<div class="cr-q">When is its next vet visit?</div>
-        ${opts(months.map((d) => chip(`vet:${d}`, f.got.vet && f.vet === d, esc(monthWords(d, now)))).concat(chip('vet:none', f.got.vet && !f.vet, 'Not booked')))}${nav(f.got.vet ? next : '')}`;
+        ${opts(months.map((d) => chip(`vet:${d}`, f.got.vet && f.vetMonth === d, esc(monthWords(d, now)))).concat(chip('vet:none', f.got.vet && !f.vetMonth, 'Not booked')))}${nav(f.got.vet ? next : '')}`;
+    } else if (s === 'vetday') {
+      const m = fromIso(f.vetMonth);
+      const list = [];
+      // (This month: only the days still to come.)
+      for (let d = f.vetMonth < isoDay(now) ? now.getDate() : 1; d <= new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate(); d++) list.push(d);
+      body = `<div class="cr-q">Which day in ${esc(monthWords(f.vetMonth, now))}?</div>
+        ${opts(list.map((d) => chip(`vday:${d}`, f.vet === isoDay(new Date(m.getFullYear(), m.getMonth(), d)), d, ' step')))}${nav(f.vet ? next : '')}`;
     } else {
       const line = (label, value, step) => `<div class="cr-item" style="cursor:default"><span>${label}</span><span class="cr-now">${esc(value)}</span><button data-f="w:go:${step}" class="cr-chip">Change</button></div>`;
       const lines = [line('What', f.kind === 'plant' ? 'A plant' : 'A pet', 'kind'), line('Name', f.name, 'name'), line('Picture', f.photo ? 'A photo' : LOOK_NAME[f.look], 'look')].concat(f.kind === 'plant'
         ? [line('Water', `Every ${days(f.every)}`, 'every'), line('Next water', dateWords(f.next, now), 'last'), line('Lives', f.sub || 'Not said', 'spot')]
         : [line('Meals', f.feeds.length ? f.feeds.map((x) => x.mins).sort((a, b) => a - b).map(minutesText).join(' · ') : 'None', 'meals'),
-          line('Flea & tick', f.flea ? `Every month on the ${ordinal(f.dom)}` : 'No', 'flea'), line('Vet', f.vet ? monthWords(f.vet, now) : 'Not booked', 'vet')]);
+          line('Flea & tick', f.flea ? `Every month on the ${ordinal(f.dom)}` : 'No', 'flea'), line('Vet', f.vet ? dateWords(f.vet, now) : 'Not booked', 'vet')]);
       body = `<div class="cr-q">Does this look right?</div><div class="cr-list">${lines.join('')}</div>
         ${warn(noRoom || f.error)}${nav(`<button data-f="save" class="cr-go">Add ${esc(f.name)}</button>`)}`;
     }
@@ -530,7 +542,13 @@ export function mount(el, { args = [] } = {}) {
       f.got.flea = true;
       if (b === 'yes') { f.flea = nextMonthly(today, f.dom); f.step = 'fleaday'; } else { f.flea = ''; wzAdvance(f); }
     } else if (a === 'dom') { f.dom = +b; f.flea = nextMonthly(today, f.dom); wzAdvance(f); }
-    else if (a === 'vet') { f.vet = b === 'none' ? '' : b; f.got.vet = true; wzAdvance(f); }
+    else if (a === 'vet') {
+      // The month first, then its day; the date only counts once the day is picked.
+      f.got.vet = true;
+      f.vetMonth = b === 'none' ? '' : b;
+      if (f.vet.slice(0, 7) !== f.vetMonth.slice(0, 7)) f.vet = '';
+      if (f.vetMonth) f.step = 'vetday'; else wzAdvance(f);
+    } else if (a === 'vday') { const m = fromIso(f.vetMonth); f.vet = isoDay(new Date(m.getFullYear(), m.getMonth(), +b)); wzAdvance(f); }
     else return false;
     wzShow();
     return true;
@@ -622,8 +640,8 @@ export function mount(el, { args = [] } = {}) {
     const today = isoDay(now);
     const [a, b, c] = act.split(':');
     if (a === 'type') { if (kb) kb.close(); else typeField(b); return; }
+    if (a === 'cancel') { closeForm(); return; } // (Cancel acts on the first tap, keys up or not, as in the other sheets)
     if (kb) { kb.close(); return; } // a tap outside the keyboard puts it away first
-    if (a === 'cancel') { closeForm(); return; }
     if (a === 'save') { if (saveForm()) { closeForm(); draw(); arm(); } else if (form && form.wiz) drawForm(); return; }
     if (a === 'remove') {
       const gone = removeCareItem(f.id);
@@ -640,11 +658,11 @@ export function mount(el, { args = [] } = {}) {
     else if (a === 'look') { f.look = b; f.photo = null; f.touched = true; }
     else if (a === 'open') {
       f.open = f.open === b ? '' : b;
-      if (f.open === 'flea' && !f.flea) f.flea = nextMonthly(today, 1);
-      if (f.open === 'vet' && !f.vet) f.vet = addMonths(today, 1);
     } else if (a === 'ev') { f.every = Math.max(1, Math.min(60, b === '-' ? f.every - 1 : b === '+' ? f.every + 1 : +b)); f.touched = true; }
     else if (a === 'd') {
-      const v = c === 'none' ? '' : c === 'today' ? today : c === 'mo' ? addMonths(f[b], 1) : addDays(f[b], +c);
+      // (None set yet: + and − start from the date shown, and "Set" keeps it as it is.)
+      const from = f[b] || startDay(b, today);
+      const v = c === 'none' ? '' : c === 'today' ? today : c === 'set' ? from : c === 'mo' ? addMonths(from, 1) : addDays(from, +c);
       f[b] = v && v < today ? today : v;
       if (!v) f.open = '';
     } else if (a === 'fd') {

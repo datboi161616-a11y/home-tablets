@@ -278,6 +278,7 @@ export function mount(el, ctx) {
       <div class="dn-box"><span data-typed></span><i></i></div>
       <div class="dn-sw">${two('where', sheet.where, WHERE)}${two('cost', sheet.cost, COST)}</div></div>`;
     const vocab = words();
+    const why = (t) => { const nm = $('.dn-sheet-name'); if (nm) { nm.textContent = t || (idea ? 'Edit idea' : 'New idea'); nm.style.color = t ? '#B5502E' : ''; } };
     kb = openKeyboard(host, {
       go: idea ? 'Save' : 'Add to jar',
       max: 60,
@@ -287,11 +288,18 @@ export function mount(el, ctx) {
         const last = (/[A-Za-z’']+$/.exec(text) || [''])[0].toLowerCase();
         return last ? vocab.filter((w) => w.indexOf(last) === 0 && w !== last).slice(0, 4) : [];
       },
-      onChange: (text) => { const box = $('[data-typed]'); if (box) box.textContent = text.charAt(0).toUpperCase() + text.slice(1); },
+      onChange: (text) => {
+        const box = $('[data-typed]');
+        if (box) box.textContent = text.charAt(0).toUpperCase() + text.slice(1);
+        if (sheet.failed) { sheet.failed = false; why(''); }
+      },
       onGo: (word, k) => {
         if (word) { k.set(`${k.text.replace(/[A-Za-z’']+$/, '')}${word} `); return; }
+        if (!jar.tidyTitle(k.text)) return; // (nothing typed: nothing happens)
         const saved = jar.saveIdea({ id: sheet.id, title: k.text, where: sheet.where, cost: sheet.cost });
         if (saved) k.close();
+        // Not kept: the sheet stays as it is and its top line says why, until the next key.
+        else { sheet.failed = true; why('It couldn’t be saved. Try again'); }
       },
       onClose: () => {
         kb = null;

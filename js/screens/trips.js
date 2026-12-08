@@ -10,7 +10,7 @@
 // it goes on the shopping list. What is kept and how: services/trips-data.js.
 import {
   trips, getTrip, saveTrip, removeTrip, restoreTrip, addItem, toggleItem, removeItem, restoreItem, markListed, packer, setPacker,
-  countdown, rangeText, packed, tripForecast, loadForecast, onChanged, tripArt, wxArt, TEMPLATES, template, CATS, guessCat,
+  countdown, rangeText, packed, tripForecast, loadForecast, onChanged, tripArt, wxArt, TEMPLATES, template, CATS, guessCat, tripsFull,
   isoDay, fromIso, placeLabel, town,
 } from '../services/trips-data.js';
 import { findPlaces } from '../services/location.js';
@@ -398,6 +398,7 @@ export function mount(el, ctx) {
     const s = sheet;
     const tpl = template(s.template);
     const main = () => `<div class="tp-sh"><button type="button" data-cancel>Cancel</button><h2>${s.id ? 'Edit trip' : 'New trip'}</h2><button type="button" class="go" data-save>${s.id ? 'Save' : 'Add'}</button></div>
+      ${s.error ? `<div style="margin:14px 24px 0;font:600 19px Inter,sans-serif;color:#B5502E">${esc(s.error)}</div>` : ''}
       <div class="tp-type${s.name ? '' : ' ph'}${s.field === 'name' ? ' on' : ''}" data-f="name" role="button">${esc(s.name) || (s.field === 'name' ? '' : 'Trip name')}</div>
       <div class="tp-box">
         <div class="tp-line${s.field === 'where' ? ' on' : ''}" data-f="where" role="button">Where<span>${esc(s.where)}</span><i>›</i></div>
@@ -454,8 +455,12 @@ export function mount(el, ctx) {
     if (kb) kb.close();
     if (!sheet.name.trim()) { typeIn('name'); return; }
     if (!sheet.start) { sheet.pane = 'dates'; drawSheet(); return; }
-    if (!saveTrip(sheet)) return;
+    const saved = saveTrip(sheet);
+    // Not kept: the sheet stays open and says why (before, the tap did nothing at all).
+    if (!saved) { sheet.error = !sheet.id && tripsFull() ? 'The list is full: remove one first' : 'It couldn’t be saved. Try again'; drawSheet(); return; }
     closeSheet();
+    // A trip just added or moved gets its forecast now, not the next time the screen is opened.
+    loadForecast(saved);
   }
 
   // ---- taps ----
@@ -465,6 +470,7 @@ export function mount(el, ctx) {
     if (hit('[data-kb]')) return;
     if ((t = hit('[data-undo]'))) { const u = toast; toast = null; drawToast(); if (u) u.undo(); return; }
     if (sheet) {
+      if (!hit('[data-save]')) sheet.error = '';
       if ((t = hit('[data-cancel]'))) closeSheet();
       else if ((t = hit('[data-save]'))) saveSheet();
       else if ((t = hit('[data-f]'))) typeIn(t.getAttribute('data-f'));

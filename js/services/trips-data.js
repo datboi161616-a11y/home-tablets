@@ -242,9 +242,23 @@ export function saveTrip(t) {
     items: old ? old.items : template(t.template).items.map((i) => ({ text: i.text, cat: i.cat })),
   });
   if (!trip) return null;
-  if (!old && data.trips.length >= MAX_TRIPS) return null;
-  data.trips = data.trips.filter((x) => x.id !== trip.id).concat([trip]);
+  // Full means 24 trips on the screen: one that is over (kept a month, no longer shown) doesn't
+  // count, and the longest-over one goes to make room.
+  if (!old && tripsFull()) return null;
+  const over = data.trips.filter((x) => x.end < isoDay()).sort((a, b) => (a.end < b.end ? -1 : 1));
+  const drop = old ? [] : over.slice(0, Math.max(0, data.trips.length + 1 - MAX_TRIPS));
+  data.trips = data.trips.filter((x) => x.id !== trip.id && drop.indexOf(x) < 0).concat([trip]);
   return save(data) ? trip : null;
+}
+/** Is there no room for another trip? (So the sheet can say why nothing was added.) */
+export const tripsFull = () => trips().length >= MAX_TRIPS;
+/** Somebody's name was respelled in Settings: what they packed, and who is packing, keep the new name. */
+export function renamePerson(from, to) {
+  if (!from || !to || from === to) return;
+  const data = load();
+  if (data.who === from) data.who = to;
+  data.trips.forEach((t) => t.items.forEach((i) => { if (i.by === from) i.by = to; }));
+  save(data);
 }
 /** Take a trip away. Returns it as it was (for Undo: restoreTrip). */
 export function removeTrip(id) {

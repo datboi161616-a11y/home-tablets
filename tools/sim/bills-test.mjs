@@ -154,6 +154,33 @@ check('removed', B.load().bills.length, before - 1);
 B.restoreBill(gone);
 check('and put back in its place', B.load().bills.findIndex((b) => b.id === added.id), gone.at);
 
+// ---- a ticked monthly bill moved to another day: the month already paid stays paid ----
+const tv = B.saveBill({ name: 'TV licence', amount: 12, repeat: 'monthly', day: 5 }, '', '2026-12-01');
+B.markPaid(tv.id, '2026-12-05');
+const tvLater = B.saveBill({ name: 'TV licence', amount: 12, repeat: 'monthly', day: 20 }, tv.id, '2026-12-08');
+check('ticked for December, then moved to the 20th: next due Jan 20, not Dec 20', B.nextDue(tvLater), '2027-01-20');
+const tvEarlier = B.saveBill({ name: 'TV licence', amount: 12, repeat: 'monthly', day: 3 }, tv.id, '2026-12-08');
+check('...and moved to the 3rd: Jan 3', B.nextDue(tvEarlier), '2027-01-03');
+const water = B.saveBill({ name: 'Water', amount: 40, repeat: 'monthly', day: 5 }, '', '2026-12-01');
+const waterLater = B.saveBill({ name: 'Water', amount: 40, repeat: 'monthly', day: 20 }, water.id, '2026-12-02');
+check('not ticked, moved to the 20th: still due this month', B.nextDue(waterLater), '2026-12-20');
+// ---- a yearly bill picked more than a year ahead ----
+const far = B.saveBill({ name: 'Passport', amount: 130, repeat: 'yearly', date: '2028-06-01' }, '', D);
+check('yearly, picked for 2028: first due in 2028, not 2027', [far.start, B.nextDue(far)], ['2028-06-01', '2028-06-01']);
+const farNamed = B.saveBill({ name: 'Passports', amount: 130, repeat: 'yearly', date: '2028-06-01' }, far.id, D);
+check('...changing only its name moves nothing', [farNamed.name, B.nextDue(farNamed)], ['Passports', '2028-06-01']);
+const farLater = B.saveBill({ name: 'Passports', amount: 130, repeat: 'yearly', date: '2029-06-01' }, far.id, D);
+check('...and the same day a year later moves it there', B.nextDue(farLater), '2029-06-01');
+// ---- a name respelled in Settings, and a save that fails ----
+const mine = B.saveBill({ name: 'Piano', amount: 50, repeat: 'monthly', day: 12, who: 'Jordon' }, '', D);
+B.renamePerson('Jordon', 'Jordan');
+check('a respelled name keeps its bills', B.load().bills.find((b) => b.id === mine.id).who, 'Jordan');
+const keep = localStorage.setItem;
+localStorage.setItem = () => { throw new Error('full'); };
+check('a save that fails says so (null)', B.saveBill({ name: 'Nope', repeat: 'monthly', day: 1 }, '', D), null);
+localStorage.setItem = keep;
+check('the list is not full', B.isFull(), false);
+
 // ---- keeping it small ----
 store['bills.v1'] = JSON.stringify({ v: 1, bills: [], paid: [paidLine('Old', 5, '', '2020-01-01'), paidLine('New', 5, '', B.today())] });
 check('paid history older than 13 months goes', B.load().paid.map((p) => p.name), ['New']);

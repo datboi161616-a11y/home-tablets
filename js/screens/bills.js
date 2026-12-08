@@ -378,6 +378,8 @@ export function mount(el, ctx) {
     try { if (/^#\/bills\/./.test(location.hash) && location.hash !== '#/bills/month') history.replaceState(null, '', '#/bills'); } catch (e) { /* stays as it is */ }
   }
   const draftBill = () => ({ repeat: sheet.repeat, every: sheet.every, day: sheet.day, month: B.parse(sheet.date).getMonth(), start: sheet.date });
+  // The Due line. A yearly bill shows the date picked itself (sheet.day is only the monthly day).
+  const dueText = () => (sheet.repeat === 'yearly' ? B.shortDate(sheet.date) : B.dueRuleWords(draftBill()));
   function row(key, label, value, editor, last) {
     const open = sheet.open === key;
     return `<button class="bl-row${open ? ' open' : ''}${last && !open ? ' last' : ''}" data-row="${key}"><span>${label}</span><span class="v">${value}</span><span class="c"${open ? ' style="transform:translateY(-6px)"' : ''}>${open ? '⌄' : '›'}</span></button>
@@ -428,7 +430,7 @@ export function mount(el, ctx) {
       body = `<div class="bl-q">What is it?</div>
         <div class="bl-namebox" style="margin-top:0"><button class="bl-name${kb ? ' typing' : ''}" data-name>${s.name.trim() ? B.billIcon(B.iconFor(s.name), 52) : ''}<span data-name-text${s.name ? '' : ' class="ph"'}>${esc(s.name || 'Something else? Type it here')}</span></button>
           ${chips.length ? `<div class="bl-chips">${chips.map((c) => `<button class="bl-chip${c === s.name ? ' on' : ''}" data-chip="${esc(c)}">${c === s.name ? TICK(22, '#FBF4E4', 3) : ''}${esc(c)}</button>`).join('')}</div>` : ''}</div>
-        ${warn}${nav(next)}`;
+        ${nav(s.name.trim() ? next : '')}`;
     } else if (s.step === 'amount') {
       body = `<div class="bl-q">How much is it?</div>
         ${box(`<div class="bl-name" style="margin-bottom:12px"><span${s.amt ? '' : ' class="ph"'}>${s.amt ? amount : s.varies ? 'It changes' : '$'}</span></div>
@@ -466,11 +468,11 @@ export function mount(el, ctx) {
           ${line('What', esc(s.name), 'name')}
           ${line('How much', amount, 'amount')}
           ${line('How often', repeat[2], 'repeat')}
-          ${line('Due', esc(B.dueRuleWords(draftBill())), 'due')}
+          ${line('Due', esc(dueText()), 'due')}
           ${wzSteps().indexOf('who') >= 0 ? line('Who pays', whoValue, 'who') : ''}
           ${line('Home reminder', homeValue, 'home', true)}
         </div>
-        ${nav('<button class="pay" data-save>Add bill</button>')}`;
+        ${warn}${nav('<button class="pay" data-save>Add bill</button>')}`;
     }
     return `${head}<div class="bl-wz">${body}</div>`;
   }
@@ -502,14 +504,14 @@ export function mount(el, ctx) {
         <button class="bl-vary${s.varies ? ' on' : ''}" data-varies>Varies</button></div>`),
       s.repeat === 'monthly'
         ? row('due', 'Due', esc(B.dueRuleWords(draftBill())), () => `<div class="bl-days">${Array.from({ length: 31 }, (_, i) => `<button data-day="${i + 1}"${s.day === i + 1 ? ' class="on"' : ''}>${i + 1}</button>`).join('')}</div>`)
-        : `<button class="bl-row" data-pick-date><span>Due</span><span class="v">${esc(B.dueRuleWords(draftBill()))}</span><span class="c">›</span></button>`,
+        : `<button class="bl-row" data-pick-date><span>Due</span><span class="v">${esc(dueText())}</span><span class="c">›</span></button>`,
       row('repeat', 'Repeats', repeat[2], () => `<div class="bl-opts three">${REPEATS.map((r, i) => `<button class="bl-chip${r === repeat ? ' on' : ''}" data-repeat="${i}">${r[2]}</button>`).join('')}</div>`),
       list.length >= 2 ? row('who', 'Who pays', whoValue, () => `<div class="bl-opts">${list.map((p) => `<button class="bl-chip${s.who === p.name ? ' on' : ''}" data-who="${esc(p.name)}"><span class="bl-mini" style="width:36px;height:36px;font-size:17px;background:${p.color}">${esc(p.initial)}</span>${esc(p.name)}</button>`).join('')}
         <button class="bl-chip${s.who === 'split' ? ' on' : ''}" data-who="split"><span class="bl-mini" style="width:36px;height:36px;background:${colorOf('split', list)}"></span>Split</button>
         <button class="bl-chip${!s.who || !(s.who === 'split' || colorOf(s.who, list)) ? ' on' : ''}" data-who="">Not set</button></div>`) : '',
       row(lastKey, 'Show on Home', (HOMES.find((h) => h[0] === s.home) || HOMES[0])[1], () => `<div class="bl-opts">${HOMES.map((h) => `<button class="bl-chip${h[0] === s.home ? ' on' : ''}" data-home="${h[0]}">${h[1]}</button>`).join('')}</div>`, true),
     ].join('');
-    put(`${head}
+    put(`${head}${s.error ? `<div class="bl-warn">${esc(s.error)}</div>` : ''}
       <div class="bl-namebox"><button class="bl-name${kb ? ' typing' : ''}" data-name>${s.name.trim() ? B.billIcon(B.iconFor(s.name), 52) : ''}<span data-name-text${s.name ? '' : ' class="ph"'}>${esc(s.name || 'Name')}</span></button>
         ${chips.length ? `<div class="bl-chips">${chips.map((c) => `<button class="bl-chip${c === s.name ? ' on' : ''}" data-chip="${esc(c)}">${c === s.name ? TICK(22, '#FBF4E4', 3) : ''}${esc(c)}</button>`).join('')}</div>` : ''}</div>
       <div class="bl-rows">${rows}</div>
@@ -549,7 +551,9 @@ export function mount(el, ctx) {
     if (!s || !s.name.trim()) return;
     if (kb) kb.close();
     const amount = parseFloat(s.amt);
-    B.saveBill({ name: sheet.name, amount: amount > 0 ? amount : null, varies: s.varies, repeat: s.repeat, every: s.every, day: s.day, date: s.date, who: s.who, home: s.home }, s.id);
+    const kept = B.saveBill({ name: sheet.name, amount: amount > 0 ? amount : null, varies: s.varies, repeat: s.repeat, every: s.every, day: s.day, date: s.date, who: s.who, home: s.home }, s.id);
+    // Not kept: the sheet stays open and says why, instead of closing as if it worked.
+    if (!kept) { s.error = !s.id && B.isFull() ? 'The list is full: remove one first' : 'It couldn’t be saved. Try again'; drawSheet(); return; }
     closeSheet();
   }
 
@@ -566,9 +570,11 @@ export function mount(el, ctx) {
       if (d.name != null) { typeName(); return; }
       if (kb) kb.close();
       if (!sheet) return;
+      s.error = '';
       if (s.wiz && d.wNext != null) {
-        if (s.step === 'name' && !s.name.trim()) s.error = 'Tap one, or type what it is';
-        else wzAdvance();
+        // (No name yet: there is no Next to tap, as in the other "new" sheets.)
+        if (s.step === 'name' && !s.name.trim()) return;
+        wzAdvance();
         drawSheet();
         return;
       }

@@ -225,6 +225,14 @@ export function removeCareItem(id) {
   const item = list.splice(at, 1)[0];
   return write(list) ? { item, at } : null;
 }
+/** Somebody's name was respelled in Settings: what they did keeps their new name. */
+export function renamePerson(from, to) {
+  if (!from || !to || from === to) return;
+  const list = careItems();
+  let hit = false;
+  list.forEach((item) => item.tasks.forEach((t) => { if (t.last && t.last.who === from) { t.last.who = to; hit = true; } }));
+  if (hit) write(list);
+}
 /** Put one task of an item back as it was (Undo), or change it. */
 export function putTask(itemId, task) {
   const item = getCareItem(itemId);

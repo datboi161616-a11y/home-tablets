@@ -251,15 +251,20 @@ export function load() {
     .filter((p) => p.due >= oldest).slice(-MAX_PAID);
   return { v: 1, bills, paid };
 }
+// True when it was kept (false: storage off or full, so the sheet can say so instead of closing).
 function save(state) {
-  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* storage off or full: it lasts until the screen reloads */ }
+  let ok = true;
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { ok = false; }
   try { window.dispatchEvent(new Event(EVENT)); } catch (e) { /* no window (tests) */ }
+  return ok;
 }
+/** Is there no room for another bill? (So the sheet can say why nothing was added.) */
+export const isFull = () => load().bills.length >= MAX_BILLS;
 
 /**
  * Add a bill or change one (give its id). `draft` is what the sheet holds:
  * { name, amount, varies, repeat, day, month, every, date (for yearly, weeks and once), who, home }.
- * Returns the bill, or null (no name, or the list is full).
+ * Returns the bill, or null (no name, the list is full, or it couldn't be saved).
  */
 export function saveBill(draft, id = '', day = today()) {
   const state = load();
@@ -270,14 +275,29 @@ export function saveBill(draft, id = '', day = today()) {
   const date = isDay(draft.date) ? draft.date : day;
   if (b.repeat === 'yearly') { b.month = parse(date).getMonth(); b.day = parse(date).getDate(); }
   // The first due date that counts: the day picked, or the next time the rule comes round.
-  b.start = b.repeat === 'weeks' || b.repeat === 'once' ? date : nextOn(Object.assign({}, b, { start: day }), day);
+  // (A yearly bill picked for a later year starts that year, not the coming one.)
+  b.start = b.repeat === 'weeks' || b.repeat === 'once' || (b.repeat === 'yearly' && date > day) ? date : nextOn(Object.assign({}, b, { start: day }), day);
   if (old) {
-    const same = old.repeat === b.repeat && old.day === b.day && old.month === b.month && old.every === b.every && (b.repeat === 'monthly' || b.repeat === 'yearly' || old.start === b.start);
+    const same = old.repeat === b.repeat && old.day === b.day && old.month === b.month && old.every === b.every
+      && (b.repeat === 'monthly' || (b.repeat === 'yearly' && date <= (nextDue(old) || old.start)) || old.start === b.start);
     if (same) b.start = old.start; // only the name, amount or who changed: nothing moves
+    // A monthly bill moved to another day after its month was ticked: that month stays paid,
+    // so the new day first counts the month after.
+    else if (b.repeat === 'monthly' && old.repeat === 'monthly' && b.paidThrough && b.paidThrough.slice(0, 7) >= b.start.slice(0, 7)) {
+      const p = parse(b.paidThrough);
+      b.start = ymd(p.getFullYear(), p.getMonth() + 1, b.day);
+    }
     state.bills[state.bills.indexOf(old)] = b;
   } else state.bills.push(b);
+  return save(state) ? b : null;
+}
+
+/** Somebody's name was respelled in Settings: their bills, and what they paid, go with the new name. */
+export function renamePerson(from, to) {
+  if (!from || !to || from === to) return;
+  const state = load();
+  state.bills.concat(state.paid).forEach((x) => { if (x.who === from) x.who = to; });
   save(state);
-  return b;
 }
 
 /** Take a bill off the list (what was paid stays in the history). Returns what `restoreBill` needs for Undo. */

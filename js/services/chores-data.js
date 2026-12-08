@@ -93,9 +93,12 @@ export function nextDue(chore, due, today) {
     return addDays(base, 7);
   }
   if (r.unit === 'day') return addDays(base, r.n);
+  // Months are counted from the first time, not from the last due date: a chore begun on the
+  // 31st comes back to the 31st after a short month (Jan 31, Feb 28, Mar 31), never stuck on the 28th.
+  const from = chore.start || due;
   for (let k = 1; k < 600; k++) {
-    const d = r.unit === 'month' ? addMonths(due, k * r.n) : addDays(due, k * r.n * 7);
-    if (d > base) return d;
+    const d = r.unit === 'month' ? addMonths(from, k * r.n) : addDays(due, k * r.n * 7);
+    if (d > base && (r.unit !== 'month' || d.slice(0, 7) > due.slice(0, 7))) return d;
   }
   return addDays(base, 1);
 }
@@ -320,11 +323,14 @@ export function load() {
     log: s.log.filter((e) => e && e.id && typeof e.at === 'number'),
   };
 }
+// True when it was kept (false: storage is full and it stays as it was, so the sheet can say so).
 export function save(state) {
   const cut = Date.now() - KEEP_DAYS * 86400000;
   const out = { v: 1, chores: state.chores.slice(0, MAX_CHORES), log: state.log.filter((e) => e.at >= cut).slice(-MAX_LOG) };
-  try { localStorage.setItem(KEY, JSON.stringify(out)); } catch (e) { /* full: it stays as it was */ }
+  let ok = true;
+  try { localStorage.setItem(KEY, JSON.stringify(out)); } catch (e) { ok = false; }
   window.dispatchEvent(new Event(EVENT));
+  return ok;
 }
 /** Run cb whenever the chores change. Returns the way to stop. */
 export function onChanged(cb) {
@@ -345,7 +351,7 @@ const clean = (f) => ({
   pick: f.pick === 'behind' ? 'behind' : 'turns',
 });
 export const canAdd = () => load().chores.length < MAX_CHORES;
-/** A new chore from the sheet's fields ({ name, size, evening, repeat, start, turns }). */
+/** A new chore from the sheet's fields ({ name, size, evening, repeat, start, turns }), or null (no name, full, or it couldn't be saved). */
 export function addChore(fields, now = new Date()) {
   const s = load();
   const c = clean(fields);
@@ -356,10 +362,9 @@ export function addChore(fields, now = new Date()) {
   c.turn = 0;
   if (c.pick === 'behind') c.who = pickBehind(s.log, c);
   s.chores.push(c);
-  save(s);
-  return c;
+  return save(s) ? c : null;
 }
-/** Change a chore. A new rhythm or first time starts its days afresh; the turn stays ('behind': picked again). */
+/** Change a chore. A new rhythm or first time starts its days afresh; the turn stays ('behind': picked again). True when kept. */
 export function updateChore(id, fields, now = new Date()) {
   const s = load();
   const c = s.chores.find((x) => x.id === id);
@@ -371,6 +376,15 @@ export function updateChore(id, fields, now = new Date()) {
   if (moved) c.next = firstDue(c, ymd(now));
   if (c.pick !== 'behind') delete c.who;
   else if (repick || !c.who) c.who = pickBehind(s.log, c);
+  return save(s);
+}
+/** Somebody's name was respelled in Settings: their turns and their marbles go with the new name. */
+export function renamePerson(from, to) {
+  if (!from || !to || from === to) return;
+  const s = load();
+  const re = (n) => (n === from ? to : n);
+  s.chores.forEach((c) => { c.turns = (c.turns || []).map(re); if (c.who) c.who = re(c.who); });
+  s.log.forEach((e) => { if (e.who) e.who = re(e.who); if (e.prevWho) e.prevWho = re(e.prevWho); });
   save(s);
 }
 export function removeChore(id) {
