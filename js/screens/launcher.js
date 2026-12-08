@@ -94,7 +94,7 @@ const glyph = (k) => `<svg width="52" height="52" viewBox="0 0 24 24" fill="none
 function calendarTile() {
   const week = thisWeekCount();
   const next = upcoming(1)[0];
-  return tile({ name: 'Calendar', side: week ? `${week} this week` : '', line: next ? `<b>${esc(whenWords(next))}</b> · ${esc(next.name)}` : 'Nothing coming up yet' });
+  return tile({ name: 'Calendar', side: week ? `${week} this week` : '', line: next ? `<b>${esc(whenWords(next))}</b> · ${esc(next.name)}` : 'Nothing coming up yet', icon: glyph('calendar') });
 }
 
 // The sky behind the weather card, and whether its text is dark or light.
@@ -132,7 +132,7 @@ function timersTile() {
   const st = timerSvc.state(t);
   const ringing = list.filter((x) => timerSvc.state(x) === 'done').length;
   return tile({ name: 'Timers', side: ringing ? 'Time’s up!' : st === 'paused' ? 'Paused' : '', big: `<span data-left>${timeLeft(t)}</span>`,
-    line: `${esc(t.label || 'Timer')}${list.length > 1 ? ` · and ${list.length - 1} more` : ''}` });
+    line: `${esc(t.label || 'Timer')}${list.length > 1 ? ` · and ${list.length - 1} more` : ''}`, icon: glyph('timer') });
 }
 
 function shoppingTile(l) {
@@ -141,7 +141,7 @@ function shoppingTile(l) {
   const got = l.extras.filter((x) => x.got).length + l.sections.reduce((n, s) => n + s.items.filter((x) => x.got).length, 0);
   if (!items.length) return tile({ name: 'Shopping list', line: got ? 'Everything is ticked off' : 'Nothing on the list yet', icon: glyph('list') });
   const cap = (t) => String(t).charAt(0).toUpperCase() + String(t).slice(1);
-  return tile({ name: 'Shopping list', side: `${items.length} to get`, line: `${items.slice(0, 2).map((t) => esc(cap(t))).join(', ')}${items.length > 2 ? ` and ${items.length - 2} more` : ''}` });
+  return tile({ name: 'Shopping list', side: `${items.length} to get`, line: `${items.slice(0, 2).map((t) => esc(cap(t))).join(', ')}${items.length > 2 ? ` and ${items.length - 2} more` : ''}`, icon: glyph('list') });
 }
 
 // t: what tonight() found (or null).
@@ -158,16 +158,16 @@ function messagesTile() {
   const unread = list.filter((m) => !m.seen).length;
   const m = list[0];
   const text = String(m.text || '').trim() || (m.photo ? 'Sent a photo' : '');
-  return tile({ name: 'Messages', side: unread ? `${unread} new` : '', line: `${m.who ? `<b>${esc(m.who)}</b> · ` : ''}${esc(text)}` });
+  return tile({ name: 'Messages', side: unread ? `${unread} new` : '', line: `${m.who ? `<b>${esc(m.who)}</b> · ` : ''}${esc(text)}`, icon: glyph('note') });
 }
 
 // With no photos yet, the card goes where they are added rather than to an empty Gallery.
 const galleryHref = () => (isTablet() && !getPhotos().length ? '#/addphotos' : '#/photos');
 function galleryTile() {
-  if (!isTablet()) return tile({ name: 'Gallery', side: plural(samplePhotos.length, 'photo', 'photos'), line: 'Sample pictures (preview on a computer)' });
+  if (!isTablet()) return tile({ name: 'Gallery', side: plural(samplePhotos.length, 'photo', 'photos'), line: 'Sample pictures (preview on a computer)', icon: glyph('photo') });
   const all = getPhotos();
   if (!all.length) return tile({ name: 'Gallery', line: 'Add photos from your phone', icon: glyph('photo') });
-  return tile({ name: 'Gallery', side: plural(all.length, 'photo', 'photos'), line: `Newest: ${esc(all[0].caption || `added ${String(all[0].day || '').toLowerCase()}`)}` });
+  return tile({ name: 'Gallery', side: plural(all.length, 'photo', 'photos'), line: `Newest: ${esc(all[0].caption || `added ${String(all[0].day || '').toLowerCase()}`)}`, icon: glyph('photo') });
 }
 
 function appsSub() {
@@ -189,6 +189,16 @@ Object.assign(ICON, {
   pot: '<path d="M4 10h16v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M2 10h20M9 6.500c0-1.500 1-1.500 1-3M14 6.500c0-1.500 1-1.500 1-3"/>',
   note: '<path d="M5 4h14v11l-5 5H5z"/><path d="M14 20v-5h5"/>',
   photo: '<rect x="3.500" y="5" width="17" height="14" rx="2.500"/><circle cx="9" cy="10" r="1.800"/><path d="M4 17l5-4 4 3 3-2 4 3"/>',
+  calendar: '<rect x="3.500" y="5" width="17" height="15" rx="2.500"/><path d="M3.500 10h17M8 3v4M16 3v4"/>',
+  bills: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+  chores: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.500 12l2.500 2.500L15.500 9.500"/>',
+  care: '<path d="M12 20v-8M8 20h8"/><path d="M12 12c0-4 3-6 7-6 0 4-3 6-7 6z"/><path d="M12 15c0-3-2-5-6-5 0 3 2 5 6 5z"/>',
+  trips: '<rect x="4" y="8" width="16" height="12" rx="2.500"/><path d="M9 8V5.500h6V8M4 13h16"/>',
+  datenight: '<path d="M12 20s-7-4.500-7-10a4 4 0 0 1 7-2.500A4 4 0 0 1 19 10c0 5.500-7 10-7 10z"/>',
+  question: '<circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.700.400-1 1-1 1.700M12 17h.01"/>',
+  photoweek: '<path d="M12 3.500l2.600 5.400 5.900.800-4.300 4.100 1.100 5.800L12 16.800l-5.300 2.800 1.100-5.800-4.300-4.100 5.900-.800z"/>',
+  manual: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/>',
+  car: '<path d="M4 16v-3l2-5h12l2 5v3z"/><path d="M4 13h16"/><circle cx="7.500" cy="16.500" r="1.500"/><circle cx="16.500" cy="16.500" r="1.500"/>',
 });
 function planLine() {
   const n = weekRecipeIds().length;
@@ -234,7 +244,8 @@ export function mount(el) {
     .lg-name{font:700 ${cols > 5 ? 20 : 22}px/1.1 Outfit,sans-serif;min-width:0;overflow-wrap:anywhere}
     .lg-side{margin-left:auto;padding-left:8px;font:600 14px Inter,sans-serif;color:var(--soft);white-space:nowrap}
     .lg-big{font:400 ${cols > 5 ? 40 : 46}px/1 Outfit,sans-serif;margin-top:8px;flex:none;font-variant-numeric:tabular-nums}
-    .lg-line{font:500 ${cols > 5 ? 15 : 16}px/1.3 Inter,sans-serif;color:var(--soft);margin-top:6px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere;padding-right:${cols > 5 ? 0 : 4}px}
+    .lg-line{font:500 ${cols > 5 ? 15 : 16}px/1.3 Inter,sans-serif;color:var(--soft);margin-top:6px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+    .lg-big + .lg-line{max-width:calc(100% - 56px)}
     .lg-line b{font-weight:700;color:inherit}
     .lg-line.warn{color:#FFFFFF;background:#C2331F;border-radius:10px;padding:4px 8px;align-self:flex-start;font-weight:600}
     .lg-icon{position:absolute;right:12px;bottom:10px;opacity:.55;line-height:0}
@@ -260,7 +271,7 @@ export function mount(el) {
   // ---- The extra apps: each one's own service says what its card shows ----
   offExtras = [];
   extras.forEach((x) => {
-    fill(x.id, tile({ name: esc(x.name) }));
+    fill(x.id, tile({ name: esc(x.name), icon: ICON[x.id] ? glyph(x.id) : '' }));
     x.load().then((m) => {
       if (!el.isConnected) return;
       const draw = () => {
@@ -272,7 +283,7 @@ export function mount(el) {
         if (bg) box.style.background = bg;
         if (look.ink || data.ink) box.style.color = look.ink || data.ink;
         if (look.soft || data.soft) box.style.setProperty('--soft', look.soft || data.soft);
-        box.innerHTML = tile({ name: esc(data.title || x.name), side: data.badge ? String(data.badge) : '', line: esc((data.lines || []).filter(Boolean).slice(0, 2).join(' · ')) });
+        box.innerHTML = tile({ name: esc(data.title || x.name), side: data.badge ? String(data.badge) : '', line: esc((data.lines || []).filter(Boolean).slice(0, 2).join(' · ')), icon: ICON[x.id] ? glyph(x.id) : '' });
       };
       draw();
       if (m.onChanged) offExtras.push(m.onChanged(() => { if (el.isConnected) draw(); }));
@@ -303,8 +314,8 @@ export function mount(el) {
   const showRecipes = () => tonight().catch(() => null).then((t) => { if (el.isConnected) fill('recipes', recipesTile(t)); });
   const showShopping = () => buildShoppingList().then((l) => { if (el.isConnected) fill('shopping', shoppingTile(l)); })
     .catch(() => { if (el.isConnected) fill('shopping', tile({ name: 'Shopping list', line: 'The list is one tap away', icon: glyph('list') })); });
-  fill('recipes', tile({ name: 'Recipes' }));
-  fill('shopping', tile({ name: 'Shopping list' }));
+  fill('recipes', tile({ name: 'Recipes', icon: glyph('pot') }));
+  fill('shopping', tile({ name: 'Shopping list', icon: glyph('list') }));
   showRecipes();
   showShopping();
   // Something was added from a phone while the menu is open: the cards follow.
@@ -372,7 +383,7 @@ export function mount(el) {
   };
   const early = savedWeather();
   if (early) showWeather(early);
-  else fill('weather', tile({ name: 'Weather', line: 'Looking outside…' }));
+  else fill('weather', tile({ name: 'Weather', line: 'Looking outside…', icon: wxIcon('cloud', 64) }));
   let loading = false;
   async function loadWeather() {
     if (loading) return;
