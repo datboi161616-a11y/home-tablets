@@ -283,12 +283,20 @@ function change(tripId, fn) {
   const out = fn(trip);
   return save(data) ? out : null;
 }
+/** Why these words can't be added to a trip's list, in a line for the screen ('' when they can, or nothing is typed). */
+export function whyNoItem(tripId, text) {
+  const words = clean(text, 40).toLowerCase();
+  const trip = getTrip(tripId);
+  if (!words || !trip) return '';
+  if (trip.items.some((i) => i.text.toLowerCase() === words)) return 'That’s already on the list';
+  return trip.items.length >= MAX_ITEMS ? 'The list is full: remove one first' : '';
+}
 /** Add something to pack. Returns the item, or null (nothing typed, already there, or the list is full). */
 export function addItem(tripId, text, cat) {
   const words = clean(text, 40);
   if (!words) return null;
   const trip = getTrip(tripId);
-  if (!trip || trip.items.length >= MAX_ITEMS || trip.items.some((i) => i.text.toLowerCase() === words.toLowerCase())) return null;
+  if (!trip || whyNoItem(tripId, words)) return null;
   const item = tidyItem({ text: words.charAt(0).toUpperCase() + words.slice(1), cat: cat || guessCat(words) });
   return change(tripId, (t) => { t.items.push(item); return item; });
 }

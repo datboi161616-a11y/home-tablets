@@ -10,7 +10,7 @@
 // it goes on the shopping list. What is kept and how: services/trips-data.js.
 import {
   trips, getTrip, saveTrip, removeTrip, restoreTrip, addItem, toggleItem, removeItem, restoreItem, markListed, packer, setPacker,
-  countdown, rangeText, packed, tripForecast, loadForecast, onChanged, tripArt, wxArt, TEMPLATES, template, CATS, guessCat, tripsFull,
+  countdown, rangeText, packed, tripForecast, loadForecast, onChanged, tripArt, wxArt, TEMPLATES, template, CATS, guessCat, tripsFull, whyNoItem,
   isoDay, fromIso, placeLabel, town,
 } from '../services/trips-data.js';
 import { findPlaces } from '../services/location.js';
@@ -341,7 +341,7 @@ export function mount(el, ctx) {
     const cat = adding.cat || guessCat(text);
     const inner = `<div class="tp-addbox"><div class="tp-type on${text ? '' : ' ph'}">${esc(text) || 'Add item'}</div>
       <div class="tp-cats">${CATS.map((c) => `<button type="button" data-cat="${c}" class="${c === cat ? 'on' : ''}">${c}</button>`).join('')}</div>
-      ${adding.last ? `<div class="tp-last">✓ ${esc(adding.last)}</div>` : ''}</div>`;
+      ${adding.why && adding.whyFor === text ? `<div class="tp-last" style="color:#B5502E">${esc(adding.why)}</div>` : adding.last ? `<div class="tp-last">✓ ${esc(adding.last)}</div>` : ''}</div>`;
     const scrim = $('[data-over] > .tp-scrim:not([data-scrim])');
     if (scrim) scrim.innerHTML = inner;
     else $('[data-over]').innerHTML = `<div class="tp-scrim">${inner}</div>`;
@@ -353,7 +353,8 @@ export function mount(el, ctx) {
       onChange: () => { if (adding) showAdd(); },
       onGo: (pick, k) => {
         const item = addItem(tripId, k.text, adding.cat || guessCat(k.text));
-        if (!item) return;
+        // Not added: one line says why (already there, the list is full, or it couldn't be kept), until the words change.
+        if (!item) { if (k.text.trim()) { adding.why = whyNoItem(tripId, k.text) || 'It couldn’t be saved. Try again'; adding.whyFor = k.text; } return; }
         adding = { cat: '', last: item.text };
         k.set('');
       },
@@ -439,7 +440,11 @@ export function mount(el, ctx) {
         if (!sheet) return;
         if (field === 'where' && text !== sheet.where) { sheet.place = null; lookUp(text); }
         sheet[field] = text;
-        drawSheet();
+        // Each key changes only the box being typed in: drawing the whole sheet again (the five
+        // packing tiles too) for every letter is slow on the screen.
+        const box = sheet.pane === 'main' ? $(`.tp-sheet [data-f="${field}"].on`) : null;
+        if (!box) { drawSheet(); return; }
+        if (field === 'name') { box.textContent = text; box.classList.toggle('ph', !text); } else box.querySelector('span').textContent = text;
       },
       onGo: (pick, k) => {
         const p = pick && found.filter((x) => x.label === pick)[0];

@@ -314,7 +314,8 @@ export function eveningChoices(now = new Date()) {
 export function planIdea(idea, now = new Date(), at = null) {
   const date = at ? at.date : isoDay(nextFreeEvening(now, eveningBusy));
   const two = getFamily().people.map((n) => String(n || '').trim()).filter(Boolean);
-  const ev = saveMyEvent({ title: idea.title, date, time: at ? at.time : '19:00', minutes: idea.mins || 120, tag: 'out', who: two.length === 2 ? two : [] });
+  // (A stay-in idea is a plan at home on the calendar; only going out is tagged "out".)
+  const ev = saveMyEvent({ title: idea.title, date, time: at ? at.time : '19:00', minutes: idea.mins || 120, tag: idea.where === 'in' ? 'plan' : 'out', who: two.length === 2 ? two : [] });
   const st = load();
   const plan = { id: `p${ev.id}`, ideaId: idea.id, title: idea.title, date: ev.date, time: ev.time, eventId: ev.id };
   st.plans = st.plans.concat([plan]).slice(-MAX_PLANS);

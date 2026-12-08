@@ -149,6 +149,7 @@ const STYLE = `
   .bl-cal-grid button b{display:inline-flex;width:68px;height:68px;border-radius:50%;align-items:center;justify-content:center;font-weight:600}
   .bl-cal-grid button.today b{box-shadow:inset 0 0 0 2px #B5502E}
   .bl-cal-grid button.on b{background:#16302A;color:#FBF4E4;box-shadow:none}
+  .bl-cal-grid button[disabled]{opacity:.3}
 
   /* ---- a new bill, one question at a time ---- */
   .bl-wz{flex:1;min-height:0;display:flex;flex-direction:column}
@@ -393,7 +394,8 @@ export function mount(el, ctx) {
     let cells = 'SMTWTFS'.split('').map((c) => `<span>${c}</span>`).join('') + '<i></i>'.repeat(first);
     for (let d = 1; d <= n; d++) {
       const iso = B.iso(new Date(y, m, d));
-      cells += `<button data-date="${iso}" class="${iso === sheet.date ? 'on' : iso === day ? 'today' : ''}"><b>${d}</b></button>`;
+      // (A new bill can't be due on a day already gone: it would be born "Late".)
+      cells += `<button data-date="${iso}" class="${iso === sheet.date ? 'on' : iso === day ? 'today' : ''}"${sheet.wiz && iso < day ? ' disabled' : ''}><b>${d}</b></button>`;
     }
     return `<div class="bl-cal"><div class="bl-cal-top"><button data-cal="-1" aria-label="Earlier">‹</button><b>${B.monthName(m)} ${y}</b><button data-cal="1" aria-label="Later">›</button></div>
       <div class="bl-cal-grid">${cells}</div></div>`;
@@ -560,7 +562,7 @@ export function mount(el, ctx) {
   // ---- taps ----
   const onClick = (e) => {
     const t = e.target.closest('button');
-    if (!t || t.closest('[data-kb]')) return;
+    if (!t || t.disabled || t.closest('[data-kb]')) return;
     const d = t.dataset;
     if (d.undoGo != null) { clearTimeout(undoTimer); const run = undo; undo = null; undoEl.innerHTML = ''; if (run) run(); return; }
     if (sheet) {
@@ -637,7 +639,8 @@ export function mount(el, ctx) {
   // A new day: "Tomorrow" becomes "Today", and the month may turn.
   const armDay = () => {
     const now = new Date();
-    dayTimer = setTimeout(() => { shown = null; drawMain(); armDay(); }, new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 3) - now);
+    // (The month follows the calendar only while it is this month: somebody browsing another one keeps it.)
+    dayTimer = setTimeout(() => { if (shown && shown[0] === now.getFullYear() && shown[1] === now.getMonth()) shown = null; drawMain(); armDay(); }, new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 3) - now);
   };
   armDay();
   cleanUp = () => {

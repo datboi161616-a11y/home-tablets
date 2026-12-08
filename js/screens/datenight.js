@@ -219,7 +219,7 @@ export function mount(el, ctx) {
     const today = new Date().getHours() < 17 ? list[0].iso : ''; // (before 5 PM the first is tonight)
     const dayChip = (x) => {
       const d = new Date(`${x.iso}T12:00:00`);
-      return `<button type="button" class="dn-pk${x.iso === choosing.date ? ' on' : ''}" data-day="${x.iso}">${x.iso === today ? 'Tonight' : WEEKDAY[d.getDay()]}<small>${x.busy ? 'busy' : d.getDate()}</small></button>`;
+      return `<button type="button" class="dn-pk${x.iso === choosing.date ? ' on' : ''}" data-day="${x.iso}">${x.iso === today ? 'Tonight' : WEEKDAY[d.getDay()]}<small>${x.busy ? `${d.getDate()} · busy` : d.getDate()}</small></button>`;
     };
     return `<div class="dn-slip"><div class="dn-slip-in" style="top:36px">
         <div class="dn-title long" style="font-size:36px;margin-top:0">${esc(idea.title)}</div>
@@ -291,15 +291,17 @@ export function mount(el, ctx) {
       onChange: (text) => {
         const box = $('[data-typed]');
         if (box) box.textContent = text.charAt(0).toUpperCase() + text.slice(1);
-        if (sheet.failed) { sheet.failed = false; why(''); }
+        if (sheet.failed != null && sheet.failed !== text) { sheet.failed = null; why(''); } // (the line goes once the words change)
       },
       onGo: (word, k) => {
         if (word) { k.set(`${k.text.replace(/[A-Za-z’']+$/, '')}${word} `); return; }
         if (!jar.tidyTitle(k.text)) return; // (nothing typed: nothing happens)
+        // The same words as an idea already there: say so, instead of closing as if it was added.
+        if (!sheet.id && jar.ideas().some((i) => i.title.toLowerCase() === jar.tidyTitle(k.text).toLowerCase())) { sheet.failed = k.text; why('That one is already in the jar'); return; }
         const saved = jar.saveIdea({ id: sheet.id, title: k.text, where: sheet.where, cost: sheet.cost });
         if (saved) k.close();
         // Not kept: the sheet stays as it is and its top line says why, until the next key.
-        else { sheet.failed = true; why('It couldn’t be saved. Try again'); }
+        else { sheet.failed = k.text; why('It couldn’t be saved. Try again'); }
       },
       onClose: () => {
         kb = null;

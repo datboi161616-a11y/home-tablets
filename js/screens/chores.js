@@ -157,7 +157,8 @@ const CSS = `
   .ch .ch-nav .ch-chip{margin-left:auto;min-height:64px;padding:0 32px;font-size:21px}
   .ch .ch-nav .ch-chip.go{min-height:72px;padding:0 56px;background:#3F9A63;color:#FFFFFF;font-weight:700}
   .ch .ch-lk{min-height:56px;padding:0 12px;font:600 20px Inter,sans-serif;color:#6A7183}
-  .ch-ck .ch-fr .v{overflow:hidden;text-overflow:ellipsis;max-width:400px}
+  /* (a long turn order, a family of five, wraps onto a second line instead of being cut) */
+  .ch-ck .ch-fr .v{white-space:normal;text-align:right;max-width:400px;padding:8px 0}
   .ch .ch-ck .ch-fr .ch-chip{margin-left:14px;min-height:48px;font-size:17px;padding:0 18px}
 
   .ch-act{position:absolute;left:320px;top:150px;width:640px;border-radius:32px;background:#FFF7E6;color:#23324A;box-shadow:0 8px 20px rgba(0,0,0,.45);padding:22px 24px 24px;box-sizing:border-box;animation:ch-in .18s ease-out both}
@@ -634,7 +635,8 @@ function onTap(e) {
     case 'type': if (kb) kb.close(); else typeName(); break;
     case 'preset':
       d.name = d.name === v && !d.wiz ? '' : v;
-      if (d.name && !d.id) d.evening = /bins|dishes/i.test(v);
+      // (Bins and dishes are evening jobs, unless the person has already said when.)
+      if (d.name && !d.id && !d.eveSet) d.evening = /bins|dishes/i.test(v);
       if (d.wiz) wzAdvance(d); // (a one-tap answer: on to the next question)
       drawSheet();
       break;
@@ -690,7 +692,7 @@ function onTap(e) {
     }
     case 'n': d.n = Math.max(1, Math.min(52, d.n + +v)); drawSheet(); break;
     case 'unit': d.unit = v; drawSheet(); break;
-    case 'eve': d.evening = v === '1'; drawSheet(); break;
+    case 'eve': d.evening = v === '1'; d.eveSet = true; drawSheet(); break;
     case 'month': d.month = addMonths(`${d.month}-01`, +v).slice(0, 7); drawSheet(); break;
     case 'start':
       d.start = v;

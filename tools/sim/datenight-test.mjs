@@ -117,7 +117,7 @@ check('Undo puts both back where they were', [dn.ideas().length, dn.ideas()[0].i
 const far = new Date(2095, 5, 1, 10);
 const plan = dn.planIdea(dn.getIdea('s01'), far);
 const ev = cal.getMyEvent(plan.eventId);
-check('the event: Friday 7 PM, two hours, going out', [ev.title, ev.date, ev.time, ev.minutes, ev.tag], ['Homemade pasta night', '2095-06-03', '19:00', 120, 'out']);
+check('the event: Friday 7 PM, two hours, a plan at home (a stay-in idea is not tagged "out")', [ev.title, ev.date, ev.time, ev.minutes, ev.tag || 'plan'], ['Homemade pasta night', '2095-06-03', '19:00', 120, 'plan']);
 const second = dn.planIdea(dn.getIdea('s02'), far);
 check('a second one takes Saturday (Friday is taken now)', second.date, '2095-06-04');
 dn.unplan(second.id);
@@ -127,5 +127,7 @@ cal.removeMyEvent(plan.eventId);
 check('removed on the calendar: forgotten here', [dn.plannedFor('s01'), dn.menuCard().lines], [null, ['61 ideas']]);
 check('Home says nothing when no date night is today', dn.homeLine(), null);
 
+const goOut = dn.planIdea(dn.ideas().find((i) => i.where === 'out'), new Date(2096, 5, 1, 10));
+check('a going-out idea is still tagged "out"', cal.getMyEvent(goOut.eventId).tag, 'out');
 console.log(bad ? `${bad} of ${n} FAILED` : `all ${n} date night checks pass`);
 process.exit(bad ? 1 : 0);

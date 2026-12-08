@@ -176,6 +176,9 @@ check('who is packing is remembered', T.packer(), 'Jordan');
 const late = [0, 1, 2].map((i) => T.saveTrip({ name: `Late ${i}`, start: '2027-06-01', end: '2027-06-02', template: 'empty' }));
 check('three more fit: 24 shown, the one that was over is gone', [late.every(Boolean), T.trips().length, T.getTrip(ski.id)], [true, 24, null]);
 check('full now: not saved, and the sheet can tell why', [T.saveTrip({ name: 'One too many', start: '2027-06-01', end: '2027-06-02', template: 'empty' }), T.tripsFull()], [null, true]);
+check('adding the same thing twice, or nothing, says why (or nothing)', [T.addItem(late[1].id, 'Socks') && T.addItem(late[1].id, ' socks '), T.whyNoItem(late[1].id, 'SOCKS'), T.whyNoItem(late[1].id, '  '), T.whyNoItem(late[1].id, 'Hat')], [null, 'That’s already on the list', '', '']);
+for (let i = 0; i < 90; i++) T.addItem(late[2].id, `Thing ${i}`);
+check('80 things at most, and the 81st says the list is full', [T.getTrip(late[2].id).items.length, T.whyNoItem(late[2].id, 'One more')], [80, 'The list is full: remove one first']);
 // A name respelled in Settings keeps what that person packed.
 const sock = T.addItem(late[0].id, 'Socks');
 T.toggleItem(late[0].id, sock.id, 'Jordon');

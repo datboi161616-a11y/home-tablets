@@ -476,8 +476,11 @@ export function mount(el, { args = [] } = {}) {
       const prev = i ? f.feeds[i - 1].mins : null;
       let hours = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
       if (prev != null && hours.some((h) => h * 60 > prev)) hours = hours.filter((h) => h * 60 > prev);
+      // The chips are whole hours (one tap and on); the pair underneath moves the time by half
+      // an hour for a meal at 7:30, and stays on this question.
       body = `<div class="cr-q">${f.feeds.length === 1 ? 'What time is its meal?' : `What time is the ${['first', 'second', 'third'][i]} meal?`}</div>
-        ${opts(hours.map((h) => chip(`meal:${i}:${h * 60}`, x.mins === h * 60, hourText(h))))}${nav(x.mins != null ? next : '')}`;
+        ${opts(hours.map((h) => chip(`meal:${i}:${h * 60}`, x.mins === h * 60, hourText(h))))}
+        ${opts([chip(`half:${i}:-30`, false, '− 30 min'), `<div class="cr-val">${x.mins == null ? '' : esc(minutesText(x.mins))}</div>`, chip(`half:${i}:30`, false, '+ 30 min')])}${nav(x.mins != null ? next : '')}`;
     } else if (s === 'flea') {
       body = `<div class="cr-q">Flea & tick treatment every month?</div>
         ${opts([chip('flea:yes', f.got.flea && !!f.flea, 'Yes', ' wide'), chip('flea:no', f.got.flea && !f.flea, 'No', ' wide')])}${nav(f.got.flea ? next : '')}`;
@@ -500,8 +503,10 @@ export function mount(el, { args = [] } = {}) {
       const line = (label, value, step) => `<div class="cr-item" style="cursor:default"><span>${label}</span><span class="cr-now">${esc(value)}</span><button data-f="w:go:${step}" class="cr-chip">Change</button></div>`;
       const lines = [line('What', f.kind === 'plant' ? 'A plant' : 'A pet', 'kind'), line('Name', f.name, 'name'), line('Picture', f.photo ? 'A photo' : LOOK_NAME[f.look], 'look')].concat(f.kind === 'plant'
         ? [line('Water', `Every ${days(f.every)}`, 'every'), line('Next water', dateWords(f.next, now), 'last'), line('Lives', f.sub || 'Not said', 'spot')]
-        : [line('Meals', f.feeds.length ? f.feeds.map((x) => x.mins).sort((a, b) => a - b).map(minutesText).join(' · ') : 'None', 'meals'),
-          line('Flea & tick', f.flea ? `Every month on the ${ordinal(f.dom)}` : 'No', 'flea'), line('Vet', f.vet ? dateWords(f.vet, now) : 'Not booked', 'vet')]);
+        // (Each meal has its own line: changing one time doesn't ask how many, and every time, again.)
+        : [line('Meals', f.feeds.length ? `${f.feeds.length} a day` : 'None', 'meals')].concat(
+          f.feeds.map((x, i) => line(f.feeds.length === 1 ? 'Meal time' : `${['First', 'Second', 'Third'][i]} meal`, minutesText(x.mins), `meal${i}`)),
+          [line('Flea & tick', f.flea ? `Every month on the ${ordinal(f.dom)}` : 'No', 'flea'), line('Vet', f.vet ? dateWords(f.vet, now) : 'Not booked', 'vet')]));
       body = `<div class="cr-q">Does this look right?</div><div class="cr-list">${lines.join('')}</div>
         ${warn(noRoom || f.error)}${nav(`<button data-f="save" class="cr-go">Add ${esc(f.name)}</button>`)}`;
     }
@@ -536,8 +541,16 @@ export function mount(el, { args = [] } = {}) {
     else if (a === 'ev') { f.every = +b; f.touched = true; wzAdvance(f); }
     else if (a === 'ago') { f.ago = +b; f.got.last = true; wzAdvance(f); }
     else if (a === 'spot') { f.sub = SPOTS[+b] || ''; wzAdvance(f); }
-    else if (a === 'meals') { f.feeds = []; for (let i = 0; i < +b; i++) f.feeds.push({ id: `f${i + 1}`, mins: null }); f.got.meals = true; wzAdvance(f); }
+    // (Another number of meals keeps the times already given.)
+    else if (a === 'meals') { f.feeds = f.feeds.slice(0, +b); for (let i = f.feeds.length; i < +b; i++) f.feeds.push({ id: `f${i + 1}`, mins: null }); f.got.meals = true; wzAdvance(f); }
     else if (a === 'meal') { f.feeds[+b].mins = +c; wzAdvance(f); }
+    else if (a === 'half') {
+      // Half an hour earlier or later, from the time picked (or from the first hour offered), 6 AM to 8:30 PM.
+      const x = f.feeds[+b];
+      const prev = +b ? f.feeds[+b - 1].mins : null;
+      const first = prev == null ? 360 : (Math.floor(prev / 60) + 1) * 60;
+      x.mins = Math.max(360, Math.min(1230, x.mins == null ? first + (+c > 0 ? 30 : 0) : x.mins + +c));
+    }
     else if (a === 'flea') {
       f.got.flea = true;
       if (b === 'yes') { f.flea = nextMonthly(today, f.dom); f.step = 'fleaday'; } else { f.flea = ''; wzAdvance(f); }
@@ -564,7 +577,7 @@ export function mount(el, { args = [] } = {}) {
     if (f.typing && f.typing !== 'name') body = box(f.typing);
     else {
       body = `${f.id ? '' : `<div class="cr-seg"><button data-f="kind:plant" class="${f.kind === 'plant' ? 'on' : ''}">${LEAF}Plant</button><button data-f="kind:pet" class="${f.kind === 'pet' ? 'on' : ''}">${PAW}Pet</button></div>`}
-        ${box('name')}
+        ${f.error ? `<div class="cr-warn" style="margin-bottom:10px">${esc(f.error)}</div>` : ''}${box('name')}
         <div class="cr-looks">${LOOKS[f.kind].map((l) => `<button data-f="look:${l}" class="cr-look${!f.photo && f.look === l ? ' on' : ''}" aria-label="${LOOK_NAME[l]}"><div>${lookArt(l)}</div></button>`).join('')}
           <button data-f="photo" class="cr-look${f.photo ? ' on' : ''}" aria-label="Photo"${f.photo ? ` data-photo="${esc(f.photo.src)}" data-w="104" data-h="104"` : ''}>${f.photo ? '' : camera(40, '#1E3A26')}</button></div>
         <div class="cr-list">${formRows(f, now)}${f.id ? '<button data-f="remove" class="cr-item cr-del">Remove</button>' : ''}</div>`;
@@ -630,7 +643,7 @@ export function mount(el, { args = [] } = {}) {
     if (!f.id && careItems().length >= MAX_ITEMS) return null; // (the new one's last page says so)
     if (f.wiz) wzNext(f, new Date());
     const saved = saveCareItem(itemOf(f));
-    if (!saved) { f.error = 'Couldn’t add it. Try again.'; return null; }
+    if (!saved) { f.error = f.id ? 'It couldn’t be saved. Try again' : 'Couldn’t add it. Try again.'; return null; }
     if (view === 'card') item = saved;
     return saved;
   }
@@ -642,7 +655,9 @@ export function mount(el, { args = [] } = {}) {
     if (a === 'type') { if (kb) kb.close(); else typeField(b); return; }
     if (a === 'cancel') { closeForm(); return; } // (Cancel acts on the first tap, keys up or not, as in the other sheets)
     if (kb) { kb.close(); return; } // a tap outside the keyboard puts it away first
-    if (a === 'save') { if (saveForm()) { closeForm(); draw(); arm(); } else if (form && form.wiz) drawForm(); return; }
+    // (Not kept: the wizard's last page, and the change sheet too, say so instead of doing nothing.)
+    if (a === 'save') { if (saveForm()) { closeForm(); draw(); arm(); } else if (form && (form.wiz || form.error)) drawForm(); return; }
+    if (!f.wiz) f.error = '';
     if (a === 'remove') {
       const gone = removeCareItem(f.id);
       closeForm();
