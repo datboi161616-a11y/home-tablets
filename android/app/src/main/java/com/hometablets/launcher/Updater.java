@@ -1,9 +1,11 @@
 package com.hometablets.launcher;
 
-import android.app.Activity;
 import android.app.PendingIntent;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInstaller;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.widget.Toast;
 
@@ -21,14 +23,21 @@ import java.net.URL;
  * GitHub Actions publishes each build as a release tagged "app-<versionCode>"
  * with a home-tablets.apk attached. If that number is higher than ours, we
  * download it and install it. Device-owner tablets install silently.
+ *
+ * Asked for from two places: the screen (MainActivity, a minute after it opens and every
+ * six hours) and UpdateJob (Android's own scheduler, in a separate process, so a version
+ * whose screen crashes can still fetch its fix). Neither needs a screen to be showing.
  */
 final class Updater {
     private Updater() {}
 
     private static volatile boolean running = false;
 
-    static void check(Activity a, boolean userInitiated) {
-        if (running) return;
+    static void check(Context a, boolean userInitiated) { check(a, userInitiated, null); }
+
+    /** `whenDone` runs (on the checking thread) once the check is over, whatever came of it. */
+    static void check(Context a, boolean userInitiated, Runnable whenDone) {
+        if (running) { if (whenDone != null) whenDone.run(); return; }
         running = true;
         new Thread(() -> {
             try {
@@ -53,11 +62,12 @@ final class Updater {
                 toast(a, userInitiated, "Couldn't check for updates");
             } finally {
                 running = false;
+                if (whenDone != null) { try { whenDone.run(); } catch (Exception ignored) { } }
             }
         }).start();
     }
 
-    private static void install(Activity a, String apkUrl) throws Exception {
+    private static void install(Context a, String apkUrl) throws Exception {
         PackageInstaller pi = a.getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         params.setAppPackageName(a.getPackageName());
@@ -103,7 +113,7 @@ final class Updater {
         try { return MainActivity.readAll(c.getInputStream()); } finally { c.disconnect(); }
     }
 
-    private static void toast(Activity a, boolean show, String msg) {
-        if (show) a.runOnUiThread(() -> Toast.makeText(a, msg, Toast.LENGTH_LONG).show());
+    private static void toast(Context a, boolean show, String msg) {
+        if (show) new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(a.getApplicationContext(), msg, Toast.LENGTH_LONG).show());
     }
 }

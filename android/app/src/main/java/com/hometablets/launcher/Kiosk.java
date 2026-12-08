@@ -91,6 +91,12 @@ final class Kiosk {
             dpm.setStatusBarDisabled(admin(a), false);
         }
         try { a.stopLockTask(); } catch (Exception ignored) { }
+        // Locked again when the time is up. (It used to lock only the next time the screen came
+        // back to the front after that: somebody back from Wi-Fi settings within the ten
+        // minutes left it unlocked, pull-down shade and all, until some later moment.)
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            try { if (!a.isDestroyed()) enterLockTask(a); } catch (Exception ignored) { }
+        }, minutes * 60_000L + 2000);
     }
 
     /** Gives the tablet back to normal Android (grown-up menu → Turn off kiosk mode). */
