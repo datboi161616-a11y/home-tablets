@@ -731,7 +731,9 @@ function showCals(el) {
 // ---------- Adding / changing an event typed on this screen ----------
 
 const fmtMin = (m) => minutesText(m);
-const LENGTHS = [[30, '30 min'], [60, '1 hr'], [90, '1½ hr'], [120, '2 hr'], [180, '3 hr']];
+// (Up to 6 hours, for a party or a day out. Not "All morning": that would also move the
+// time just chosen on the question before.)
+const LENGTHS = [[30, '30 min'], [60, '1 hr'], [90, '1½ hr'], [120, '2 hr'], [180, '3 hr'], [240, '4 hr'], [360, '6 hr']];
 const REPEATS = [['none', 'Just once'], ['weekly', 'Weekly'], ['fortnightly', 'Every 2 weeks'], ['monthly', 'Monthly'], ['yearly', 'Yearly']];
 // One-tap titles, so most things need no typing at all. A suggestion also sets what usually
 // goes with it (a birthday is all day, every year), which can still be changed.
@@ -913,6 +915,7 @@ function drawForm(el) {
         <button data-f="save" class="kf-plain kf-save">${f.id ? 'Save' : 'Add'}</button>
       </div>
       <div class="kf-body">
+        ${repeating ? '<div class="kc-soft" style="font:500 16px Inter,sans-serif;text-align:right;padding:0 6px;flex:none">Changes every one</div>' : '' /* under Save: a change here is to the whole repeat, not just the day tapped */}
         <button data-f="type" class="kf-title${f.title ? '' : ' empty'}" data-title-box>${esc(f.title || 'What’s on?')}</button>
         ${f.error ? `<div class="kc-warn" style="font-size:18px;font-weight:600;padding:0 6px">${esc(f.error)}</div>` : ''}
         <div class="kf-list">

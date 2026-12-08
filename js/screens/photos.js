@@ -20,6 +20,7 @@ import {
 } from '../services/tablet-photos.js';
 import { inRotation, setRotation, tidyRotation, onRotationChanged } from '../services/rotation.js';
 import { feature } from '../services/features.js';
+import { display } from '../services/display.js';
 import { framesArt } from '../art.js';
 
 let toastTimer, offPhotos, offRotation, stopCodes, stopView, io;
@@ -39,11 +40,11 @@ const HOUSE = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true
 const HOUSE_OFF = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 3l16 19" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
 const CAMERA = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M8.5 5l1.2-2h4.6l1.2 2H19a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" fill="currentColor"/><circle cx="12" cy="12.5" r="4" fill="#F6F1E9"/></svg>';
 
-// Weeks start on Sunday, like the calendar on the wall.
+// Weeks start on the day chosen in Settings (Monday, or Sunday), like Calendar and Photo of the week.
 function weekStart(ms) {
   const d = new Date(ms);
   d.setHours(0, 0, 0, 0);
-  d.setDate(d.getDate() - d.getDay());
+  d.setDate(d.getDate() - ((d.getDay() - (display().weekStart === 0 ? 0 : 1) + 7) % 7));
   return d.getTime();
 }
 function weekLabel(start, thisWeek) {
