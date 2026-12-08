@@ -1,5 +1,6 @@
 // Apps: YouTube, Spotify, etc. as big tiles. Pressing Home inside an app
-// always comes back to our system (kiosk mode).
+// always comes back to our system (kiosk mode). The last tiles are the way to more:
+// Stremio until it is installed ("Get it"), and the Play Store ("Add apps").
 import { backHref, backLabel } from '../services/nav.js';
 import { profile } from '../config.js';
 import { getApps, openApp, onAppsChanged, hasApps, canUpdateApps, updateApps, noteOpened, byUse } from '../services/apps.js';
@@ -10,6 +11,7 @@ let off, msgTimer, busyTimer, checkTimer, offAway;
 // Android says "opened" as soon as it has asked for the app, even when it never comes up.
 // If this page is still in front this long after a tap, it didn't open.
 const OPEN_CHECK_MS = 7000;
+const STREMIO = 'com.stremio.one';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -75,7 +77,7 @@ const KIND_GLYPH = {
 const KINDS = [
   ['call', /zoom|meet|duo|skype|facetime|teams|webex|video ?call/],
   ['video', /youtube|tube|twitch|vimeo|video|tiktok|kids/],
-  ['movie', /netflix|disney|hulu|prime ?video|hbo|\bmax\b|peacock|paramount|plex|movie|film|tv/],
+  ['movie', /netflix|disney|hulu|prime ?video|hbo|\bmax\b|peacock|paramount|plex|stremio|movie|film|tv/],
   ['music', /spotify|music|pandora|audible|podcast|radio|deezer|tidal|soundcloud|sirius/],
   ['chat', /whatsapp|messenger|message|chat|signal|telegram|viber|discord|sms/],
   ['game', /game|play ?games|roblox|minecraft|chess|puzzle|candy|solitaire|sudoku/],
@@ -194,6 +196,7 @@ export function mount(el) {
   };
 
   function startUpdate() {
+    if (!window.TabletNative) { say('On the kitchen screen, this opens the Play Store.'); return; }
     storeBefore = (current || []).map((a) => a.pkg);
     storeAt = Date.now();
     if (!updateApps()) {
@@ -209,10 +212,15 @@ export function mount(el) {
     current = apps;
     busy = null;
     resetBusy = null;
-    const g = gridSize(apps.length);
-    const rows = Math.max(1, Math.ceil(apps.length / g.cols));
-    const spare = GRID_H - rows * g.h - (rows - 1) * GAP; // empty height under the grid
     const canUpdate = canUpdateApps();
+    // After the apps: the ways to more of them (a tap on either opens the Play Store).
+    const more = canUpdate || !window.TabletNative
+      ? (apps.some((a) => a.pkg === STREMIO) ? [] : [{ pkg: STREMIO, label: 'Stremio', note: 'Get it' }]).concat([{ pkg: 'com.android.vending', label: 'Play Store', note: 'Add apps' }])
+      : [];
+    const count = apps.length + more.length;
+    const g = gridSize(count);
+    const rows = Math.max(1, Math.ceil(count / g.cols));
+    const spare = GRID_H - rows * g.h - (rows - 1) * GAP; // empty height under the grid
     el.innerHTML = `
     ${tom ? '<link rel="stylesheet" crossorigin href="https://fonts.googleapis.com/css2?family=Oxanium:wght@300;500;700&family=JetBrains+Mono:wght@400;600&display=swap">' : ''}
     <style>
@@ -237,9 +245,8 @@ export function mount(el) {
       <div style="display:flex;align-items:center;gap:24px">
         <a href="${tom ? t.back : backHref()}" class="pill ap-btn" style="${tom ? '' : 'font-weight:600'}">${tom ? t.backLabel : backLabel()}</a>
         <div style="font-family:${t.font};font-size:${tom ? '22px' : '44px'};font-weight:500;${tom ? 'letter-spacing:6px;color:#5CE1E6' : ''}">${t.title}</div>
-        ${canUpdate ? `<button data-update class="pill ap-btn" style="margin-left:auto">${tom ? 'PLAY STORE' : 'Play Store'}</button>` : ''}
       </div>
-      ${apps.length ? `
+      ${count ? `
         <div class="ap-grid">
           ${apps.map((a) => `
             <div class="ap-tile${a.missing ? ' missing' : ''}" data-pkg="${esc(a.pkg)}">
@@ -247,6 +254,12 @@ export function mount(el) {
               <div class="ap-name"${nameSize(a.label, g)}>${esc(a.label)}</div>
               ${a.missing && !g.compact ? `<div class="ap-note">${tom ? 'NOT INSTALLED' : 'Not installed'}</div>`
                 : fresh.indexOf(a.pkg) >= 0 && !g.compact ? `<div class="ap-note" style="color:${t.accent};font-weight:700">${tom ? 'NEW' : 'New'}</div>` : ''}
+            </div>`).join('')}
+          ${more.map((a) => `
+            <div class="ap-tile" data-update role="button" aria-label="${esc(a.label)}: ${esc(a.note)} (opens the Play Store)">
+              ${letterIcon(a, g.icon)}
+              <div class="ap-name">${esc(up(a.label))}</div>
+              ${g.compact ? '' : `<div class="ap-note" style="color:${t.accent};font-weight:700">${esc(up(a.note))}</div>`}
             </div>`).join('')}
         </div>
         ${!tom && spare >= 240 ? `<div style="flex:1;min-height:0;display:flex;align-items:center;justify-content:center;pointer-events:none">${appsArt(Math.min(380, Math.round((spare - 60) * 1.8)))}</div>` : ''}`
