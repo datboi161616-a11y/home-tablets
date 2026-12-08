@@ -33,6 +33,29 @@ final class Updater {
 
     private static volatile boolean running = false;
 
+    // A newer app installs by itself only when nobody is using the screen: between 1 and 5 in
+    // the morning. (Installing closes the app for a moment: it used to happen at any time of
+    // day, in the middle of a ringing timer or a video being recorded.) Two exceptions: a
+    // check somebody asked for, and a screen that isn't running properly (it hasn't said
+    // "alive" for a while: a version that crashes must be replaced at once, not tonight).
+    private static final String ALIVE_KEY = "aliveAt";
+    private static final long ALIVE_MS = 3 * 60 * 60 * 1000L; // the screen says "alive" every hour
+
+    /** The screen is up and running (called from MainActivity's hourly look). */
+    static void alive(Context c) {
+        c.getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE).edit().putLong(ALIVE_KEY, System.currentTimeMillis()).apply();
+    }
+
+    private static boolean quietHours() {
+        int h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+        return h >= 1 && h < 5;
+    }
+
+    private static boolean screenHealthy(Context c) {
+        long at = c.getSharedPreferences(MainActivity.PREFS, Context.MODE_MULTI_PROCESS).getLong(ALIVE_KEY, 0);
+        return at > 0 && System.currentTimeMillis() - at < ALIVE_MS;
+    }
+
     static void check(Context a, boolean userInitiated) { check(a, userInitiated, null); }
 
     /** `whenDone` runs (on the checking thread) once the check is over, whatever came of it. */
@@ -55,6 +78,10 @@ final class Updater {
                     if (asset.getString("name").endsWith(".apk")) apkUrl = asset.getString("browser_download_url");
                 }
                 if (apkUrl == null) return;
+                if (!userInitiated && !quietHours() && screenHealthy(a)) {
+                    Log.i("HomeTablet", "Update 1." + latest + " is waiting for the night");
+                    return;
+                }
                 toast(a, userInitiated, "Downloading update 1." + latest + "…");
                 install(a, apkUrl);
             } catch (Exception e) {
@@ -72,6 +99,7 @@ final class Updater {
         PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         params.setAppPackageName(a.getPackageName());
         int id = pi.createSession(params);
+        boolean handedOver = false;
         try (PackageInstaller.Session session = pi.openSession(id)) {
             HttpURLConnection c = open(apkUrl);
             try (InputStream in = c.getInputStream(); OutputStream out = session.openWrite("app.apk", 0, -1)) {
@@ -84,6 +112,10 @@ final class Updater {
             PendingIntent pending = PendingIntent.getBroadcast(a, id, done,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
             session.commit(pending.getIntentSender());
+            handedOver = true;
+        } finally {
+            // A download that failed part-way: its half-written copy isn't left behind.
+            if (!handedOver) { try { pi.abandonSession(id); } catch (Exception ignored) { } }
         }
     }
 
