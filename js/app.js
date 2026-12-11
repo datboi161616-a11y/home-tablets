@@ -251,6 +251,7 @@ async function navigate() {
     // for what a screen adds a moment later.
     softBg(host);
     setTimeout(() => { if (host.isConnected) softBg(host); }, 400);
+    holdStill(true);
   }
   catch (err) {
     console.error(err);
@@ -372,10 +373,16 @@ const idleFor = (ms) => Date.now() - lastTouch > ms;
 // than a whole processor core while it sat there, and every tap was slower for it. So after
 // 20 seconds untouched everything holds still (css/base.css, .x-still), and comes alive
 // again at the next touch. A ringing timer keeps moving: somebody has to notice it.
+// The kitchen screens hold still all the time. Measured on one (December 2026): moving,
+// Weather and Calendar drew 60 times a second for the 20 seconds after every touch, so a
+// tap waited 0.5 to 0.65 s before anything happened; held still, 0.07 s. And the first
+// touch after a quiet spell set every animation going at once, which was slow in itself.
 const STILL_AFTER_MS = 20 * 1000;
-function holdStill() {
-  const still = idleFor(STILL_AFTER_MS) && !(timerSvc && timerSvc.ringing && timerSvc.ringing());
-  if (screenEl.classList.contains('x-still') === still) return;
+const alwaysStill = profile !== 'tom';
+// `fresh`: a screen has just been built, and its pictures' own animation starts by itself.
+function holdStill(fresh) {
+  const still = (alwaysStill || idleFor(STILL_AFTER_MS)) && !(timerSvc && timerSvc.ringing && timerSvc.ringing());
+  if (!fresh && screenEl.classList.contains('x-still') === still) return;
   screenEl.classList.toggle('x-still', still);
   svgsHold(still);
 }
@@ -388,11 +395,12 @@ function svgsHold(still) {
   }
 }
 ['pointerdown', 'touchstart', 'keydown'].forEach((t) => addEventListener(t, () => {
-  if (!screenEl.classList.contains('x-still')) return;
+  if (alwaysStill || !screenEl.classList.contains('x-still')) return;
   screenEl.classList.remove('x-still');
   svgsHold(false);
 }, true));
-setInterval(holdStill, 2000);
+setInterval(() => holdStill(alwaysStill), 2000); // (kitchen screens: pictures a screen adds later hold still too)
+holdStill();
 const screenName = () => location.hash.replace(/^#\/?/, '').split('/')[0] || homeRoute;
 const isGhost = (() => { try { return !!(window.TabletNative && window.TabletNative.isGhost && window.TabletNative.isGhost()); } catch { return false; } })();
 // Never yank someone out of these.
