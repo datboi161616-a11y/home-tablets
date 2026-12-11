@@ -121,8 +121,8 @@ const WIFI_FIRST = {
   get say() {
     return H(profile === 'tom' ? 'First, the Wi-Fi' : 'First, let’s get it on your Wi-Fi',
       `This screen doesn’t know your home’s Wi-Fi yet, and the weather, photos from your phone and the calendar all come over it. ${canOpenWifi()
-        ? 'Tap the button, type the PIN from the card that came with it, and pick your Wi-Fi.'
-        : 'Hold the top-left corner of the screen for 5 seconds, type the PIN from the card that came with it, and choose Wi-Fi settings.'} The tour carries on by itself the moment it is connected.`);
+        ? 'Tap the button and pick your Wi-Fi.'
+        : 'Hold the top-left corner of the screen for 5 seconds and choose Wi-Fi settings.'} The tour carries on by itself the moment it is connected.`);
   },
 };
 

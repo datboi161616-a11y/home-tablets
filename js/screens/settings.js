@@ -483,7 +483,7 @@ export function mount(el) {
           let ok = false;
           try { ok = !!N().setTimeZone(b.dataset.zone); } catch (err) { ok = false; }
           const hint = pane.querySelector('[data-zone-hint]');
-          if (!ok) { if (hint) hint.textContent = 'Couldn’t change it here. Hold the top-left corner for 5 seconds, type the PIN, Unlock, then Settings → System → Date & time.'; return; }
+          if (!ok) { if (hint) hint.textContent = 'Couldn’t change it here. Hold the top-left corner for 5 seconds, Unlock, then Settings → System → Date & time.'; return; }
           zones.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
           if (hint) hint.textContent = `Now on ${b.textContent} time…`;
           saved();
@@ -559,7 +559,7 @@ export function mount(el) {
         pane.querySelector('[data-net]').textContent = state === 'online' ? 'Wi-Fi is connected' : state === 'connected' ? 'Wi-Fi is connected, but the internet isn’t answering' : 'Not connected to Wi-Fi';
         pane.querySelector('[data-net-hint]').textContent = state === 'online' ? ''
           : state === 'connected' ? 'Usually the router. Showing what was saved.'
-            : (N() && N().wifiSettings ? 'Needs the PIN from the card that came with this screen.' : 'Hold the top-left corner for 5 seconds, type the PIN from the card, then Wi-Fi settings.');
+            : (N() && N().wifiSettings ? 'Pick your Wi-Fi in the Wi-Fi settings.' : 'Hold the top-left corner for 5 seconds, then Wi-Fi settings.');
       };
       // One plain line for whoever helps over the phone: the version, since when it has been
       // running, the Wi-Fi, and how many things went wrong. Nothing personal in it.

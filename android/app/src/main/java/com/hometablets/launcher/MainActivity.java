@@ -26,7 +26,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
-import android.text.InputType;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsets;
@@ -42,7 +41,6 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.widget.EditText;
 import android.widget.Toast;
 
 import org.json.JSONObject;
@@ -59,7 +57,7 @@ import java.util.Set;
  * The whole "OS": a full-screen WebView showing the hosted web app.
  *
  * Grown-up menu: press and hold the top-left corner of the screen for 5 seconds,
- * then enter the PIN (default 2512; change it with adb, see android/SETUP.md).
+ * and it opens (there is no PIN: the owners asked for none).
  */
 public class MainActivity extends Activity {
 
@@ -114,7 +112,7 @@ public class MainActivity extends Activity {
     private long lastPageRestart;
     private int pageRestarts;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final Runnable cornerHold = this::askPin;
+    private final Runnable cornerHold = this::showAdminMenu;
     private final Runnable updateCheck = new Runnable() {
         @Override public void run() {
             Updater.alive(MainActivity.this); // (this screen is up and running: see Updater.check)
@@ -473,8 +471,6 @@ public class MainActivity extends Activity {
             prefs.edit().putString("profile", profile).apply();
             changed = true;
         }
-        String pin = intent.getStringExtra("pin");
-        if (pin != null && pin.matches("\\d{4,8}")) prefs.edit().putString("pin", pin).apply();
         // Fixed photo-upload key (used by the automated emulator test).
         String uploadKey = intent.getStringExtra("uploadKey");
         if (uploadKey != null && uploadKey.matches("[a-z0-9-]{6,32}")) prefs.edit().putString("uploadKey", uploadKey).apply();
@@ -562,24 +558,6 @@ public class MainActivity extends Activity {
         return super.dispatchTouchEvent(e);
     }
 
-    private void askPin() { askPin("Grown-up menu", this::showAdminMenu); }
-
-    /** Asks for the grown-up PIN, then does `then`. */
-    private void askPin(String title, Runnable then) {
-        EditText input = new EditText(this);
-        input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-        input.setHint("PIN");
-        new AlertDialog.Builder(this)
-                .setTitle(title)
-                .setView(input)
-                .setPositiveButton("OK", (d, w) -> {
-                    if (input.getText().toString().equals(prefs.getString("pin", "2512"))) then.run();
-                    else Toast.makeText(this, "Wrong PIN", Toast.LENGTH_SHORT).show();
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
-    }
-
 
     /** Opens the Play Store: the household installs and updates their own apps there. */
     private void openPlayStore() {
@@ -626,6 +604,7 @@ public class MainActivity extends Activity {
                             break;
                         case 1:
                             prefs.edit().putString("profile", profile.equals("tom") ? "family" : "tom").apply();
+                            Kiosk.enterLockTask(this); // Tom's deck is locked to this app, the kitchen screens aren't
                             web.loadUrl(siteUrl());
                             break;
                         case 2:
@@ -1089,13 +1068,6 @@ public class MainActivity extends Activity {
                     Updater.check(MainActivity.this, false);
                     done.done(true, "Checking for an app update; it installs by itself if there's a newer one");
                     return;
-                case "pin": {
-                    String pin = a.optString("pin");
-                    if (!pin.matches("\\d{4,8}")) { done.done(false, "PIN must be 4-8 digits"); return; }
-                    prefs.edit().putString("pin", pin).apply();
-                    done.done(true, "Grown-up PIN changed");
-                    return;
-                }
                 case "newPhotoCode":
                     PhotoServer.resetKey(MainActivity.this);
                     web.evaluateJavascript("window.dispatchEvent(new Event('tablet-photos'))", null);
@@ -1323,28 +1295,28 @@ public class MainActivity extends Activity {
             }
         }
 
-        /** Android's Wi-Fi settings, for a grown-up: asks for the PIN, like the grown-up menu does. */
+        /** Android's Wi-Fi settings (no PIN). */
         @JavascriptInterface
         public void wifiSettings() {
             if (isGhost) return;
-            runOnUiThread(() -> askPin("Wi-Fi settings (grown-ups)", () -> {
+            runOnUiThread(() -> {
                 Kiosk.pause(MainActivity.this, 10);
                 startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS));
-            }));
+            });
         }
 
         /** The Car screen: Bluetooth, the speakers connected and paired, GPS, Maps (see Car.status). */
         @JavascriptInterface
         public String carStatus() { return car == null ? "{}" : car.status().toString(); }
 
-        /** Android's Bluetooth settings, to pair with the car once: asks for the PIN, like Wi-Fi settings. */
+        /** Android's Bluetooth settings, to pair with the car once (no PIN). */
         @JavascriptInterface
         public void bluetoothSettings() {
             if (isGhost) return;
-            runOnUiThread(() -> askPin("Bluetooth settings (grown-ups)", () -> {
+            runOnUiThread(() -> {
                 Kiosk.pause(MainActivity.this, 10);
                 startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
-            }));
+            });
         }
 
         /** Maps with directions to an address or place ("" = just the map). False when Maps isn't there or isn't allowed. */

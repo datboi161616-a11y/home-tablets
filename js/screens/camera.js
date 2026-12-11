@@ -37,6 +37,7 @@ const IDLE_WARN_S = 10;
 // so late callbacks (camera starting, timers, recorder) can tell they're stale.
 let visit = null;
 let beepCtx;
+let beepQuiet = 0;
 
 const log = (m) => {
   console.log('[camera] ' + m);
@@ -48,6 +49,12 @@ const stamp = (d = new Date()) => `${d.toLocaleDateString('en-US', { month: 'sho
 function shutterSound() {
   try {
     beepCtx = beepCtx || new (window.AudioContext || window.webkitAudioContext)();
+    // The sound output is shut again a few seconds after the last click: left open, the
+    // tablet works out silence all day (see ensureAudio in services/timers.js).
+    const p = beepCtx.resume();
+    if (p && p.catch) p.catch(() => {});
+    clearTimeout(beepQuiet);
+    beepQuiet = setTimeout(() => { try { const q = beepCtx.suspend(); if (q && q.catch) q.catch(() => {}); } catch { /* stays open */ } }, 3000);
     const o = beepCtx.createOscillator(), g = beepCtx.createGain();
     o.connect(g); g.connect(beepCtx.destination);
     o.frequency.setValueAtTime(900, beepCtx.currentTime);

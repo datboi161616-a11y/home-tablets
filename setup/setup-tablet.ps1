@@ -7,10 +7,9 @@
 #   2. Downloads the newest app from GitHub and installs it
 #   3. Turns on kiosk mode (needs a tablet with NO Google account yet) and switches
 #      off the built-in Alexa, which otherwise slows the whole tablet down
-#   4. Asks Family or Tom, and a grown-up PIN, then starts the home screen and makes
-#      sure it really is up and locked
+#   4. Asks Family or Tom, then starts the home screen and makes sure it is up
 # Safe to run again on a tablet that's already set up: it updates the app and, unless you
-# ask otherwise, leaves its screens and PIN as they are.
+# ask otherwise, leaves its screens as they are.
 #
 # "Check tablet.bat" runs this with -Check: step 1 only. It reports on the tablet that is
 # plugged in and changes nothing on it.
@@ -174,7 +173,8 @@ else { Say '  A new tablet: nothing of ours on it yet.' }
 if ($Check) {
     $locked = (Adb 'shell dumpsys activity activities') -match 'mLockTaskModeState=LOCKED'
     if ($alreadySetUp) {
-        if ($locked) { Say '  The home screen is up and locked.' 'Green' } else { Warn 'Kiosk mode is on but the screen is not locked to the app right now (somebody may have used "Unlock tablet").' }
+        # (Only Tom's deck is locked to the app; the kitchen screens let Home and Back work in other apps.)
+        if ($locked) { Say '  The home screen is up and locked (Tom''s deck).' 'Green' } else { Say '  Kiosk mode is on.' 'Green' }
     }
     Write-Host ''
     if ($Warnings) { Say "Checked: $Warnings thing(s) to look at, marked with ! above." 'Yellow' } else { Say 'Checked: everything looks right.' 'Green' }
@@ -232,17 +232,33 @@ foreach ($extra in @('amazon.speech.sim', 'com.lenovo.smart_tab_m10_alexa', 'com
 }
 Say '  Switched off the built-in Alexa (it slows the tablet down and is not used here).' 'Green'
 
-# ---------------------------------------------------------------- 4. profile + PIN
+# ---------------------------------------------------------------- 4. profile
 Step 4 'Which screens should this tablet show?'
 Say '  1) Family'
 Say "  2) Tom (space & flight)"
 $choices = @('1', '2')
 if ($alreadySetUp) {
-    # Running this again must not quietly change a PIN somebody already knows.
-    Say '  3) Leave its screens and PIN as they are (just update it)'
+    Say '  3) Leave its screens as they are (just update it)'
     $choices = @('1', '2', '3')
 }
 do { $choice = Read-Host "  Type $($choices -join ', ')" } while ($choice -notin $choices)
+
+# The built-in apps the kitchen screen can't open anyway. Measured on a real one (Dec 2026):
+# once a Google account is added they start up and are killed again every second or two,
+# all day, on a tablet with 2 GB, which slows everything (the screens, YouTube, Maps).
+# YouTube, Maps, the Play Store, the keyboard, the voice for directions and Chrome stay.
+# (To bring one back: adb shell pm enable <name>.)
+$unused = @(
+    'com.google.android.apps.docs', 'com.google.android.gm', 'com.google.android.videos',
+    'com.google.android.calendar', 'com.google.android.apps.photos', 'com.google.android.apps.youtube.music',
+    'com.google.android.apps.wellbeing', 'com.google.android.googlequicksearchbox', 'com.google.android.apps.googleassistant',
+    'com.android.hotwordenrollment.okgoogle', 'com.android.hotwordenrollment.xgoogle', 'com.google.android.apps.restore',
+    'com.google.android.feedback', 'com.tblenovo.whatsnewclient', 'com.tblenovo.lenovotips', 'com.tblenovo.kidslauncher',
+    'cn.sinoangel.color', 'cn.sinoangel.kidcamera', 'cn.sinoangel.monsterclass', 'com.microsoft.bing.wallpapers')
+if ($choice -eq '1') {
+    foreach ($extra in $unused) { $null = Adb "shell pm disable-user --user 0 $extra" }
+    Say '  Switched off built-in apps the screen does not use (Gmail, Drive, Photos...), for speed.' 'Green'
+}
 
 # A gift is set up here and may live in another time zone; a Wi-Fi tablet can't work that
 # out for itself, and its own Date and time page is behind the grown-up menu.
@@ -256,22 +272,17 @@ $newZone = ''
 $zoneArg = ''
 if ($zones.ContainsKey($tzChoice)) { $newZone = $zones[$tzChoice]; $zoneArg = " --es timezone $newZone" }
 
-$pin = ''
 if ($choice -eq '3') {
     $screens = 'as before'
     $null = Adb "shell am start -n $Pkg/.MainActivity$zoneArg"
-    Say '  Started again, with the screens and PIN it had.' 'Green'
+    Say '  Started again, with the screens it had.' 'Green'
 } else {
     $screens = if ($choice -eq '2') { 'tom' } else { 'family' }
-    do {
-        $pin = Read-Host '  Grown-up PIN, 4-8 digits (press Enter for 2512)'
-        if (-not $pin) { $pin = '2512' }
-    } while ($pin -notmatch '^\d{4,8}$')
-    $null = Adb "shell am start -n $Pkg/.MainActivity --es profile $screens --es pin $pin$zoneArg"
+    $null = Adb "shell am start -n $Pkg/.MainActivity --es profile $screens$zoneArg"
     Say "  Started with $screens screens." 'Green'
 }
 
-# Is it really up, and locked to the app? (Give it a moment to draw.)
+# Is it really up? (Give it a moment to draw.) Only Tom's deck is locked to the app.
 Start-Sleep -Seconds 4
 if ($newZone) {
     $nowZone = Adb 'shell getprop persist.sys.timezone'
@@ -282,9 +293,9 @@ $activity = Adb 'shell dumpsys activity activities'
 if ($activity -match "mResumedActivity:[^\r\n]*$([regex]::Escape($Pkg))") { Say '  The home screen is showing.' 'Green' }
 else { Warn 'The home screen is not in front. Look at the tablet: it may be asking a question (tap Allow / OK), then press its Home button.' }
 if ($activity -match 'mLockTaskModeState=LOCKED') { Say '  Locked to the home screen (kiosk).' 'Green' }
-else { Warn 'It is not locked to the home screen yet. Restart the tablet once; if it still shows the ordinary Android home, run this again.' }
+elseif ($screens -eq 'tom') { Warn 'It is not locked to the home screen yet. Restart the tablet once; if it still shows the ordinary Android home, run this again.' }
 
-# A line for your own records of which tablet got what (never the PIN).
+# A line for your own records of which tablet got what.
 try {
     Add-Content -Path $LogPath -Encoding utf8 -Value ("{0}  {1}  {2}  {3}  app {4}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm'), $serial, $model, $screens, $appVersion)
 } catch { }
@@ -301,8 +312,7 @@ Say '=========================================' 'Green'
 if ($Warnings) { Say "($Warnings thing(s) to look at, marked with ! above.)" 'Yellow' }
 Say ''
 Say 'Last step, on the tablet (about 2 minutes):'
-if ($pin) { Say "  1. Hold the TOP-LEFT corner for 5 seconds, enter PIN $pin." }
-else { Say '  1. Hold the TOP-LEFT corner for 5 seconds, enter its PIN.' }
+Say '  1. Hold the TOP-LEFT corner for 5 seconds.'
 Say "  2. Tap 'Wi-Fi settings', then tap back to the main Settings page."
 Say "  3. Accounts > Add account > Google, and sign in."
 Say '     (That one sign-in gives YouTube, Gmail, Photos, Play Store.)'
@@ -311,7 +321,6 @@ Say ''
 Say 'Then unplug. It will update itself from now on.'
 Say '(USB debugging was switched off for safety. To run this again later, turn it back on'
 Say ' from the grown-up menu > Unlock tablet > Settings > Developer options.)'
-if ($pin) { Say "This tablet's grown-up PIN is: $pin  (write it down)" 'Yellow' }
 Say "A line about this tablet was added to setup-log.txt, next to this file." 'DarkGray'
 Write-Host ''
 Read-Host 'Press Enter to close'

@@ -16,7 +16,7 @@ has `adb`) and a USB-C cable that carries data.
 
 1. Plug the tablet in. Tap **Allow** (tick "Always allow") when the tablet asks.
 2. Double-click **`setup\Setup tablet.bat`** in this project.
-3. Pick **1** (Family) or **2** (Tom), and a grown-up PIN (Enter = `2512`).
+3. Pick **1** (Family) or **2** (Tom).
 4. Say which **time zone** the tablet will live in, if it isn't yours. A Wi-Fi tablet
    can't work that out by itself, so a gift sent to another zone would show the wrong
    hour. (It can be changed later on the screen: Settings → Clock & night → Time zone.)
@@ -30,7 +30,7 @@ what to do (most often: the tablet already has a Google account → go back to s
 
 It finds `adb` by itself if Google's platform-tools are unzipped in your Downloads
 folder, on the Desktop, or next to the script. Each tablet it sets up gets a line in
-`setup\setup-log.txt` (date, serial number, which screens, app version; never the PIN),
+`setup\setup-log.txt` (date, serial number, which screens, app version),
 so you can tell later which of the six got what.
 
 **Just looking:** `setup\Check tablet.bat` does only the looking-over and changes
@@ -47,7 +47,7 @@ stay focused on space and flight. Switch either one per tablet from the grown-up
 One Google account signs the tablet into **YouTube, Gmail, Google Photos, YouTube
 Music, Calendar and the Play Store** at once. No separate login per app.
 
-1. Hold the **top-left corner** for 5 seconds, enter the PIN → **Wi-Fi settings**,
+1. Hold the **top-left corner** for 5 seconds → **Wi-Fi settings**,
    then tap back to the main Settings page.
 2. **Accounts → Add account → Google** and sign in. Most recipients use iPhones,
    which can't be linked to Android, so make a Google account for the tablet.
@@ -82,7 +82,7 @@ If a phone can't reach the tablet, it's on mobile data or a guest Wi-Fi network.
 
 ## Grown-up menu
 
-Hold the **top-left corner** for 5 seconds, enter the PIN:
+Hold the **top-left corner** for 5 seconds (there is no PIN):
 
 - **Wi-Fi settings** (unlocks for 10 minutes), **Switch profile**, **Reload**,
   **Check for app update**, **Unlock tablet for 10 minutes**,
@@ -92,7 +92,7 @@ Hold the **top-left corner** for 5 seconds, enter the PIN:
 
 **When an app says it needs an update** (YouTube does now and then): its own "Update"
 button leads nowhere, because kiosk mode keeps the Play Store shut. Open the Play Store
-from the grown-up menu, or with **Update apps** on the Apps screen (it asks for the PIN).
+from the grown-up menu, or with **Update apps** on the Apps screen.
 It stays open for 15 minutes, then locks again. With a Google account on the tablet the
 Play Store also updates apps by itself overnight.
 
@@ -111,7 +111,7 @@ Play Store also updates apps by itself overnight.
   guess is off).
 - **Timers:** the alarm sound and how long it rings.
 - **Wi-Fi & about:** whether the Wi-Fi is connected, with a **Wi-Fi settings** button
-  that asks for the grown-up PIN; checking for an update; starting the screens again;
+  (no PIN); checking for an update; starting the screens again;
   putting the settings back the way they came; and, for whoever looks after the screen,
   how it is doing and a short list of anything that went wrong lately.
 
@@ -146,7 +146,7 @@ What the owner sees, and what to do (most of it they can do themselves):
 | "It looks stuck" | Rare; the screens start afresh by themselves every night anyway. | **Start again** in Settings, or hold the power button and restart. Nothing is lost. |
 | "The weather is for the wrong town" | The automatic guess is a town or two off. | Settings → Weather → type the town or ZIP code. |
 | "My phone can't reach it" | The phone is on mobile data or another Wi-Fi, or the code is old. | Same Wi-Fi as the screen; scan the code on Photos → Add photos again. |
-| "An app won't open / wants an update" | Play Store updates need a grown-up. | Apps → **Update apps** (grown-up PIN). |
+| "An app won't open / wants an update" | Play Store updates need a grown-up. | Apps → **Update apps**. |
 | "It's showing the ordinary Android home screen" | Somebody used "Unlock tablet" in the grown-up menu. | Press Home; or restart the tablet. |
 
 **Finding out what happened.** Settings → Wi-Fi & about → *For whoever looks after this
@@ -167,7 +167,7 @@ screen, after asking once. The phone page can remove them too.
 
 Turn USB debugging back on (grown-up menu → **Unlock tablet** → Settings → System →
 Developer options), plug in, run the script. It updates the app and keeps everything;
-pick **3** at the last question to leave the tablet's screens and PIN as they are.
+pick **3** at the last question to leave the tablet's screens as they are.
 
 ## The built-in Alexa is switched off
 
@@ -212,7 +212,7 @@ adb shell pm disable-user --user 0 amazon.speech.sim
 ```
 
 ```
-adb shell am start -n com.hometablets.launcher/.MainActivity --es profile family --es pin 2512
+adb shell am start -n com.hometablets.launcher/.MainActivity --es profile family
 ```
 
 (`profile tom` for Tom's tablet.) The app is at

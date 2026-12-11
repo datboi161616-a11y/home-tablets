@@ -26,24 +26,28 @@ function nameFromPkg(pkg) {
   return w.charAt(0).toUpperCase() + w.slice(1);
 }
 
-// Android draws every icon for appList(), which takes 30-45 ms on the kitchen screens. The
-// Menu and the Apps screen both ask within a moment of each other, so a list read in the
-// last few seconds is used again; Android saying the apps changed throws it away.
-const FRESH_MS = 3000;
+// Asking Android for the list is slow, and the page can do nothing else meanwhile: measured
+// on a kitchen screen with a Google account on it (December 2026), 0.1 to 0.35 s each time
+// and over a second when the tablet is busy. The Menu asked every time it opened, just to
+// name two apps on its Apps card. So the list is read once and kept until Android says the
+// apps changed (one added, removed, updated, switched on or off).
+// The Apps screen is more careful (`sure`): once another app has been in front (the Play
+// Store, where apps are added) it reads the list again, in case that message never came.
 let kept = null;
-let keptAt = 0;
+let beenAway = false;
 addEventListener('tablet-apps', () => { kept = null; });
+document.addEventListener('visibilitychange', () => { if (document.hidden) beenAway = true; });
 
 /** [{ pkg, label, icon? , color?, missing? }] */
-export function getApps() {
+export function getApps(sure) {
   // A real screen whose Android side is too old to list its apps shows none, not made-up ones.
   if (!hasApps()) return isPreview() ? SAMPLE : [];
-  if (kept && Date.now() - keptAt < FRESH_MS) return kept.slice();
+  if (kept && !(sure && beenAway)) return kept.slice();
   try {
     const list = JSON.parse(N().appList());
     kept = (Array.isArray(list) ? list : []).filter((a) => a && a.pkg).map((a) => (
       a.label ? a : Object.assign({}, a, { label: nameFromPkg(a.pkg), missing: true })));
-    keptAt = Date.now();
+    beenAway = false;
     return kept.slice();
   } catch (e) { return []; }
 }

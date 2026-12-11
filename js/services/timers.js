@@ -179,14 +179,22 @@ export function fmt(ms) {
 
 // ---- Alarm sound (Web Audio, no files needed) ---------------------------------------
 let audio;
+// The sound output is only open while something is sounding. Left open, the tablet goes on
+// working out silence 50 times a second for as long as the page lives (measured on a real
+// kitchen screen: a tenth of one processor, all day, after the first beep).
+const QUIET_AFTER = 4000; // longer than the longest alarm sound (about two seconds)
+let quietTimer = 0;
 function ensureAudio() {
   try {
     if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
-    if (audio.state === 'suspended') {
-      // Refused until somebody touches the screen: quietly, it is tried again at the next touch.
-      const p = audio.resume();
-      if (p && p.catch) p.catch(() => {});
-    }
+    // Opened for every sound (asking for an output that is already open does nothing).
+    // Refused until somebody touches the screen: quietly, it is tried again at the next sound.
+    const p = audio.resume();
+    if (p && p.catch) p.catch(() => {});
+    clearTimeout(quietTimer);
+    quietTimer = setTimeout(() => {
+      try { const q = audio.suspend(); if (q && q.catch) q.catch(() => {}); } catch (e) { /* stays open */ }
+    }, QUIET_AFTER);
   } catch (e) { /* no audio */ }
 }
 // One note: it swells in a blink and dies away over `len` seconds.

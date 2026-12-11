@@ -129,14 +129,14 @@ export function mount(el, { args = [] } = {}) {
       body = `<div class="cv-q">First, internet for the road</div>
         <div class="cv-sub">In the car, this screen gets its internet from a phone. Do this once:</div>
         <div class="cv-line"><i>1</i>On the phone, switch on <b>Hotspot</b> (in its Settings, under Network or Connections).</div>
-        <div class="cv-line"><i>2</i>Here, open Wi-Fi settings and tap the phone’s name. Type the hotspot’s password. (It asks for the grown-up PIN first.)<button data-wifi class="x-btn white">Open Wi-Fi settings</button></div>
+        <div class="cv-line"><i>2</i>Here, open Wi-Fi settings and tap the phone’s name. Type the hotspot’s password.<button data-wifi class="x-btn white">Open Wi-Fi settings</button></div>
         <div class="cv-sub">After this once, this screen joins the phone by itself whenever the hotspot is on.</div>
         <div class="cv-nav">${next('I’ve done this →')}</div>`;
     } else if (step === 'pair') {
       const list = s.paired.slice().sort((a, b) => (b.audio ? 1 : 0) - (a.audio ? 1 : 0));
       body = `<div class="cv-q">${list.length ? 'Which one is your car?' : 'Now pair with your car'}</div>
         <div class="cv-sub">${s.bluetooth === 'on' || s.bluetooth === 'none' ? 'Put the car’s stereo in Bluetooth pairing mode (its “add a phone” or “add a device” choice), then open Bluetooth settings here and tap the car’s name.' : 'Bluetooth is switched off on this screen. Switch it on in Bluetooth settings first.'}</div>
-        <div class="cv-line" style="min-height:0"><button data-bt class="x-btn white" style="margin-left:0">Open Bluetooth settings</button><span class="cv-sub" style="margin-left:14px">It asks for the grown-up PIN first.</span></div>
+        <div class="cv-line" style="min-height:0"><button data-bt class="x-btn white" style="margin-left:0">Open Bluetooth settings</button></div>
         <div style="display:flex;flex-direction:column;gap:8px;overflow-y:auto;min-height:0">
           ${list.map((p) => `<button class="cv-dev${d.car && d.car.address === p.address ? ' on' : ''}" data-dev="${esc(p.address)}">${esc(p.name)}<small>${s.playing.some((x) => x.address === p.address) ? 'connected now' : p.audio ? 'paired' : 'paired · not a stereo'}</small></button>`).join('')}
         </div>

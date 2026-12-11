@@ -209,7 +209,7 @@ export function mount(el) {
   let current = null; // the apps on screen now (read once per visit, and again when they change)
   function render() {
     // appList() is slow on the kitchen screens: once here, then the tiles use this copy.
-    const apps = byUse(getApps());
+    const apps = byUse(getApps(true));
     current = apps;
     busy = null;
     resetBusy = null;

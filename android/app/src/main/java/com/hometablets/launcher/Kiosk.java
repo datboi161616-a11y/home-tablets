@@ -66,12 +66,24 @@ final class Kiosk {
         }
     }
 
+    /**
+     * Only Tom's flight deck is locked to this app. The kitchen screens are not: locked, Home
+     * did nothing inside Maps or YouTube (somebody had to restart the tablet to get back), and
+     * Android never lets an app float (Maps directions over the screens) while a screen is
+     * locked. Unlocked, Home still always comes back here: this app stays the home screen
+     * (addPersistentPreferredActivity), and the pull-down shade stays off.
+     */
+    static boolean locks(Context c) {
+        return "tom".equals(c.getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE).getString("profile", "family"));
+    }
+
     /** Which apps may run in kiosk mode: ours, Settings, the Play Store and the household's apps. */
     static void allowApps(Context c) {
         if (!isOwner(c)) return;
         DevicePolicyManager dpm = c.getSystemService(DevicePolicyManager.class);
         try {
-            dpm.setLockTaskPackages(admin(c), new Apps(c).lockTaskPackages());
+            // (Not locked: no list, so this app isn't locked by itself as it starts.)
+            dpm.setLockTaskPackages(admin(c), locks(c) ? new Apps(c).lockTaskPackages() : new String[0]);
         } catch (SecurityException e) {
             e.printStackTrace();
         }
@@ -116,6 +128,15 @@ final class Kiosk {
     static void enterLockTask(Activity a) {
         if (!isOwner(a) || isPaused(a)) return;
         ActivityManager am = a.getSystemService(ActivityManager.class);
+        if (!locks(a)) {
+            // The shade goes off again after "Unlock for 10 minutes" (cheap to repeat).
+            try { a.getSystemService(DevicePolicyManager.class).setStatusBarDisabled(admin(a), true); } catch (Exception ignored) { }
+            if (am != null && am.getLockTaskModeState() != ActivityManager.LOCK_TASK_MODE_NONE) {
+                allowApps(a);
+                try { a.stopLockTask(); } catch (Exception ignored) { }
+            }
+            return;
+        }
         if (am != null && am.getLockTaskModeState() == ActivityManager.LOCK_TASK_MODE_NONE) {
             applyPolicies(a);
             try { a.startLockTask(); } catch (Exception e) { e.printStackTrace(); }

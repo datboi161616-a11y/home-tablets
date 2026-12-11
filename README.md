@@ -10,7 +10,7 @@ step, no frameworks, free to host.
   list, kitchen timers, calendar, weather, message board, the household's own apps,
   night clock, and a first start that asks for the household's name and then gives a
   showcase tour. Nothing in the wording assumes a family, and there are no child
-  controls: the PIN and the 5-second corner hold are how the owner leaves kiosk mode.
+  controls: the 5-second corner hold opens the owner's menu (no PIN).
 - **Tom's tablet:** flight deck, planes overhead, departures, trivia, sky alert, space
   missions, tonight's sky, space image, starfield, and its own showcase tour.
 
@@ -84,7 +84,7 @@ it is stored on the device after that.
 - `setup/`: the double-click USB setup for a new tablet, and `Check tablet.bat`, which
   looks a plugged-in tablet over without changing it.
 - `guide/`: a one-page guide for each kind of screen (`kitchen-screen.html`,
-  `flight-deck.html`). Open one in a browser, print it (one sheet), write the PIN in the
+  `flight-deck.html`). Open one in a browser, print it (one sheet), fill in the
   blank, and slip it in with the gift.
 - `data/recipes/`, `tools/`: the recipe collection and the scripts that check it.
 - `tools/sim/`: scripts that open the site in a pretend tablet (headless Edge, tablet
