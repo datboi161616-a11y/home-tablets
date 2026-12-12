@@ -27,6 +27,42 @@ final class Kiosk {
         return new ComponentName(c, AdminReceiver.class);
     }
 
+    // Built-in apps the screens never use, which ran (and were closed and started again) all
+    // day in the background on 2 GB: the same lists the USB setup switches off
+    // (setup/setup-tablet.ps1). Tablets set up before those lists were there get them from
+    // here, without a USB cable. Lenovo's built-in Alexa on every tablet; the Google and
+    // Lenovo extras on the kitchen screens only. YouTube, Maps, the Play Store, Chrome, the
+    // keyboard and the voice for directions stay.
+    private static final String[] UNUSED_EVERYWHERE = {
+            "amazon.speech.sim", "com.lenovo.smart_tab_m10_alexa", "com.amazon.dee.app" };
+    private static final String[] UNUSED_IN_KITCHENS = {
+            "com.google.android.apps.docs", "com.google.android.gm", "com.google.android.videos",
+            "com.google.android.calendar", "com.google.android.apps.photos", "com.google.android.apps.youtube.music",
+            "com.google.android.apps.wellbeing", "com.google.android.googlequicksearchbox", "com.google.android.apps.googleassistant",
+            "com.android.hotwordenrollment.okgoogle", "com.android.hotwordenrollment.xgoogle", "com.google.android.apps.restore",
+            "com.google.android.feedback", "com.tblenovo.whatsnewclient", "com.tblenovo.lenovotips", "com.tblenovo.kidslauncher",
+            "cn.sinoangel.color", "cn.sinoangel.kidcamera", "cn.sinoangel.monsterclass", "com.microsoft.bing.wallpapers" };
+    private static final String HIDDEN_KEY = "unusedHidden.v1";
+
+    /** Puts the unused built-in apps away (once per tablet and profile; cheap to call). */
+    static void hideUnused(Context c) {
+        if (!isOwner(c)) return;
+        android.content.SharedPreferences prefs = c.getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE);
+        String profile = prefs.getString("profile", "family");
+        if (profile.equals(prefs.getString(HIDDEN_KEY, ""))) return;
+        DevicePolicyManager dpm = c.getSystemService(DevicePolicyManager.class);
+        ComponentName admin = admin(c);
+        boolean kitchen = !"tom".equals(profile);
+        for (String p : UNUSED_EVERYWHERE) setHidden(dpm, admin, p, true);
+        // (Switched from a kitchen screen to Tom's deck: those come back, as setup would leave them.)
+        for (String p : UNUSED_IN_KITCHENS) setHidden(dpm, admin, p, kitchen);
+        prefs.edit().putString(HIDDEN_KEY, profile).apply();
+    }
+
+    private static void setHidden(DevicePolicyManager dpm, ComponentName admin, String pkg, boolean hidden) {
+        try { dpm.setApplicationHidden(admin, pkg, hidden); } catch (Exception ignored) { } // (not on this tablet)
+    }
+
     /** Lock-down settings, re-applied on every start (cheap and idempotent). */
     static void applyPolicies(Activity a) {
         if (!isOwner(a)) return;
@@ -35,6 +71,7 @@ final class Kiosk {
         String pkg = a.getPackageName();
         try {
             allowApps(a);
+            hideUnused(a);
             // Keep the power menu, and the Home button so other apps (YouTube...) lead back here.
             dpm.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS
                     | DevicePolicyManager.LOCK_TASK_FEATURE_HOME);
@@ -130,6 +167,10 @@ final class Kiosk {
         dpm.setKeyguardDisabled(admin, false);
         dpm.clearPackagePersistentPreferredActivities(admin, a.getPackageName());
         dpm.setGlobalSetting(admin, Settings.Global.STAY_ON_WHILE_PLUGGED_IN, "0");
+        // An ordinary tablet again: the apps put away by hideUnused come back.
+        for (String p : UNUSED_EVERYWHERE) setHidden(dpm, admin, p, false);
+        for (String p : UNUSED_IN_KITCHENS) setHidden(dpm, admin, p, false);
+        a.getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE).edit().remove(HIDDEN_KEY).apply();
         dpm.clearDeviceOwnerApp(a.getPackageName());
     }
 

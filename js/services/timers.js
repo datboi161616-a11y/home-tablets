@@ -420,6 +420,9 @@ export function startTimers() {
   const big = (s) => `<span style="font-size:28px;font-weight:700">${s}</span>`;
   const small = (s) => `<span style="opacity:.85;overflow:hidden;text-overflow:ellipsis">${esc(s)}</span>`;
   const tick = () => {
+    // Behind another app with no timer going there is nothing to count, show or ring: four
+    // looks a second at the saved timers, for nobody, all the while Maps or Spotify is up.
+    if (keptRunning === false && document.hidden) return;
     const now = Date.now();
     const list = chipTimers(now);
     const cooks = cooking();
