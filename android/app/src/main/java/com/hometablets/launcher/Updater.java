@@ -63,18 +63,19 @@ final class Updater {
     private static final long IDLE_MS = 30 * 60 * 1000L;
 
     /**
-     * May a newer app install by itself now? Never over a hotspot or other metered connection
-     * (the phone's data, in the car). Otherwise: a screen that isn't running properly, at once;
+     * May a newer app install by itself now? Not over a hotspot or other metered connection
+     * (the phone's data, in the car) while home Wi-Fi is likely soon (MainActivity.waitForWifi). Otherwise: a screen that isn't running properly, at once;
      * between 1 and 5 in the morning; or, for a tablet that is off at night (the car's),
      * whenever it is charging with the screens in front and nobody has touched it for half
      * an hour. Installing closes the app for a few seconds.
      */
     private static boolean goodMoment(Context c) {
-        if (MainActivity.onMeteredNetwork(c)) return false;
+        if (MainActivity.waitForWifi(c)) return false;
         if (!screenHealthy(c)) return true;
         if (quietHours()) return true;
+        // (Not while a kitchen timer is counting or ringing: installing closes the screens.)
         long touched = MainActivity.lastTouchAt;
-        return MainActivity.inFront && MainActivity.charging(c)
+        return MainActivity.inFront && !MainActivity.timerGoing && MainActivity.charging(c)
                 && android.os.SystemClock.elapsedRealtime() - touched > IDLE_MS;
     }
 

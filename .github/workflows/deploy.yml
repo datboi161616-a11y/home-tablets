@@ -72,6 +72,16 @@ jobs:
           echo "Browser: $BROWSER"; "$BROWSER" --version
           BROWSER="$BROWSER" node tools/sim/smoke.mjs
 
+      # Opening isn't enough: tap every button on every kitchen screen and look for anything
+      # that should have slid or faded in and is stuck at its start. (12 December 2026: the
+      # keyboard and the "Add" sheets stopped appearing while every screen still opened.)
+      - name: Tap through every kitchen screen
+        timeout-minutes: 15
+        run: |
+          BROWSER="$(command -v google-chrome || command -v chromium-browser || command -v chromium)"
+          BROWSER="$BROWSER" node tools/sim/site-drive.mjs http://localhost:5173/ tools/sim/tap-test.mjs > tap.json || { cat tap.json; exit 1; }
+          cat tap.json
+
       # The same again in the tablets' own engine: Chromium 81, the build Google keeps for
       # exactly this kind of testing. It is years of web behind the browser above, so it
       # catches what only an old engine trips over. A screen that fails HERE stops the

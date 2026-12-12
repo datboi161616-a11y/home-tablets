@@ -10,12 +10,22 @@
 //     and a published update waits for home Wi-Fi (app.js);
 //   - the tablet app waits for home Wi-Fi with its own updates too (Updater.java).
 
+import { BUILD } from '../build.js';
+
 export const FLAGS_CACHE = 'flags-v1';
+// A household whose only internet is a phone's hotspot would never get anything new if this
+// held back for good: it holds back only on a screen that was on an ordinary (unmetered)
+// connection in the last three days, i.e. one that will be home on Wi-Fi again soon.
+const SEEN_KEY = 'unmetered-at';
+const SEEN_MS = 3 * 24 * 60 * 60 * 1000;
+// Every screen's code of this version is kept on the tablet (app.js, keepScreens).
+const KEPT_KEY = 'kept-all';
+let seenWritten = 0;
 const FLAG_URL = './__flags/metered';
 
 let last = null;
 
-export function metered() {
+function onMetered() {
   try {
     const n = window.TabletNative;
     return !!(n && n.metered && n.metered());
@@ -23,6 +33,24 @@ export function metered() {
     return false;
   }
 }
+
+/** On a hotspot, and back on ordinary Wi-Fi soon (see SEEN_KEY): wait for that. */
+export function metered() {
+  const now = Date.now();
+  if (!onMetered()) {
+    if (now - seenWritten > 60 * 1000) { seenWritten = now; try { localStorage.setItem(SEEN_KEY, String(now)); } catch (e) { /* storage off */ } }
+    return false;
+  }
+  let at = 0;
+  try { at = Number(localStorage.getItem(SEEN_KEY)) || 0; } catch (e) { /* storage off */ }
+  return now - at < SEEN_MS;
+}
+
+/** Every screen of the running version is now kept on the tablet (app.js, keepScreens). */
+export function keptAll() {
+  try { localStorage.setItem(KEPT_KEY, BUILD); } catch (e) { /* storage off */ }
+}
+const allKept = () => { try { return localStorage.getItem(KEPT_KEY) === BUILD; } catch (e) { return false; } };
 
 /** Write the flag for sw.js (only when it changes). */
 async function writeFlag(on) {
@@ -36,7 +64,10 @@ async function writeFlag(on) {
 
 /** Keep the flag up to date (every minute: joining the hotspot happens while the page runs). */
 export function watchMetered() {
-  const look = () => writeFlag(metered());
+  // Starting from the kept copy only once ALL of this version is kept: a tablet that left
+  // the Wi-Fi half-way through keeping a new version would otherwise start with some
+  // screens new and some old. Until then it asks the site, as before.
+  const look = () => writeFlag(metered() && allKept());
   look();
   setInterval(look, 60 * 1000);
 }

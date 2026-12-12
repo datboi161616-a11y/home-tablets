@@ -11,7 +11,7 @@ import * as notices from './services/notices.js';
 import { noteTrouble, noteRecord } from './services/trouble.js';
 import { wiping } from './services/wipe.js';
 import { soften } from './services/soft-bg.js';
-import { metered, watchMetered } from './services/metered.js';
+import { metered, watchMetered, keptAll } from './services/metered.js';
 
 // (The gaps first: soften() measures the screen, and that layout should be the only one.)
 function softBg(host) { try { flushCompat(); soften(host); } catch (e) { /* the screen keeps its own background */ } }
@@ -454,6 +454,8 @@ async function keepScreens() {
   const fonts = new Set();
   for (const face of document.fonts) fonts.add(`${String(face.weight).split(' ')[0]} 16px "${face.family.replace(/["']/g, '')}"`);
   for (const font of fonts) { try { await document.fonts.load(font); } catch (err) { /* next start */ } }
+  // (Not if a newer version came out meanwhile: some of what was just fetched is that one.)
+  if (!updateWaiting) keptAll();
 }
 if (!isGhost) setTimeout(keepScreens, 20 * 1000);
 if (!isGhost) watchMetered();

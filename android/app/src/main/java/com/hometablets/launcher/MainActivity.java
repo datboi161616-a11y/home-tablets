@@ -101,6 +101,8 @@ public class MainActivity extends Activity {
     static volatile long lastTouchAt;
     // The screens are in front (not Maps, Spotify...): read by Updater.
     static volatile boolean inFront;
+    // A kitchen timer is counting or ringing (the page says so): no update installs then.
+    static volatile boolean timerGoing;
     // A kitchen timer is counting or ringing (the page says so: keepRunning). Only then does the
     // page keep its full standing while another app is in front; see applyRendererPriority.
     private boolean keepPage;
@@ -426,6 +428,21 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             return false;
         }
+    }
+
+    /**
+     * Hold updates back for home Wi-Fi? Only on a metered connection, and only on a tablet
+     * that was on an ordinary connection in the last three days: a household whose only
+     * internet is a phone's hotspot would otherwise never get an update.
+     */
+    static boolean waitForWifi(Context c) {
+        SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_MULTI_PROCESS);
+        long now = System.currentTimeMillis();
+        if (!onMeteredNetwork(c)) {
+            p.edit().putLong("unmeteredAt", now).apply();
+            return false;
+        }
+        return now - p.getLong("unmeteredAt", 0) < 3 * 24 * 60 * 60 * 1000L;
     }
 
     /** Plugged in and charging (or full on the charger). */
@@ -1635,6 +1652,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void keepRunning(boolean on) {
             if (isGhost) return;
+            timerGoing = on;
             runOnUiThread(() -> { keepPage = on; applyRendererPriority(web); });
         }
 
