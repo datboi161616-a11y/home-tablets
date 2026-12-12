@@ -95,6 +95,12 @@ public class MainActivity extends Activity {
     private Car car; // the car's stereo over Bluetooth, and Maps (the Car screen)
     private String foregroundApp;   // label of an app (YouTube...) they opened from our Apps screen
     private boolean resumed;
+    // A kitchen timer is counting or ringing (the page says so: keepRunning). Only then does the
+    // page keep its full standing while another app is in front; see applyRendererPriority.
+    private boolean keepPage;
+    // Android closed the page while they were in another app: where to start it again, once
+    // they come back (see restartScreens).
+    private String reloadOnReturn;
     private boolean requestingProjection;
     private static final int REQ_PROJECTION = 77;
     private final Runnable projectionStop = () -> { if (!wantMirror) stopService(new Intent(this, ScreenCapture.class)); };
@@ -245,8 +251,31 @@ public class MainActivity extends Activity {
         web.setScaleY(s);
     }
 
+    /**
+     * How hard Android works to keep the page alive while another app is in front.
+     *
+     * This app is the home screen, so Android keeps it (and, by default, the page's own
+     * process: 150-300 MB) alive above everything else. On 2 GB, with Maps, Spotify and Stremio
+     * open as well, that left those apps short of memory: Android kept closing and reopening
+     * their parts behind them, and everything stuttered. Now the page gives way while it isn't
+     * on screen, unless a kitchen timer is going (keepPage), which must ring on time. If Android
+     * does close it, it is started again when they come back (restartScreens).
+     */
+    private void applyRendererPriority(WebView w) {
+        if (w == null) return;
+        try {
+            boolean giveWay = w == ghost || !keepPage;
+            w.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, giveWay);
+        } catch (Exception ignored) { }
+    }
+
     private void configureWebView(WebView w, boolean isGhost) {
         w.setBackgroundColor(Color.BLACK);
+        if (isGhost) {
+            try { w.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_WAIVED, true); } catch (Exception ignored) { }
+        } else {
+            applyRendererPriority(w);
+        }
         WebSettings s = w.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -346,6 +375,13 @@ public class MainActivity extends Activity {
         root.post(this::applyRenderScale);
         if (!resumed) web.onPause(); // they are in another app (YouTube...): stay quiet until they come back
         final String url = back != null ? back : siteUrl();
+        if (!resumed && !keepPage) {
+            // Closed to make room for the app in front (Maps, Spotify...). Starting again at once
+            // only took that memory back, Android closed it again, and round it went, the app in
+            // front stuttering all the while. Nothing here needs to run until they come back.
+            reloadOnReturn = url;
+            return;
+        }
         // Dying again and again means memory is still short: give Android a moment between tries.
         handler.postDelayed(() -> { if (!isDestroyed()) web.loadUrl(url); }, pageRestarts > 2 ? 15000 : 300);
     }
@@ -353,7 +389,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        if (applyExtras(intent)) web.loadUrl(siteUrl());
+        if (applyExtras(intent)) { reloadOnReturn = null; web.loadUrl(siteUrl()); }
     }
 
     @Override
@@ -367,7 +403,25 @@ public class MainActivity extends Activity {
         }
         hideSystemBars();
         web.onResume();
+        if (reloadOnReturn != null) {
+            // The page was closed while they were away (restartScreens): start it now.
+            String url = reloadOnReturn;
+            reloadOnReturn = null;
+            web.loadUrl(url);
+        }
         Kiosk.enterLockTask(this);
+    }
+
+    /**
+     * Android is short of memory. The hidden remote-help copy (if one is up) is the first
+     * thing to go: it is made again when it is next needed.
+     */
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        // (Not for the plain "another app is in front" level: remote help drives the copy then.)
+        boolean short_ = level >= TRIM_MEMORY_MODERATE || (level >= TRIM_MEMORY_RUNNING_LOW && level < TRIM_MEMORY_UI_HIDDEN);
+        if (short_ && ghost != null) handler.post(this::destroyGhost);
     }
 
     @Override
@@ -728,6 +782,7 @@ public class MainActivity extends Activity {
     }
 
     private void appsChanged() {
+        apps.forget(); // (the kept list of installed apps: see Apps.installed)
         Kiosk.allowApps(this);
         web.evaluateJavascript("window.dispatchEvent(new Event('tablet-apps'))", null);
         if (ghost != null) ghost.evaluateJavascript("window.dispatchEvent(new Event('tablet-apps'))", null);
@@ -1427,6 +1482,37 @@ public class MainActivity extends Activity {
             float s = Math.max(1f, Math.min(2f, scale));
             prefs.edit().putFloat("renderScale", s).apply();
             runOnUiThread(() -> { renderScale = s; applyRenderScale(); });
+        }
+
+        /**
+         * The page says whether a kitchen timer (or a cooking step) is counting or ringing. While
+         * one is, the page keeps its full standing even behind Maps or Spotify, so the alarm rings
+         * on time; otherwise Android may close it first when memory runs short (see keepPage).
+         */
+        @JavascriptInterface
+        public void keepRunning(boolean on) {
+            if (isGhost) return;
+            runOnUiThread(() -> { keepPage = on; applyRendererPriority(web); });
+        }
+
+        /**
+         * The nightly fresh start (app.js freshStart): start the whole tablet again, not only the
+         * page, so the slowdown 2 GB of memory gathers over a day or two (apps left behind,
+         * Android's own services growing) is cleared too. True if the tablet is restarting; false
+         * and the page reloads itself instead (not the owner of the tablet, up less than 20 hours,
+         * or another app is in front).
+         */
+        @JavascriptInterface
+        public boolean restartTablet() {
+            if (isGhost || !resumed || !Kiosk.isOwner(MainActivity.this)) return false;
+            if (SystemClock.elapsedRealtime() < 20 * 60 * 60 * 1000L) return false; // once a day at most
+            try {
+                getSystemService(android.app.admin.DevicePolicyManager.class).reboot(Kiosk.admin(MainActivity.this));
+                return true;
+            } catch (Exception e) {
+                android.util.Log.w("HomeTablet", "Nightly restart refused: " + e);
+                return false;
+            }
         }
 
         /** Camera screen diagnostics (shows in logcat). */

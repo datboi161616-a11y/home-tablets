@@ -530,7 +530,9 @@ export function mount(el) {
   const step = (by) => { at += by; showPhoto(); restartSlides(); };
   const restartSlides = () => {
     clearInterval(photoTimer);
-    photoTimer = setInterval(() => { at++; showPhoto(); }, Math.max(10, +display().slideSecs || 60) * 1000);
+    // (Not behind another app: each new photo is read, shrunk and looked over, which took a
+    // moment from Maps or Spotify every minute for nobody to see.)
+    photoTimer = setInterval(() => { if (document.hidden) return; at++; showPhoto(); }, Math.max(10, +display().slideSecs || 60) * 1000);
   };
   showPhoto();
   restartSlides();

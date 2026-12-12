@@ -64,8 +64,22 @@ final class Apps {
         this.prefs = ctx.getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE);
     }
 
+    // Asking Android for the app list is slow (0.1-0.35 s on a kitchen screen, over a second
+    // with Maps and Spotify running), and opening one app used to ask four times over, on the
+    // screen's own thread, before the app even started. The answer is kept until Android says
+    // an app was added, removed or changed (MainActivity.appsChanged -> forget()).
+    private Map<String, String> installedKept;
+    private Set<String> userInstalledKept;
+
+    /** Android says the apps changed: ask again next time. */
+    synchronized void forget() {
+        installedKept = null;
+        userInstalledKept = null;
+    }
+
     /** Every launchable app on the tablet: package -> label. */
-    Map<String, String> installed() {
+    synchronized Map<String, String> installed() {
+        if (installedKept != null) return new LinkedHashMap<>(installedKept);
         PackageManager pm = ctx.getPackageManager();
         Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
         List<ResolveInfo> found = pm.queryIntentActivities(main, 0);
@@ -75,7 +89,8 @@ final class Apps {
             if (pkg.equals(ctx.getPackageName()) || HIDDEN.contains(pkg)) continue;
             out.put(pkg, String.valueOf(r.loadLabel(pm)));
         }
-        return out;
+        installedKept = out;
+        return new LinkedHashMap<>(out);
     }
 
     /** Packages you've switched on or off in the dashboard. */
@@ -84,7 +99,8 @@ final class Apps {
     }
 
     /** Apps the household installed themselves (from the Play Store), not ones that came with the tablet. */
-    private Set<String> userInstalled() {
+    private synchronized Set<String> userInstalled() {
+        if (userInstalledKept != null) return userInstalledKept;
         PackageManager pm = ctx.getPackageManager();
         Set<String> out = new HashSet<>();
         for (String pkg : installed().keySet()) {
@@ -93,6 +109,7 @@ final class Apps {
                 if ((flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0) out.add(pkg);
             } catch (PackageManager.NameNotFoundException ignored) { }
         }
+        userInstalledKept = out;
         return out;
     }
 

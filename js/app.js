@@ -366,6 +366,9 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
 let lastTouch = Date.now();
 ['pointerdown', 'touchstart', 'keydown'].forEach((t) => addEventListener(t, () => { lastTouch = Date.now(); }, true));
 const idleFor = (ms) => Date.now() - lastTouch > ms;
+// Back from another app (Maps, Spotify...) counts as a touch: somebody is at the screen, so
+// it doesn't change to Home or the night clock under their finger a moment later.
+document.addEventListener('visibilitychange', () => { if (!document.hidden) lastTouch = Date.now(); });
 
 // ---- Nothing moves while nobody is looking ----
 // Every moving thing (drifting snow, clouds, a bubbling pot, a slow zoom) makes this weak
@@ -399,7 +402,7 @@ function svgsHold(still) {
   screenEl.classList.remove('x-still');
   svgsHold(false);
 }, true));
-setInterval(() => holdStill(alwaysStill), 2000); // (kitchen screens: pictures a screen adds later hold still too)
+setInterval(() => { if (!document.hidden) holdStill(alwaysStill); }, 2000); // (kitchen screens: pictures a screen adds later hold still too)
 holdStill();
 const screenName = () => location.hash.replace(/^#\/?/, '').split('/')[0] || homeRoute;
 const isGhost = (() => { try { return !!(window.TabletNative && window.TabletNative.isGhost && window.TabletNative.isGhost()); } catch { return false; } })();
@@ -435,7 +438,8 @@ async function keepScreens() {
   if (!(await siteAnswers())) { setTimeout(keepScreens, LOOK_AGAIN_MS); return; }
   await keepFirstFiles();
   for (const name of OWN_SCREENS) {
-    while (!idleFor(4000)) await pause(2000); // someone is using the screen: stay out of the way
+    // Someone is using the screen, or another app is in front: stay out of the way.
+    while (!idleFor(4000) || document.hidden) await pause(2000);
     try { await import(`./screens/${name}.js`); }
     catch (err) {
       // The Wi-Fi went mid-way? Then stop here and pick it up again later.
@@ -534,6 +538,10 @@ function freshStart(here) {
     if (sessionStorage.getItem(FRESH_KEY) === today) return false; // once a night is enough
     sessionStorage.setItem(FRESH_KEY, today);
   } catch (e) { return false; }
+  // The whole tablet starts afresh where the app can (a newer app, at most once a
+  // day): 2 GB gets slower over a day or two of Maps, Spotify and the rest, and a fresh page
+  // alone doesn't clear that. Otherwise just the page.
+  try { if (window.TabletNative && window.TabletNative.restartTablet && window.TabletNative.restartTablet()) return true; } catch (e) { /* an older app */ }
   location.reload();
   return true;
 }
@@ -564,6 +572,9 @@ const midForm = () => !!screenEl.querySelector(FORMS) && !idleFor(FORM_HOLD_MS);
 const WANDERED = ['photos', 'launcher', 'calendar', 'forecast', 'messages', 'recipes', 'plan', 'shopping', 'apps', 'addphotos', 'settings', 'whatsnew', 'convert', 'budget', 'bills', 'chores', 'manual', 'trips', 'datenight', 'question', 'photoweek', 'care'];
 
 setInterval(() => {
+  // Another app is in front (or the screen is off): change nothing. Building Home or the night
+  // clock behind Maps or Spotify only took memory and time from them; it is done once they're back.
+  if (document.hidden) return;
   const here = screenName();
   if (applyUpdate(here)) return;
   if (isGhost) return; // the hidden admin copy doesn't follow the clock

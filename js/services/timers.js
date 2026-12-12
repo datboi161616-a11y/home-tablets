@@ -378,6 +378,16 @@ export function stopAllRinging() { stopRinging(); stopCooking(); }
 
 let wasRinging = false;
 
+// While a timer is counting or ringing, the Android app keeps this page going behind Maps or
+// Spotify, so the alarm rings on time; with none, the page gives way to the app in front when
+// memory runs short (see MainActivity.applyRendererPriority). Told only when it changes.
+let keptRunning = null;
+function keepRunning(on) {
+  if (on === keptRunning) return;
+  keptRunning = on;
+  try { if (window.TabletNative && window.TabletNative.keepRunning) window.TabletNative.keepRunning(on); } catch (e) { /* an older app */ }
+}
+
 // How often a ringing alarm plays (ms). One nobody has stopped after half a minute comes
 // faster, so it is harder to miss from the next room (Settings → Timers can switch that off).
 const RING_GAP = 2500, RING_GAP_INSISTENT = 1500, INSIST_AFTER = 30 * 1000;
@@ -475,6 +485,7 @@ export function startTimers() {
       chip.style.opacity = ring && Math.floor(Date.now() / 500) % 2 ? '.75' : '1';
     }
     wasHidden = hide;
+    keepRunning(ring || cooks.length > 0 || list.some((t) => state(t) === 'running'));
     if (ring !== wasRinging) { wasRinging = ring; window.dispatchEvent(new Event('alarm-changed')); }
     if (ring && Date.now() - lastBeep > ringGap(rung, cookDone)) { lastBeep = Date.now(); beep(); }
   };
