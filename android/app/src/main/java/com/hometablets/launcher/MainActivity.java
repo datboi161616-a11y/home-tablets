@@ -5,6 +5,8 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.app.ActivityManager;
+import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
@@ -95,6 +97,10 @@ public class MainActivity extends Activity {
     private Car car; // the car's stereo over Bluetooth, and Maps (the Car screen)
     private String foregroundApp;   // label of an app (YouTube...) they opened from our Apps screen
     private boolean resumed;
+    // When the screen was last touched (elapsedRealtime): an update installs only when nobody is using it.
+    static volatile long lastTouchAt;
+    // The screens are in front (not Maps, Spotify...): read by Updater.
+    static volatile boolean inFront;
     // A kitchen timer is counting or ringing (the page says so: keepRunning). Only then does the
     // page keep its full standing while another app is in front; see applyRendererPriority.
     private boolean keepPage;
@@ -358,6 +364,7 @@ public class MainActivity extends Activity {
         if (isDestroyed()) return;
         long now = SystemClock.elapsedRealtime();
         if (now - lastPageRestart > PAGE_RESTART_WINDOW_MS) pageRestarts = 0;
+        noteScreensClosed(this);
         lastPageRestart = now;
         pageRestarts++;
 
@@ -392,6 +399,75 @@ public class MainActivity extends Activity {
         handler.postDelayed(() -> { if (!isDestroyed()) web.loadUrl(url); }, pageRestarts > 2 ? 15000 : 300);
     }
 
+    /** Today's count of the screens being closed by Android (or crashing): the Car screen's health readout. */
+    static void noteScreensClosed(Context c) {
+        SharedPreferences p = c.getSharedPreferences(PREFS, MODE_PRIVATE);
+        String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(new java.util.Date());
+        int n = today.equals(p.getString("closedDay", "")) ? p.getInt("closedCount", 0) : 0;
+        p.edit().putString("closedDay", today).putInt("closedCount", n + 1).apply();
+    }
+
+    static int screensClosedToday(Context c) {
+        SharedPreferences p = c.getSharedPreferences(PREFS, MODE_PRIVATE);
+        String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(new java.util.Date());
+        return today.equals(p.getString("closedDay", "")) ? p.getInt("closedCount", 0) : 0;
+    }
+
+    /**
+     * On a paid-for or limited connection: a phone's hotspot in the car (Android marks those
+     * itself, or somebody marks the Wi-Fi "metered"), or no connection at all. The screens then
+     * start from their saved copy and download nothing in the background; app updates wait.
+     */
+    static boolean onMeteredNetwork(Context c) {
+        try {
+            android.net.ConnectivityManager cm = c.getSystemService(android.net.ConnectivityManager.class);
+            if (cm == null || cm.getActiveNetwork() == null) return true;
+            return cm.isActiveNetworkMetered();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** Plugged in and charging (or full on the charger). */
+    static boolean charging(Context c) {
+        Intent b = c.registerReceiver(null, new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        return b != null && b.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) != 0;
+    }
+
+    /** Everything the Car screen's health readout shows, as JSON. */
+    JSONObject health() {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("app", BuildConfig.VERSION_NAME).put("android", Build.VERSION.RELEASE).put("webview", webViewVersion());
+            ActivityManager am = getSystemService(ActivityManager.class);
+            ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+            am.getMemoryInfo(mi);
+            o.put("memTotalMb", mi.totalMem / 1048576).put("memFreeMb", mi.availMem / 1048576)
+                    .put("memLowMb", mi.threshold / 1048576).put("memLow", mi.lowMemory);
+            android.os.StatFs fs = new android.os.StatFs(android.os.Environment.getDataDirectory().getPath());
+            o.put("storageFreeMb", fs.getAvailableBytes() / 1048576).put("storageTotalMb", fs.getTotalBytes() / 1048576);
+            Intent b = registerReceiver(null, new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (b != null) {
+                int level = b.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1), scale = b.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100);
+                o.put("battery", level < 0 ? -1 : Math.round(100f * level / scale)).put("charging", b.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) != 0)
+                        .put("batteryHotC", b.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, 0) / 10.0);
+            }
+            android.os.PowerManager pm = getSystemService(android.os.PowerManager.class);
+            o.put("batterySaver", pm != null && pm.isPowerSaveMode());
+            // 0 none, 1 light, 2 moderate, 3 severe... (the processor slows itself down when hot: a car in the sun)
+            o.put("heat", pm != null && Build.VERSION.SDK_INT >= 29 ? pm.getCurrentThermalStatus() : 0);
+            android.net.ConnectivityManager cm = getSystemService(android.net.ConnectivityManager.class);
+            android.net.NetworkCapabilities nc = cm == null || cm.getActiveNetwork() == null ? null : cm.getNetworkCapabilities(cm.getActiveNetwork());
+            o.put("online", nc != null && nc.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED))
+                    .put("wifi", nc != null && nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI))
+                    .put("metered", onMeteredNetwork(this))
+                    .put("downKbps", nc == null ? 0 : nc.getLinkDownstreamBandwidthKbps());
+            if (car != null) o.put("gps", car.status().optBoolean("gps"));
+            o.put("closedToday", screensClosedToday(this)).put("upHours", Math.round(SystemClock.elapsedRealtime() / 360000.0) / 10.0);
+        } catch (Exception ignored) { }
+        return o;
+    }
+
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
@@ -403,6 +479,7 @@ public class MainActivity extends Activity {
         super.onResume();
         current = this;
         resumed = true;
+        inFront = true;
         if (foregroundApp != null) {
             foregroundApp = null;               // back from YouTube etc.
             if (remote != null) remote.sendStatus();
@@ -480,6 +557,7 @@ public class MainActivity extends Activity {
     protected void onPause() {
         takeLeftPicture();
         resumed = false;
+        inFront = false;
         web.onPause();
         // We just left for another app (or the Play Store): tell the dashboard promptly.
         if (foregroundApp != null && remote != null) remote.sendStatus();
@@ -650,6 +728,7 @@ public class MainActivity extends Activity {
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent e) {
+        lastTouchAt = SystemClock.elapsedRealtime();
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 if (e.getX() < CORNER_PX && e.getY() < CORNER_PX) handler.postDelayed(cornerHold, CORNER_HOLD_MS);
@@ -1419,6 +1498,14 @@ public class MainActivity extends Activity {
         /** The Car screen: Bluetooth, the speakers connected and paired, GPS, Maps (see Car.status). */
         @JavascriptInterface
         public String carStatus() { return car == null ? "{}" : car.status().toString(); }
+
+        /** The Car screen's health readout (see MainActivity.health). */
+        @JavascriptInterface
+        public String health() { return MainActivity.this.health().toString(); }
+
+        /** On a hotspot or other metered connection (see onMeteredNetwork). */
+        @JavascriptInterface
+        public boolean metered() { return onMeteredNetwork(MainActivity.this); }
 
         /** Android's Bluetooth settings, to pair with the car once (no PIN). */
         @JavascriptInterface

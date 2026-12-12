@@ -52,8 +52,30 @@ final class Updater {
     }
 
     private static boolean screenHealthy(Context c) {
+        // Just switched on (a car tablet that was off all night): the screen hasn't had time to
+        // say "alive" yet. It used to count as broken, and the update installed a minute after
+        // switching on, closing the screens just as somebody opened Maps.
+        if (android.os.SystemClock.elapsedRealtime() < ALIVE_MS) return true;
         long at = c.getSharedPreferences(MainActivity.PREFS, Context.MODE_MULTI_PROCESS).getLong(ALIVE_KEY, 0);
         return at > 0 && System.currentTimeMillis() - at < ALIVE_MS;
+    }
+
+    private static final long IDLE_MS = 30 * 60 * 1000L;
+
+    /**
+     * May a newer app install by itself now? Never over a hotspot or other metered connection
+     * (the phone's data, in the car). Otherwise: a screen that isn't running properly, at once;
+     * between 1 and 5 in the morning; or, for a tablet that is off at night (the car's),
+     * whenever it is charging with the screens in front and nobody has touched it for half
+     * an hour. Installing closes the app for a few seconds.
+     */
+    private static boolean goodMoment(Context c) {
+        if (MainActivity.onMeteredNetwork(c)) return false;
+        if (!screenHealthy(c)) return true;
+        if (quietHours()) return true;
+        long touched = MainActivity.lastTouchAt;
+        return MainActivity.inFront && MainActivity.charging(c)
+                && android.os.SystemClock.elapsedRealtime() - touched > IDLE_MS;
     }
 
     static void check(Context a, boolean userInitiated) { check(a, userInitiated, null); }
@@ -78,8 +100,8 @@ final class Updater {
                     if (asset.getString("name").endsWith(".apk")) apkUrl = asset.getString("browser_download_url");
                 }
                 if (apkUrl == null) return;
-                if (!userInitiated && !quietHours() && screenHealthy(a)) {
-                    Log.i("HomeTablet", "Update 1." + latest + " is waiting for the night");
+                if (!userInitiated && !goodMoment(a)) {
+                    Log.i("HomeTablet", "Update 1." + latest + " is waiting for a quiet moment");
                     return;
                 }
                 toast(a, userInitiated, "Downloading update 1." + latest + "…");

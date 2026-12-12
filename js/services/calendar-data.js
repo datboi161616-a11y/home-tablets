@@ -11,6 +11,7 @@
 // instantly. refreshCalendars() updates it at most every 30 minutes (or right
 // away when the settings change) and then fires the window event
 // 'calendar-updated' so open screens can redraw.
+import { metered } from './metered.js';
 import { timeText, display } from './display.js';
 import { events as holidays } from '../config.js';
 import { getFamily, fetchCalendarFeeds } from './family.js';
@@ -442,5 +443,6 @@ export function refreshCalendars(force = false) {
 
 // Keep the copy fresh while the tablet runs, and reload when settings change.
 setTimeout(() => refreshCalendars(), 0);
-setInterval(() => refreshCalendars(), 5 * 60 * 1000); // no-op unless 30 min have passed
+// (Not on a hotspot, in the car: shared calendars can be large, and they wait for home Wi-Fi.)
+setInterval(() => { if (!metered()) refreshCalendars(); }, 5 * 60 * 1000); // no-op unless 30 min have passed
 window.addEventListener('tablet-family', () => { setTimeout(() => refreshCalendars(true), 0); });

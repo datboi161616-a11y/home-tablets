@@ -6,6 +6,8 @@
 //   #/car          the icons
 //   #/car/setup    getting ready, one step at a time: internet from a phone's hotspot,
 //                  pairing with the car's stereo, a last check
+//   #/car/health   how the tablet is doing: memory, storage, battery, heat, internet, GPS,
+//                  how often Android closed the screens today (when Maps or Spotify is slow)
 // When the car's stereo connects, this screen opens by itself (car-data.js, watchCar).
 import * as car from '../services/car-data.js';
 import { getApps, openApp, noteOpened, byUse, canUpdateApps, updateApps } from '../services/apps.js';
@@ -21,6 +23,7 @@ const STREMIO = 'com.stremio.one';
 const FIRST = [[MAPS, 'Maps', '#34A853', 'data/app-icons/maps.png'], ['com.spotify.music', 'Spotify', '#1DB954', 'data/app-icons/spotify.png'], [STREMIO, 'Stremio', '#7B5BF5', 'data/app-icons/stremio.png']];
 const GLYPH = {
   gear: '<svg viewBox="0 0 64 64" width="80" height="80" aria-hidden="true"><circle cx="32" cy="32" r="11" fill="none" stroke="#FFF" stroke-width="6"/><path d="M32 6v10M32 48v10M6 32h10M48 32h10M13.600 13.600l7 7M43.400 43.400l7 7M13.600 50.400l7-7M43.400 20.600l7-7" stroke="#FFF" stroke-width="6" stroke-linecap="round"/></svg>',
+  pulse: '<svg viewBox="0 0 64 64" width="80" height="80" aria-hidden="true"><path d="M6 34h12l6-14 10 28 8-20 4 6h12" fill="none" stroke="#FFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   grid: '<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><g fill="#FFF"><rect x="4" y="4" width="11" height="11" rx="3"/><rect x="18.500" y="4" width="11" height="11" rx="3"/><rect x="33" y="4" width="11" height="11" rx="3"/><rect x="4" y="18.500" width="11" height="11" rx="3"/><rect x="18.500" y="18.500" width="11" height="11" rx="3"/><rect x="33" y="18.500" width="11" height="11" rx="3"/><rect x="4" y="33" width="11" height="11" rx="3"/><rect x="18.500" y="33" width="11" height="11" rx="3"/><rect x="33" y="33" width="11" height="11" rx="3"/></g></svg>',
 };
 
@@ -30,9 +33,17 @@ let offBehind = null;
 let openCheck = 0;
 let wentBehindAt = 0;
 let tick = 0;
+let healthTick = 0;
+
+// The tablet app's health readout (MainActivity.health); null in a browser or an older app.
+function readHealth() {
+  try { const n = window.TabletNative; return n && n.health ? JSON.parse(n.health() || 'null') : null; } catch (e) { return null; }
+}
+const gb = (mb) => `${(mb / 1024).toFixed(1)} GB`;
 
 export function mount(el, { args = [] } = {}) {
-  let view = args[0] === 'setup' || !car.isSetUp() ? 'setup' : 'main';
+  let view = args[0] === 'health' ? 'health' : args[0] === 'setup' || !car.isSetUp() ? 'setup' : 'main';
+  let speed = null; // the internet's answer time (s), or 'none', or null while it's being timed
   let step = 'net';          // setup: net → pair → ready
   let note = '';
 
@@ -98,7 +109,8 @@ export function mount(el, { args = [] } = {}) {
     const { first, rest, have } = icons();
     const tiles = first.map((a) => `<button class="cv-app${a.get ? ' get' : ''}" data-app="${esc(a.pkg)}"${a.get ? ' data-get' : ''}>${pic(a)}<span>${esc(a.label)}</span></button>`)
       .concat(rest.slice(0, 4).map((a) => `<button class="cv-app" data-app="${esc(a.pkg)}">${pic(a)}<span>${esc(a.label)}</span></button>`),
-        [`<button class="cv-app" data-setup>${pic({ label: 'Set up', color: '#5B6478', glyph: GLYPH.gear })}<span>Set up</span></button>`]);
+        [`<button class="cv-app" data-setup>${pic({ label: 'Set up', color: '#5B6478', glyph: GLYPH.gear })}<span>Set up</span></button>`,
+          `<button class="cv-app" data-health>${pic({ label: 'Health', color: '#2F7D5B', glyph: GLYPH.pulse })}<span>Tablet health</span></button>`]);
     const dock = byUse(have).slice(0, 3);
     const trouble = !s.online ? 'No internet: turn on your phone’s hotspot' : !on ? `Not connected to ${d.car ? d.car.name : 'the car'} yet` : !s.gps ? 'Location is off: the map can’t follow the road' : '';
     return `<div class="cv-dock">
@@ -156,9 +168,54 @@ export function mount(el, { args = [] } = {}) {
     return `${topBar({ title: 'Getting ready for the car', tone: 'dark', right: dots })}<div class="cv-card">${body}</div>`;
   }
 
+  // ---- how the tablet is doing -------------------------------------------------------
+  // Everything that makes Maps or Spotify slow on this tablet, in one place, so it can be
+  // read off instead of guessed: it has 2 GB of memory and a phone's hotspot for internet.
+  function healthHtml() {
+    const h = readHealth();
+    const line = (ok, text, why) => `<div class="cv-line${ok ? '' : ' no'}"><i>${ok ? '✓' : '!'}</i><span>${text}${!ok && why ? `<br><small style="opacity:.75;font-size:18px">${why}</small>` : ''}</span></div>`;
+    let body;
+    if (!h) {
+      body = `<div class="cv-sub">${car.isPreview() ? '(On a kitchen display, the tablet’s memory, storage, battery and internet show here.)' : 'This screen’s app is too old to show this: it updates itself at night on home Wi-Fi.'}</div>`;
+    } else {
+      const net = !h.online ? 'No internet' : h.metered ? 'Internet from a hotspot (metered)' : h.wifi ? 'Internet on Wi-Fi' : 'Internet';
+      const answer = speed === null ? 'timing…' : speed === 'none' ? 'the site doesn’t answer' : `the site answers in ${Math.max(0.1, speed).toFixed(1)} s`;
+      body = [
+        line(true, `App ${h.app} · Android ${h.android} · up ${h.upHours} h`),
+        line(!h.memLow && h.memFreeMb > 350, `Memory: ${h.memFreeMb} MB free of ${gb(h.memTotalMb)}`,
+          'Short of memory: Android closes apps in the background to make room, and they start over (slowly) when you go back. Fewer apps open at once helps.'),
+        line(h.closedToday < 3, `Android closed these screens ${h.closedToday} time${h.closedToday === 1 ? '' : 's'} today`,
+          'Each time, they start over when you come back. A sign that memory runs short with Maps and music open.'),
+        line(h.storageFreeMb > 2048, `Storage: ${gb(h.storageFreeMb)} free of ${gb(h.storageTotalMb)}`,
+          'Nearly full: apps slow down and can’t save maps or music for offline. Remove apps or downloads you don’t use.'),
+        line(!h.batterySaver && (h.charging || h.battery >= 30), `Battery: ${h.battery}%${h.charging ? ', charging' : ', not charging'}${h.batterySaver ? ', Battery Saver on' : ''}`,
+          h.batterySaver ? 'Battery Saver slows the tablet down and can make the map lag behind the car.' : 'Not charging: check the car charger and cable (this tablet takes up to 10 W).'),
+        line(h.heat < 2, h.heat >= 2 ? 'The tablet is hot' : 'Temperature: fine', 'It slows itself down to cool off. Keep it out of the sun and away from the heater vents.'),
+        line(h.online && speed !== 'none' && (speed === null || speed < 2.5), `${net}: ${answer}`,
+          !h.online ? 'Turn on the phone’s hotspot.' : 'Slow internet: Maps and music take a long time to load. Save maps and playlists for offline at home.'),
+        line(h.gps !== false, h.gps === false ? 'Location is off' : 'Location is on: the map can follow the car', 'Switch Location on in Android settings, or the map can’t follow the road.'),
+      ].join('');
+    }
+    return `${topBar({ title: 'Tablet health', tone: 'dark', right: '<button data-main class="x-btn glass">← Car</button>' })}<div class="cv-card" style="overflow-y:auto;gap:6px">${body}</div>`;
+  }
+
+  async function timeInternet() {
+    speed = null;
+    const t0 = performance.now();
+    try {
+      const r = await fetch(`./version.json?health=${Date.now()}`, { cache: 'no-store', signal: AbortSignal.timeout(10000) });
+      await r.text();
+      speed = (performance.now() - t0) / 1000;
+    } catch (e) { speed = 'none'; }
+    if (view === 'health' && el.isConnected) render();
+  }
+
   function render() {
-    root.className = view === 'setup' ? 'cv' : 'cv car';
-    root.innerHTML = view === 'setup' ? setupHtml() : mainHtml();
+    root.className = view === 'main' ? 'cv car' : 'cv';
+    root.innerHTML = view === 'setup' ? setupHtml() : view === 'health' ? healthHtml() : mainHtml();
+    clearInterval(healthTick);
+    // (Memory and battery change by the second: read again while it's showing.)
+    if (view === 'health') healthTick = setInterval(() => { if (el.isConnected && !document.hidden) render(); }, 5000);
   }
   el.addEventListener('click', (e) => {
     const t = e.target instanceof Element ? e.target.closest('button') : null;
@@ -180,6 +237,8 @@ export function mount(el, { args = [] } = {}) {
       return;
     }
     if ('setup' in d) { view = 'setup'; step = 'net'; }
+    else if ('health' in d) { view = 'health'; history.replaceState(null, '', '#/car/health'); timeInternet(); }
+    else if ('main' in d) { view = 'main'; history.replaceState(null, '', '#/car'); }
     // ---- setup
     else if ('wifi' in d) { car.wifiSettings(); return; } else if ('bt' in d) { car.bluetoothSettings(); return; } else if ('store' in d) { updateApps(d.store); return; }
     else if ('dev' in d) { const p = car.status().paired.filter((x) => x.address === d.dev)[0]; if (p) car.setCar(p); step = 'ready'; }
@@ -209,10 +268,12 @@ export function mount(el, { args = [] } = {}) {
   clearInterval(tick);
   tick = setInterval(() => { const c = $('[data-clock]'); const now = clockTime(new Date()); if (c && c.textContent !== now) c.textContent = now; }, 5000);
   render();
+  if (view === 'health') timeInternet();
 }
 
 export function unmount() {
   clearInterval(tick);
+  clearInterval(healthTick);
   clearTimeout(openCheck);
   if (offBehind) { offBehind(); offBehind = null; }
   if (offData) { offData(); offData = null; }

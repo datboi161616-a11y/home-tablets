@@ -11,6 +11,7 @@ import * as notices from './services/notices.js';
 import { noteTrouble, noteRecord } from './services/trouble.js';
 import { wiping } from './services/wipe.js';
 import { soften } from './services/soft-bg.js';
+import { metered, watchMetered } from './services/metered.js';
 
 // (The gaps first: soften() measures the screen, and that layout should be the only one.)
 function softBg(host) { try { flushCompat(); soften(host); } catch (e) { /* the screen keeps its own background */ } }
@@ -433,13 +434,15 @@ async function keepFirstFiles() {
 }
 
 async function keepScreens() {
+  // Not on a hotspot (the phone's data, in the car): back home on Wi-Fi is soon enough.
+  if (metered()) { setTimeout(keepScreens, LOOK_AGAIN_MS); return; }
   // Only while the site answers. A screen that fails to fetch stays failed until the
   // page starts over, so with the Wi-Fi down it is better not to ask at all.
   if (!(await siteAnswers())) { setTimeout(keepScreens, LOOK_AGAIN_MS); return; }
   await keepFirstFiles();
   for (const name of OWN_SCREENS) {
     // Someone is using the screen, or another app is in front: stay out of the way.
-    while (!idleFor(4000) || document.hidden) await pause(2000);
+    while (!idleFor(4000) || document.hidden || metered()) await pause(2000);
     try { await import(`./screens/${name}.js`); }
     catch (err) {
       // The Wi-Fi went mid-way? Then stop here and pick it up again later.
@@ -453,10 +456,12 @@ async function keepScreens() {
   for (const font of fonts) { try { await document.fonts.load(font); } catch (err) { /* next start */ } }
 }
 if (!isGhost) setTimeout(keepScreens, 20 * 1000);
+if (!isGhost) watchMetered();
 
 // Family tablets keep the forecast too. The Weather screen shows its last one when the
 // Wi-Fi is down (and says from when), but only had one if somebody opened it lately.
 function keepForecast() {
+  if (metered()) return; // (on the hotspot: the next one, back on Wi-Fi)
   Promise.all([import('./services/location.js'), import('./services/forecast-data.js')])
     .then(([place, forecast]) => place.getLocation().then((loc) => forecast.getForecast(loc)))
     .catch(() => { /* offline: the one it has stays */ });
@@ -495,6 +500,9 @@ async function checkForUpdate() {
 }
 /** Start the page over for the update, if this is a good moment. */
 function applyUpdate(here) {
+  // On the hotspot the page starts from its saved copy (sw.js), so starting over would only
+  // bring the same old version back: the update waits for home Wi-Fi.
+  if (metered()) return false;
   if (!updateWaiting || Date.now() - updateSeenAt < SETTLE_MS || !idleFor(2 * 60 * 1000) || BUSY.includes(here)) return false;
   // Should the files simply not arrive, don't start over every ten minutes for ever:
   // six goes, then once every six hours.

@@ -25,6 +25,18 @@ function noteLoad(id, how) {
 // never changes, so the copy is used first and kept through updates. The newest few only:
 // each one is counted as several megabytes by the browser.
 const PICTURES = 'pictures-v1';
+// Written by the page (js/services/metered.js): '1' while the screen is on a hotspot or other
+// metered connection. The page then starts from the copy kept here at once, with no waiting
+// on the hotspot for each file; it is fetched fresh again back on home Wi-Fi.
+const FLAGS = 'flags-v1';
+async function onHotspot() {
+  try {
+    const hit = await (await caches.open(FLAGS)).match(new URL('./__flags/metered', self.registration.scope).href);
+    return !!hit && (await hit.text()) === '1';
+  } catch (e) {
+    return false;
+  }
+}
 const PICTURE_HOSTS = ['images-assets.nasa.gov', 'apod.nasa.gov'];
 const PICTURES_KEPT = 14;
 async function picture(req) {
@@ -44,7 +56,7 @@ async function picture(req) {
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil((async () => {
   // Drop caches from older versions of this file.
-  for (const k of await caches.keys()) if (k !== CACHE && k !== PICTURES) await caches.delete(k);
+  for (const k of await caches.keys()) if (k !== CACHE && k !== PICTURES && k !== FLAGS) await caches.delete(k);
   await self.clients.claim();
 })()));
 
@@ -76,6 +88,15 @@ self.addEventListener('fetch', (e) => {
   const code = own && (req.destination === 'script' || req.destination === 'style');
   const how = code ? loads.get(e.clientId) : '';
 
+  if (page && own) {
+    // On the hotspot: the kept page at once (and so its code too: see noteLoad), if there is one.
+    e.respondWith(onHotspot().then((hot) => (hot ? caches.match(req) : null)).then((hit) => {
+      if (hit) { noteLoad(e.resultingClientId || e.clientId, 'saved'); return hit; }
+      return fresh();
+    }));
+    return;
+  }
+
   // A page that started from the saved copy: its code from the saved copies as well (and
   // the server only for a file that was never saved).
   if (how === 'saved') {
@@ -83,7 +104,10 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  e.respondWith(new Promise((resolve) => {
+  e.respondWith(fresh());
+
+  function fresh() {
+  return new Promise((resolve) => {
     let answered = false;
     const answer = (res, from) => {
       if (answered || !res) return;
@@ -100,5 +124,6 @@ self.addEventListener('fetch', (e) => {
         if (!answered) { answered = true; if (page) noteLoad(e.resultingClientId || e.clientId, 'saved'); resolve(res || Response.error()); }
       });
     });
-  }));
+  });
+  }
 });
