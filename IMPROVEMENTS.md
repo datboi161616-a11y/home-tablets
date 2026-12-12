@@ -592,3 +592,12 @@ from are counted.
 517. The screen's diary tells a record (the screens updated themselves) from trouble, so an update no longer reads as "one thing went wrong".
 518. The site asks search engines not to list it.
 519. The guides say how a publish is checked and how to take a change back, and have a "When something goes wrong" table: what the owner says, what it is, what to do.
+
+## 24 · Room for Maps, Spotify and Stremio
+
+520. Opening an app from the Menu or the Apps screen no longer asks Android for the list of apps four times before the app starts (each time up to a second with other apps running); the list is kept until Android says the apps changed. (Next app version.)
+521. Behind another app, the screens give way when memory runs short instead of being kept above Maps, Spotify and Stremio, which made those apps stutter on 2 GB. A counting or ringing kitchen timer keeps them going, so the alarm still rings on time. (Next app version.)
+522. If Android does close the screens behind another app, they start again when somebody comes back to them, not at once behind that app, where they were closed again and again. (Next app version.)
+523. Behind another app the screens change nothing: no move to Home or the night clock, no new photo every minute, no fetching screens for later. Coming back counts as a touch, so the screen doesn't change under somebody's finger a moment later.
+524. The nightly fresh start (3-5 a.m., left alone, no timer going) starts the whole tablet again, at most once a day, not only the screens: what slows 2 GB down over a day or two goes with it. (Next app version; until then, the screens alone, as before.)
+525. Short of memory, the hidden copy used for remote help is let go first.
