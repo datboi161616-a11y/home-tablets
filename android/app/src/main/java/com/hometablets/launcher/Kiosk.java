@@ -42,21 +42,23 @@ final class Kiosk {
             "com.android.hotwordenrollment.okgoogle", "com.android.hotwordenrollment.xgoogle", "com.google.android.apps.restore",
             "com.google.android.feedback", "com.tblenovo.whatsnewclient", "com.tblenovo.lenovotips", "com.tblenovo.kidslauncher",
             "cn.sinoangel.color", "cn.sinoangel.kidcamera", "cn.sinoangel.monsterclass", "com.microsoft.bing.wallpapers" };
-    private static final String HIDDEN_KEY = "unusedHidden.v1";
+    private static final String HIDDEN_KEY = "unusedHidden.v2";
 
-    /** Puts the unused built-in apps away (once per tablet and profile; cheap to call). */
-    static void hideUnused(Context c) {
+    /**
+     * Version 1.46 put the apps above away. The morning after, Google Maps on the kitchen
+     * screen wouldn't finish loading; until it is known whether one of them is the reason,
+     * every one of them is back (once per tablet; cheap to call). The USB setup still switches
+     * them off on new tablets, as it has since 11 December.
+     */
+    static void bringBackHidden(Context c) {
         if (!isOwner(c)) return;
         android.content.SharedPreferences prefs = c.getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE);
-        String profile = prefs.getString("profile", "family");
-        if (profile.equals(prefs.getString(HIDDEN_KEY, ""))) return;
+        if (prefs.getBoolean(HIDDEN_KEY, false)) return;
         DevicePolicyManager dpm = c.getSystemService(DevicePolicyManager.class);
         ComponentName admin = admin(c);
-        boolean kitchen = !"tom".equals(profile);
-        for (String p : UNUSED_EVERYWHERE) setHidden(dpm, admin, p, true);
-        // (Switched from a kitchen screen to Tom's deck: those come back, as setup would leave them.)
-        for (String p : UNUSED_IN_KITCHENS) setHidden(dpm, admin, p, kitchen);
-        prefs.edit().putString(HIDDEN_KEY, profile).apply();
+        for (String p : UNUSED_EVERYWHERE) setHidden(dpm, admin, p, false);
+        for (String p : UNUSED_IN_KITCHENS) setHidden(dpm, admin, p, false);
+        prefs.edit().putBoolean(HIDDEN_KEY, true).remove("unusedHidden.v1").apply();
     }
 
     private static void setHidden(DevicePolicyManager dpm, ComponentName admin, String pkg, boolean hidden) {
@@ -71,7 +73,7 @@ final class Kiosk {
         String pkg = a.getPackageName();
         try {
             allowApps(a);
-            hideUnused(a);
+            bringBackHidden(a);
             // Keep the power menu, and the Home button so other apps (YouTube...) lead back here.
             dpm.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS
                     | DevicePolicyManager.LOCK_TASK_FEATURE_HOME);
@@ -87,13 +89,9 @@ final class Kiosk {
             // Screen stays on while charging (AC | USB | wireless).
             dpm.setGlobalSetting(admin, Settings.Global.STAY_ON_WHILE_PLUGGED_IN, "7");
 
-            // Android's own system updates install between 2 and 4 in the morning, not whenever
-            // they arrive: installing one keeps 2 GB busy for a quarter of an hour or more, which
-            // made everything slow in the middle of the day. (Only when Lenovo's update asks
-            // Android when it may; nothing is held back for good.)
-            try {
-                dpm.setSystemUpdatePolicy(admin, android.app.admin.SystemUpdatePolicy.createWindowedInstallPolicy(2 * 60, 4 * 60));
-            } catch (Exception ignored) { }
+            // (1.44-1.46 asked Android to hold its own system updates until 2-4 a.m. Undone with
+            // the hidden apps, after Maps misbehaved the morning after: Android's own way again.)
+            try { dpm.setSystemUpdatePolicy(admin, null); } catch (Exception ignored) { }
 
             for (String p : new String[] {
                     Manifest.permission.ACCESS_FINE_LOCATION,
@@ -167,10 +165,10 @@ final class Kiosk {
         dpm.setKeyguardDisabled(admin, false);
         dpm.clearPackagePersistentPreferredActivities(admin, a.getPackageName());
         dpm.setGlobalSetting(admin, Settings.Global.STAY_ON_WHILE_PLUGGED_IN, "0");
-        // An ordinary tablet again: the apps put away by hideUnused come back.
+        // An ordinary tablet again: the apps 1.46 put away come back.
         for (String p : UNUSED_EVERYWHERE) setHidden(dpm, admin, p, false);
         for (String p : UNUSED_IN_KITCHENS) setHidden(dpm, admin, p, false);
-        a.getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE).edit().remove(HIDDEN_KEY).apply();
+        a.getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE).edit().remove(HIDDEN_KEY).remove("unusedHidden.v1").apply();
         dpm.clearDeviceOwnerApp(a.getPackageName());
     }
 
