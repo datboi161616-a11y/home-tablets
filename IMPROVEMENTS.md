@@ -620,3 +620,4 @@ from are counted.
 539. A tablet app update no longer installs on a screen left alone for half an hour while a kitchen timer is counting or ringing.
 540. A household whose only internet is a phone's hotspot still gets updates: the screens wait for Wi-Fi only if they were on ordinary Wi-Fi in the last three days.
 541. On a hotspot the screens start from the copy kept on the tablet only once every screen of the running version is kept, so a tablet that leaves the Wi-Fi right after an update doesn't start with some screens new and some old.
+542. Fixed: a tablet on a hotspot stayed on the version it had kept and never picked up anything new, so the keyboard fix (537) didn't reach it. The kept copy now checks itself against the site each time it is used; when it's out of date, the next start fetches the new version (at once and unseen if the screens are behind Maps or Spotify), and a published update applies on a hotspot too.

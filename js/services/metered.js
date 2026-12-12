@@ -21,6 +21,12 @@ const SEEN_MS = 3 * 24 * 60 * 60 * 1000;
 // Every screen's code of this version is kept on the tablet (app.js, keepScreens).
 const KEPT_KEY = 'kept-all';
 let seenWritten = 0;
+// The site said this version is the newest (app.js, checkForUpdate): true, false, or null
+// before it has answered. The kept copy is only started from when it is the newest: a page
+// that set the flag without knowing undid sw.js marking the kept copy out of date, and the
+// tablet stayed on the old version (found testing, 12 December 2026).
+let current = null;
+let lookNow = () => {};
 const FLAG_URL = './__flags/metered';
 
 let last = null;
@@ -62,12 +68,25 @@ async function writeFlag(on) {
   } catch (e) { /* storage off: the screens ask the site first, as before */ }
 }
 
+/** What the site said about the version running here (app.js, after each look at version.json). */
+export function versionIsCurrent(yes) {
+  current = !!yes;
+  lookNow();
+}
+
+/** The next start fetches everything fresh (starting over for a published update). */
+export async function freshNext() {
+  last = null;
+  try { await (await caches.open(FLAGS_CACHE)).put(new URL(FLAG_URL, location.href).href, new Response('0')); } catch (e) { /* storage off */ }
+}
+
 /** Keep the flag up to date (every minute: joining the hotspot happens while the page runs). */
 export function watchMetered() {
   // Starting from the kept copy only once ALL of this version is kept: a tablet that left
   // the Wi-Fi half-way through keeping a new version would otherwise start with some
   // screens new and some old. Until then it asks the site, as before.
-  const look = () => writeFlag(metered() && allKept());
+  const look = () => { if (current === null) return; writeFlag(current && metered() && allKept()); };
+  lookNow = look;
   look();
   setInterval(look, 60 * 1000);
 }

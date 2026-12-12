@@ -29,9 +29,30 @@ const PICTURES = 'pictures-v1';
 // metered connection. The page then starts from the copy kept here at once, with no waiting
 // on the hotspot for each file; it is fetched fresh again back on home Wi-Fi.
 const FLAGS = 'flags-v1';
+const FLAG_URL = () => new URL('./__flags/metered', self.registration.scope).href;
+
+// Is the kept copy the version the site has now? (12 December 2026: a tablet on a hotspot
+// started from its kept copy every time and never fetched anything new, so the morning's
+// version, without the keyboard fix, stayed on it.) When it isn't: no more starting from the
+// kept copy (the flag goes to '0'), so the next start fetches the new version; a page that is
+// behind another app right now (Maps, Spotify) is started again at once, unseen.
+async function keptIsCurrent() {
+  try {
+    const res = await fetch(new URL('./version.json', self.registration.scope).href, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+    const live = JSON.parse(await res.text()).version;
+    const kept = await caches.match(new URL('./js/build.js', self.registration.scope).href);
+    const m = kept && /BUILD = '([^']+)'/.exec(await kept.text());
+    if (!live || !m || m[1] === 'dev' || m[1] === live) return;
+    await (await caches.open(FLAGS)).put(FLAG_URL(), new Response('0'));
+    for (const c of await self.clients.matchAll({ type: 'window' })) {
+      if (c.visibilityState === 'hidden') { try { await c.navigate(c.url); } catch (e) { /* it gets it at its next start */ } }
+    }
+  } catch (e) { /* no answer: look again at the next start */ }
+}
+
 async function onHotspot() {
   try {
-    const hit = await (await caches.open(FLAGS)).match(new URL('./__flags/metered', self.registration.scope).href);
+    const hit = await (await caches.open(FLAGS)).match(FLAG_URL());
     return !!hit && (await hit.text()) === '1';
   } catch (e) {
     return false;
@@ -58,6 +79,8 @@ self.addEventListener('activate', (e) => e.waitUntil((async () => {
   // Drop caches from older versions of this file.
   for (const k of await caches.keys()) if (k !== CACHE && k !== PICTURES && k !== FLAGS) await caches.delete(k);
   await self.clients.claim();
+  // (A tablet stuck on an old kept copy gets out of it as soon as this version of sw.js is in.)
+  if (await onHotspot()) await keptIsCurrent();
 })()));
 
 self.addEventListener('fetch', (e) => {
@@ -91,7 +114,7 @@ self.addEventListener('fetch', (e) => {
   if (page && own) {
     // On the hotspot: the kept page at once (and so its code too: see noteLoad), if there is one.
     e.respondWith(onHotspot().then((hot) => (hot ? caches.match(req) : null)).then((hit) => {
-      if (hit) { noteLoad(e.resultingClientId || e.clientId, 'saved'); return hit; }
+      if (hit) { noteLoad(e.resultingClientId || e.clientId, 'saved'); e.waitUntil(keptIsCurrent()); return hit; }
       return fresh();
     }));
     return;

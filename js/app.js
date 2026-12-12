@@ -11,7 +11,7 @@ import * as notices from './services/notices.js';
 import { noteTrouble, noteRecord } from './services/trouble.js';
 import { wiping } from './services/wipe.js';
 import { soften } from './services/soft-bg.js';
-import { metered, watchMetered, keptAll } from './services/metered.js';
+import { metered, watchMetered, keptAll, freshNext, versionIsCurrent } from './services/metered.js';
 
 // (The gaps first: soften() measures the screen, and that layout should be the only one.)
 function softBg(host) { try { flushCompat(); soften(host); } catch (e) { /* the screen keeps its own background */ } }
@@ -498,20 +498,21 @@ async function checkForUpdate() {
     if (newer && !updateWaiting) updateSeenAt = Date.now();
     if (!newer) { try { sessionStorage.removeItem(TRIES_KEY); } catch (e) { /* storage off */ } }
     updateWaiting = newer;
+    versionIsCurrent(!newer);
   } catch { /* offline: try again later */ }
 }
 /** Start the page over for the update, if this is a good moment. */
 function applyUpdate(here) {
-  // On the hotspot the page starts from its saved copy (sw.js), so starting over would only
-  // bring the same old version back: the update waits for home Wi-Fi.
-  if (metered()) return false;
+  // (It used to wait for home Wi-Fi on a hotspot; a tablet that lives on one never got the
+  // keyboard fix. An update is a few hundred KB: it comes now. sw.js fetches it fresh.)
   if (!updateWaiting || Date.now() - updateSeenAt < SETTLE_MS || !idleFor(2 * 60 * 1000) || BUSY.includes(here)) return false;
   // Should the files simply not arrive, don't start over every ten minutes for ever:
   // six goes, then once every six hours.
   const tries = updateTries();
   if (tries.n >= 6 && Date.now() - tries.at < 6 * 60 * 60 * 1000) return false;
   try { sessionStorage.setItem(TRIES_KEY, JSON.stringify({ n: tries.n + 1, at: Date.now() })); } catch (e) { /* storage off */ }
-  location.reload();
+  // (Not from the kept copy, which is the old version: see sw.js.)
+  freshNext().then(() => location.reload(), () => location.reload());
   return true;
 }
 checkForUpdate();
