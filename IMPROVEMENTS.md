@@ -601,3 +601,7 @@ from are counted.
 523. Behind another app the screens change nothing: no move to Home or the night clock, no new photo every minute, no fetching screens for later. Coming back counts as a touch, so the screen doesn't change under somebody's finger a moment later.
 524. The nightly fresh start (3-5 a.m., left alone, no timer going) starts the whole tablet again, at most once a day, not only the screens: what slows 2 GB down over a day or two goes with it. (Next app version; until then, the screens alone, as before.)
 525. Short of memory, the hidden copy used for remote help is let go first.
+526. If Android did close the screens behind another app, pressing Home shows them as they were left at once, instead of a black screen, while they start again underneath (a second or two). (Next app version.)
+527. Android's own system updates install between 2 and 4 in the morning, not in the middle of the day, where installing one kept the tablet busy for a quarter of an hour. (Next app version.)
+528. Setup sets Android's animations (an app opening, Home, going back) to twice the speed: going between Maps, Spotify and the screens is quicker. (Tablets set up from now on, or set up again over USB.)
+529. For whoever looks after the code: `tools/sim/leak-test.mjs` goes round every screen eight times and shows whether anything is left behind. Measured (December 2026): nothing is; the page holds as many elements, listeners and repeating timers after 224 screen changes as after 28, and its memory grows by about a tenth of a megabyte a round.

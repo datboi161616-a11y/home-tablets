@@ -24,7 +24,10 @@ has `adb`) and a USB-C cable that carries data.
 The script first looks the tablet over (Android and browser-engine versions, battery,
 Wi-Fi, clock, free space) and marks anything worth a look with `!`. Then it downloads
 the newest app, installs it, turns on kiosk mode, switches off the tablet's built-in
-Alexa (see below), starts the right screens, makes sure the home screen really is up and
+Alexa (see below), sets Android's animations to twice the speed (going between Maps,
+Spotify and the screens stuttered at full length; `adb shell settings put global
+window_animation_scale 1`, and the same for `transition_animation_scale` and
+`animator_duration_scale`, puts them back), starts the right screens, makes sure the home screen really is up and
 locked, then switches USB debugging off again. If anything is wrong it tells you exactly
 what to do (most often: the tablet already has a Google account → go back to step 1).
 

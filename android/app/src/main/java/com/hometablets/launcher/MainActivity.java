@@ -101,6 +101,12 @@ public class MainActivity extends Activity {
     // Android closed the page while they were in another app: where to start it again, once
     // they come back (see restartScreens).
     private String reloadOnReturn;
+    // A small picture of the screens as they were when another app came in front. If Android
+    // closed the page meanwhile, it covers the moment the page takes to start again (it was
+    // black), and goes once a screen is up. Let go as soon as it isn't needed.
+    private Bitmap leftPicture;
+    private android.widget.ImageView cover;
+    private final Runnable dropCover = this::dropCover;
     private boolean requestingProjection;
     private static final int REQ_PROJECTION = 77;
     private final Runnable projectionStop = () -> { if (!wantMirror) stopService(new Intent(this, ScreenCapture.class)); };
@@ -404,12 +410,58 @@ public class MainActivity extends Activity {
         hideSystemBars();
         web.onResume();
         if (reloadOnReturn != null) {
-            // The page was closed while they were away (restartScreens): start it now.
+            // The page was closed while they were away (restartScreens): start it now, with
+            // the picture of how they left it on top until a screen is up.
             String url = reloadOnReturn;
             reloadOnReturn = null;
+            showCover();
             web.loadUrl(url);
+        } else {
+            forgetLeftPicture();
         }
         Kiosk.enterLockTask(this);
+    }
+
+    /** The picture of the screens as they are now, kept while another app is in front. */
+    private void takeLeftPicture() {
+        if (isFinishing() || root == null || cover != null) return;
+        int w = root.getWidth() / 2, h = root.getHeight() / 2; // (half size: 2 MB, and blurred for a second at most)
+        if (w <= 0 || h <= 0) return;
+        forgetLeftPicture();
+        try {
+            Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            PixelCopy.request(getWindow(), bmp, result -> {
+                if (result == PixelCopy.SUCCESS && !resumed && leftPicture == null) leftPicture = bmp;
+                else bmp.recycle();
+            }, handler);
+        } catch (Exception ignored) { }
+    }
+
+    private void forgetLeftPicture() {
+        if (cover != null) return; // (on screen right now: dropCover lets it go)
+        if (leftPicture != null) leftPicture.recycle();
+        leftPicture = null;
+    }
+
+    private void showCover() {
+        if (leftPicture == null || cover != null) return;
+        cover = new android.widget.ImageView(this);
+        cover.setScaleType(android.widget.ImageView.ScaleType.FIT_XY);
+        cover.setImageBitmap(leftPicture);
+        cover.setClickable(true); // (a tap on the picture would land on a screen still starting)
+        root.addView(cover, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        handler.postDelayed(dropCover, 10000); // whatever happens, not for longer than this
+    }
+
+    /** A screen is up again (the page said screenChanged), or it took too long: the real thing from now on. */
+    private void dropCover() {
+        handler.removeCallbacks(dropCover);
+        if (cover != null) {
+            root.removeView(cover);
+            cover.setImageDrawable(null);
+            cover = null;
+        }
+        if (leftPicture != null) { leftPicture.recycle(); leftPicture = null; }
     }
 
     /**
@@ -426,6 +478,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        takeLeftPicture();
         resumed = false;
         web.onPause();
         // We just left for another app (or the Play Store): tell the dashboard promptly.
@@ -1236,6 +1289,9 @@ public class MainActivity extends Activity {
         public void screenChanged(String name) {
             if (isGhost || name == null) return;
             runOnUiThread(() -> {
+                // The page is back after being closed behind another app: let it draw, then
+                // take the picture away (see showCover).
+                if (cover != null) { handler.removeCallbacks(dropCover); handler.postDelayed(dropCover, 350); }
                 if (name.equals(currentScreen)) return;
                 currentScreen = name;
                 if (remote != null) remote.sendStatus();

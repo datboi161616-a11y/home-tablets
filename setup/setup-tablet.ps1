@@ -260,6 +260,14 @@ if ($choice -eq '1') {
     Say '  Switched off built-in apps the screen does not use (Gmail, Drive, Photos...), for speed.' 'Green'
 }
 
+# Android's own animations (an app opening, Home, going back) at twice the speed. On this
+# tablet's processor they stuttered, worst going between Maps, Spotify and the screens; half
+# as long is still a smooth movement, just over sooner. (Back to normal: set all three to 1.)
+foreach ($scale in @('window_animation_scale', 'transition_animation_scale', 'animator_duration_scale')) {
+    $null = Adb "shell settings put global $scale 0.5"
+}
+Say '  Android''s animations run at twice the speed (going between apps feels quicker).' 'Green'
+
 # A gift is set up here and may live in another time zone; a Wi-Fi tablet can't work that
 # out for itself, and its own Date and time page is behind the grown-up menu.
 Say ''

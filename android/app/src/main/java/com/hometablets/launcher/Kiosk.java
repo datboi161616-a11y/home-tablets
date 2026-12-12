@@ -50,6 +50,14 @@ final class Kiosk {
             // Screen stays on while charging (AC | USB | wireless).
             dpm.setGlobalSetting(admin, Settings.Global.STAY_ON_WHILE_PLUGGED_IN, "7");
 
+            // Android's own system updates install between 2 and 4 in the morning, not whenever
+            // they arrive: installing one keeps 2 GB busy for a quarter of an hour or more, which
+            // made everything slow in the middle of the day. (Only when Lenovo's update asks
+            // Android when it may; nothing is held back for good.)
+            try {
+                dpm.setSystemUpdatePolicy(admin, android.app.admin.SystemUpdatePolicy.createWindowedInstallPolicy(2 * 60, 4 * 60));
+            } catch (Exception ignored) { }
+
             for (String p : new String[] {
                     Manifest.permission.ACCESS_FINE_LOCATION,
                     Manifest.permission.ACCESS_COARSE_LOCATION,
