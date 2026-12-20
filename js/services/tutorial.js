@@ -9,7 +9,6 @@
 //           optional: true (skip the beat if its target never appears) }
 import { profile, settings } from '../config.js';
 import { setWelcomeDone } from './welcome-state.js';
-import { markSeen as newThingsSeen } from './whatsnew.js';
 import { householdName } from './family.js';
 
 let script = null, idx = 0, root = null, tick = null, waitingSince = 0, goneFor = -1;
@@ -383,8 +382,7 @@ export function startTutorial() {
 }
 
 export function stop(markDone) {
-  // (Whoever has just had the tour doesn't need a "new things have arrived" on top of it.)
-  if (markDone) { setWelcomeDone(true); newThingsSeen(); }
+  if (markDone) setWelcomeDone(true);
   script = null;
   clearInterval(tick);
   removeEventListener('pointerdown', touched, true);

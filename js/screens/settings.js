@@ -308,7 +308,6 @@ export function mount(el) {
         <div class="st-readout" data-readout style="display:none"></div>`)
       + `<div class="st-line" style="margin-top:auto">
           <a href="#/welcome" class="st-btn quiet">Show the tour</a>
-          <a href="#/whatsnew" class="st-btn quiet">What’s new</a>
           <div class="st-hint" style="margin-left:auto;text-align:right">${DECK ? 'Flight deck' : 'Kitchen screen'} · version ${esc(BUILD)}${N() && N().appVersion ? ` · app ${esc(N().appVersion())}` : ''}</div>
         </div>`,
   };
