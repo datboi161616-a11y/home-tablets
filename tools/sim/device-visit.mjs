@@ -51,7 +51,7 @@ const onTablet = (file) => {
 const ROUTES = {
   family: [['home', 1500], ['launcher', 900], ['settings', 900], ['calendar', 1200], ['forecast', 1500], ['messages', 900], ['recipes', 900],
     ['recipes/american', 1200], ['dish/pancakes', 1200], ['recipe/pancakes', 1200], ['shopping', 900], ['timers', 900], ['plan', 1200],
-    ['addphotos', 900], ['apps', 900], ['night', 900], ['photos', 2500], ['photos/album', 1500], ['camera', 1500], ['myrecipe', 900], ['home', 900]],
+    ['addphotos', 900], ['apps', 900], ['night', 900], ['photos', 2500], ['photos/album', 1500], ['camera', 1500], ['myrecipe', 900], ['whatsnew', 900], ['home', 900]],
   tom: [['bridge', 8000], ['flights', 7000], ['departures', 6000], ['sky', 8000], ['missions', 7000], ['alert', 5000], ['trivia', 2000],
     ['deepimage', 7000], ['viewscreen', 4000], ['bridge', 2000]],
 };

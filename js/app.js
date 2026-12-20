@@ -172,7 +172,7 @@ const TOM = {
   deepimage: 'Space image', viewscreen: 'Starfield', settings: 'Settings',
 };
 // Both (Tom's only when its extras are switched on)
-const BOTH = { photos: 'Gallery', apps: 'Apps', camera: 'Camera', addphotos: 'Add photos', welcome: 'Welcome' };
+const BOTH = { photos: 'Gallery', apps: 'Apps', camera: 'Camera', addphotos: 'Add photos', welcome: 'Welcome', whatsnew: 'What’s new' };
 const SCREENS = { ...FAMILY, ...TOM, ...BOTH };
 // The screens this tablet can get to, most used first (see "Keep every screen on the device").
 const OWN_SCREENS = Object.keys({ ...(profile === 'tom' ? TOM : FAMILY), ...BOTH });
@@ -312,7 +312,7 @@ addEventListener('tablet-family', () => {
 
 // The charger came out, or the Wi-Fi has been gone a while: a quiet word in the corner.
 if (!isGhostCopy()) {
-  notices.startNotices({ settingsRoute: 'settings' });
+  notices.startNotices({ settingsRoute: 'settings', homeRoutes: [homeRoute, 'launcher'] });
   notices.setRoute(location.hash.replace(/^#\/?/, '').split('/')[0] || homeRoute);
   screenEl.appendChild(notices.bar);
 }
@@ -580,7 +580,7 @@ const typing = () => {
 const FORMS = '[data-form], .bl-wz, .ch-nav, .cr-wz, [data-wz], [data-kb]';
 const FORM_HOLD_MS = 30 * 60 * 1000;
 const midForm = () => !!screenEl.querySelector(FORMS) && !idleFor(FORM_HOLD_MS);
-const WANDERED = ['photos', 'launcher', 'calendar', 'forecast', 'messages', 'recipes', 'plan', 'shopping', 'apps', 'addphotos', 'settings', 'convert', 'budget', 'bills', 'chores', 'manual', 'trips', 'datenight', 'question', 'photoweek', 'care'];
+const WANDERED = ['photos', 'launcher', 'calendar', 'forecast', 'messages', 'recipes', 'plan', 'shopping', 'apps', 'addphotos', 'settings', 'whatsnew', 'convert', 'budget', 'bills', 'chores', 'manual', 'trips', 'datenight', 'question', 'photoweek', 'care'];
 
 setInterval(() => {
   // Another app is in front (or the screen is off): change nothing. Building Home or the night
