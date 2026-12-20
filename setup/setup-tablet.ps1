@@ -7,7 +7,7 @@
 #   2. Downloads the newest app from GitHub and installs it
 #   3. Turns on kiosk mode (needs a tablet with NO Google account yet) and switches
 #      off the built-in Alexa, which otherwise slows the whole tablet down
-#   4. Asks Family or Tom, then starts the home screen and makes sure it is up
+#   4. Asks Family or the flight deck, then starts the home screen and makes sure it is up
 # Safe to run again on a tablet that's already set up: it updates the app and, unless you
 # ask otherwise, leaves its screens as they are.
 #
@@ -173,8 +173,8 @@ else { Say '  A new tablet: nothing of ours on it yet.' }
 if ($Check) {
     $locked = (Adb 'shell dumpsys activity activities') -match 'mLockTaskModeState=LOCKED'
     if ($alreadySetUp) {
-        # (Only Tom's deck is locked to the app; the kitchen screens let Home and Back work in other apps.)
-        if ($locked) { Say '  The home screen is up and locked (Tom''s deck).' 'Green' } else { Say '  Kiosk mode is on.' 'Green' }
+        # (Only the flight deck is locked to the app; the kitchen screens let Home and Back work in other apps.)
+        if ($locked) { Say '  The home screen is up and locked (flight deck).' 'Green' } else { Say '  Kiosk mode is on.' 'Green' }
     }
     Write-Host ''
     if ($Warnings) { Say "Checked: $Warnings thing(s) to look at, marked with ! above." 'Yellow' } else { Say 'Checked: everything looks right.' 'Green' }
@@ -235,7 +235,7 @@ Say '  Switched off the built-in Alexa (it slows the tablet down and is not used
 # ---------------------------------------------------------------- 4. profile
 Step 4 'Which screens should this tablet show?'
 Say '  1) Family'
-Say "  2) Tom (space & flight)"
+Say "  2) Flight deck (space & flight)"
 $choices = @('1', '2')
 if ($alreadySetUp) {
     Say '  3) Leave its screens as they are (just update it)'
@@ -268,7 +268,7 @@ foreach ($scale in @('window_animation_scale', 'transition_animation_scale', 'an
 }
 Say '  Android''s animations run at twice the speed (going between apps feels quicker).' 'Green'
 
-# A gift is set up here and may live in another time zone; a Wi-Fi tablet can't work that
+# A tablet set up here may live in another time zone; a Wi-Fi tablet can't work that
 # out for itself, and its own Date and time page is behind the grown-up menu.
 Say ''
 Say "  Its clock is on: $zone"
@@ -290,7 +290,7 @@ if ($choice -eq '3') {
     Say "  Started with $screens screens." 'Green'
 }
 
-# Is it really up? (Give it a moment to draw.) Only Tom's deck is locked to the app.
+# Is it really up? (Give it a moment to draw.) Only the flight deck is locked to the app.
 Start-Sleep -Seconds 4
 if ($newZone) {
     $nowZone = Adb 'shell getprop persist.sys.timezone'

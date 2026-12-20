@@ -1,4 +1,4 @@
-# God's Eye View, tablet edition (for Tom's screen)
+# God's Eye View, tablet edition (for the flight deck)
 
 A custom build of [God's Eye View](https://github.com/bilawalsidhu/gods-eye-view)
 (MIT, © 2026 Bilawal Sidhu) for the Lenovo Tab M10 FHD Plus TB-X606FA:
@@ -202,7 +202,7 @@ TB-X606FA arrives (USB debugging on, `adb reverse tcp:4175 tcp:4175`, open
    change how the app looks (fewer labels at once, fewer kinds of contact),
    so they are the owner's call, not defaults.
 
-## Putting it on Tom's screen (not done yet)
+## Putting it on the flight deck (not done yet)
 
 - The app needs its own small server (Node 24: the pages plus about 150 data
   relays). Two free places it can live: on the tablet itself (Termux), or a

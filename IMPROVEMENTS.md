@@ -41,7 +41,7 @@ from are counted.
 29. The screen keeps a short diary of things that went wrong (what, which screen, when) for whoever looks after it, shown in Settings → Wi-Fi & about. Nothing is sent anywhere.
 30. Settings → Wi-Fi & about says how the screen is doing: running since when, how much it keeps, plugged in or on its battery.
 31. "Put them back" returns brightness, the clock, the night hours and the town to how they came, after asking twice; photos, lists and notes are not touched.
-32. Tom's flight deck has a Settings screen of its own, in the deck's dark colours (it had none): brightness, sound, 12 or 24-hour clock, when the starfield takes over and how dim it is, Wi-Fi, updates, the tour.
+32. The flight deck has a Settings screen of its own, in the deck's dark colours (it had none): brightness, sound, 12 or 24-hour clock, when the starfield takes over and how dim it is, Wi-Fi, updates, the tour.
 33. On the flight deck the town can be set by hand, so tonight's sky, the planes overhead and the weather are for the right place.
 34. Publishing stops by itself when a check fails, so a mistake that the checks can catch never reaches a kitchen.
 35. For whoever looks after the code: `node tools/sim/try.mjs <screen> [steps.js]` opens one screen in a pretend tablet, taps what you tell it to, and gives back what the screen says, any errors, and a picture.
@@ -357,10 +357,10 @@ from are counted.
 312. A tour left half-watched goes back to its first card after ten minutes and waits there for the next person.
 313. When the night clock takes over, the tour steps aside instead of sitting bright on top of it, and is offered again in the morning.
 314. The tour shows off the timers ("name each one with a tap; they ring on whatever screen is up").
-315. The tour ends on "Make it yours": the town, the clock, the alarm sound, on the kitchen screens and on Tom's deck.
+315. The tour ends on "Make it yours": the town, the clock, the alarm sound, on the kitchen screens and on the flight deck.
 316. "Carry on" after wandering off mid-tour returns to the right screen for every step (it only knew a few and otherwise stayed stuck).
 
-## 14 · Tom's deck: planes overhead and departures
+## 14 · The flight deck: planes overhead and departures
 
 317. Planes Overhead opens with one sentence about the plane it has picked ("A Delta Boeing 737-900 from Atlanta to Boston is passing 3 miles northeast at 34,000 ft").
 318. It says where to look from the window: a compass direction and how high in the sky, worked out from distance and altitude.
@@ -388,14 +388,14 @@ from are counted.
 340. On a metric screen, distances also show km and speeds km/h (altitude stays in feet).
 341. The departure board's clock and times follow the 12/24-hour choice.
 342. The board says which airport it is showing and why.
-343. Tom can switch the board between the nearest few airports, and the deck follows his choice.
+343. You can switch the board between the nearest few airports, and the deck follows your choice.
 344. Board statuses are in plain words ("Just took off", "Due in 4 min", "Taxiing out").
 345. Each board row shows the airline's name and the airport's code, and marks a flight after midnight.
 346. Tapping a flight on the board opens it on the radar, already picked out.
 347. Longer boards turn pages with big buttons instead of being cut at nine rows.
 348. A board that cannot load says so instead of "Loading…" for ever, and the sample board is labelled as an example.
 
-## 15 · Tom's deck: the flight deck, starfield, deep image and trivia
+## 15 · The flight deck: its main screen, starfield, deep image and trivia
 
 349. Settings, Viewscreen and Deep image stay in the deck's header in every setup (two were dropped when Apps and Camera were on).
 350. The deck's header links and bottom buttons are bigger.
@@ -426,7 +426,7 @@ from are counted.
 375. Trivia: the explanation after each answer and the answer buttons are bigger.
 376. Trivia: a round open at midnight finishes properly, and a full store can no longer stop the game.
 
-## 16 · Tom's deck: tonight's sky, missions and alerts
+## 16 · The flight deck: tonight's sky, missions and alerts
 
 377. The sky maths works out when the Sun, Moon and planets rise, set and are highest, on daylight-saving days and where the Sun never rises or sets.
 378. Tonight's Sky says when the Sun sets and when it is fully dark.
@@ -523,8 +523,8 @@ from are counted.
 
 461. What the screen keeps about a recipe somebody stopped half-way through is put away after a month, and the screen's diary says when its storage is getting full, so it can't fill up without anybody knowing.
 462. Publishing also runs the calendar-file and sky-maths tests first, and stops if one fails.
-463. A printable one-page guide for the kitchen screens (`guide/kitchen-screen.html`), to slip in with the gift: the words match what the screen says, with a blank for the PIN.
-464. The same for Tom's flight deck (`guide/flight-deck.html`).
+463. A printable one-page guide for the kitchen screens (`guide/kitchen-screen.html`), to keep near the screen: the words match what the screen says, with a blank for the PIN.
+464. The same for the flight deck (`guide/flight-deck.html`).
 465. The screen's diary notes when the Wi-Fi or the internet was gone for more than ten minutes: from when, and for how long ("the weather was old all afternoon" has its answer there).
 466. The diary notes time spent on the battery too: from when, for how long, and how low it got.
 467. For whoever looks after the code: `node tools/sim/device-visit.mjs` puts the working copy on a plugged-in tablet, opens every screen there, reports how long each took and any error, and puts the tablet back.
@@ -562,7 +562,7 @@ from are counted.
 493. Settings → Your family shows the code for the phone page right there (it opens on the phone's Settings tab), instead of sending people to another screen to find it.
 494. Choosing a chime in Settings plays it once, so people know what to listen for.
 
-## 22 · A second pass over Tom's deck
+## 22 · A second pass over the flight deck
 
 495. When the Space Station's orbit figures are too old to trust, the deck says its pass times are unavailable (it used to say, wrongly, "not visible this week"), and a pass it can see says how bright it will be.
 496. A rare-plane alert, and a tap on the deck's "closest plane" line, open the radar with that exact plane picked.
@@ -571,23 +571,23 @@ from are counted.
 499. The deck no longer runs a second set of timers, fetching everything twice over, after the tour reloads it.
 500. With no Wi-Fi since it was switched on, the deck's panels say why instead of showing "--", and the example launch no longer runs a ticking countdown.
 501. Screens that haven't found the town say they are showing New York (or Philadelphia) instead of passing it off as home, and keep looking.
-502. "◂ DECK" is in the same place, at the same size, on every one of Tom's screens.
+502. "◂ DECK" is in the same place, at the same size, on every one of the flight deck's screens.
 503. The Missions screen's Voyager card agrees with the deck's figure for how long its messages take.
 504. The title of Tonight's Sky is no longer cut off.
 505. The radar's header line fits again when the feed is away.
 506. The trivia streak says "0 days" instead of a bare dash, and the score line fits in its longest case.
-507. Tom's deck opens in about a third of the time on the real tablet (measured: 0.8 s down to 0.2-0.35 s): the Space Station sums wait until the deck is drawn, and screens share one answer.
+507. The flight deck opens in about a third of the time on the real tablet (measured: 0.8 s down to 0.2-0.35 s): the Space Station sums wait until the deck is drawn, and screens share one answer.
 
 ## 23 · Ready for the real world
 
 508. A content policy on every screen: only the site's own script files can run, whatever text arrives from outside (a calendar invitation, a note from a phone, the name of a plane). Checked on the real tablet's own browser engine.
 509. Two places where outside text could have become part of the page (a recipe's name in a timer chip, a date from the weather service) are closed; addresses of plane photos and names in links are checked as well.
 510. For whoever looks after the code: `node tools/sim/escape-test.mjs` feeds hostile text through fourteen ways outside text can reach a screen, and fails if any of it becomes markup.
-511. Before anything is published, the built site is opened in a real browser: every screen, as a kitchen screen and as Tom's deck, with no internet behind it. A screen that can't open, an error nobody catches, or "undefined" on a screen stops the publish, and the tablets keep what they have.
+511. Before anything is published, the built site is opened in a real browser: every screen, as a kitchen screen and as the flight deck, with no internet behind it. A screen that can't open, an error nobody catches, or "undefined" on a screen stops the publish, and the tablets keep what they have.
 512. The same test runs in Chromium 81, the tablets' own browser engine, on every publish.
 513. The checks include a lint for real mistakes (a name that doesn't exist, something declared twice). The code came out clean; four leftovers were removed.
-514. A screen that starts for the first time without Wi-Fi (set up in one house, unwrapped in another) begins its tour by helping to connect, and carries on by itself once connected.
-515. The time zone can be chosen in Settings → Clock & night and at setup, and the screen sets its own clock (with the next app version); a Wi-Fi tablet can't work its zone out, so a gift sent to another zone would otherwise show the wrong hour.
+514. A screen that starts for the first time without Wi-Fi (set up in one place, switched on in another) begins its tour by helping to connect, and carries on by itself once connected.
+515. The time zone can be chosen in Settings → Clock & night and at setup, and the screen sets its own clock (with the next app version); a Wi-Fi tablet can't work its zone out, so a tablet in another zone would otherwise show the wrong hour.
 516. Requests for the screen's own files have time limits: on a connection that neither answers nor fails, Recipes says it couldn't load instead of "Loading…" for ever, and one stuck file no longer stops the rest being kept for offline use.
 517. The screen's diary tells a record (the screens updated themselves) from trouble, so an update no longer reads as "one thing went wrong".
 518. The site asks search engines not to list it.

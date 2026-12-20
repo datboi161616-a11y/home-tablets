@@ -1,17 +1,16 @@
 # Home Tablets
 
-A custom home-screen "OS" for six Lenovo Tab M10 FHD Plus (TB-X606FA) tablets, each
-one a kitchen smart display for one household. Plain HTML/CSS/JavaScript: no build
+A custom home-screen "OS" for my own Lenovo Tab M10 FHD Plus (TB-X606FA) tablets:
+kitchen smart displays, and one space & flight deck. Plain HTML/CSS/JavaScript: no build
 step, no frameworks, free to host.
 
-- **Kitchen screens (×5; four go to couples, one to a family of five):** Home (a
+- **Kitchen screens:** Home (a
   full-screen photo frame with the time; its buttons slip away when it is left alone),
   the Gallery, camera, recipes (about 1,000) with a cooking mode, week plan and grocery
   list, kitchen timers, calendar, weather, message board, the household's own apps,
   night clock, and a first start that asks for the household's name and then gives a
-  showcase tour. Nothing in the wording assumes a family, and there are no child
-  controls: the 5-second corner hold opens the owner's menu (no PIN).
-- **Tom's tablet:** flight deck, planes overhead, departures, trivia, sky alert, space
+  showcase tour. The 5-second corner hold opens the owner's menu (no PIN).
+- **Flight deck** (the `tom` profile): flight deck, planes overhead, departures, trivia, sky alert, space
   missions, tonight's sky, space image, starfield, and its own showcase tour.
 
 Each tablet stands alone: its photos, notes, lists and settings stay on that tablet.
@@ -38,7 +37,7 @@ no longer runs in CI. To bring it back: deploy `admin/`, put the hub address in
 3. For anything big, look at it on a real tablet first: `node tools/sim/device-visit.mjs both`.
 4. Commit and push to `main`.
 5. GitHub Actions runs the same checks, builds the site, and then **opens every screen
-   of the built site in a real browser** (as a kitchen screen and as Tom's deck, with no
+   of the built site in a real browser** (as a kitchen screen and as the flight deck, with no
    internet behind it; `tools/sim/smoke.mjs`), once in today's Chrome and once in
    Chromium 81, the tablets' own engine. If a screen can't open, throws an error nobody
    catches, or shows "undefined", nothing is published and the tablets keep what they have.
@@ -62,7 +61,7 @@ python tools/sim/serve.py
 (Not `python -m http.server`: with that, a reload right after an edit can quietly reuse
 the old files.)
 
-Then open http://localhost:5173 (a kitchen screen) or http://localhost:5173/?profile=tom (Tom).
+Then open http://localhost:5173 (a kitchen screen) or http://localhost:5173/?profile=tom (the flight deck).
 
 ## Tablet profile
 
@@ -84,8 +83,8 @@ it is stored on the device after that.
 - `setup/`: the double-click USB setup for a new tablet, and `Check tablet.bat`, which
   looks a plugged-in tablet over without changing it.
 - `guide/`: a one-page guide for each kind of screen (`kitchen-screen.html`,
-  `flight-deck.html`). Open one in a browser, print it (one sheet), fill in the
-  blank, and slip it in with the gift.
+  `flight-deck.html`). Open one in a browser, print it (one sheet), and keep it
+  near the screen.
 - `data/recipes/`, `tools/`: the recipe collection and the scripts that check it.
 - `tools/sim/`: scripts that open the site in a pretend tablet (headless Edge, tablet
   screen size and touch, slowed processor) to walk every screen, time them, and test
@@ -103,7 +102,7 @@ it is stored on the device after that.
   (the deploy runs it on the built site, in Chrome and in Chromium 81).
   `tools/sim/escape-test.mjs`: feeds hostile text (`<img onerror…>`) through every way
   outside text can reach a screen, and fails if any of it becomes markup.
-- `godseye-tablet/`: a custom build of God's Eye View for Tom's tablet. Not wired in
+- `godseye-tablet/`: a custom build of God's Eye View for the flight-deck tablet. Not wired in
   yet; see its README.
 
 ## Data sources (all free)
@@ -119,7 +118,7 @@ adsbdb (flight routes), NOAA SWPC (northern lights).
   running the real thing since November 2026.
 - By hand, on a real tablet: the alarm sounds, video sound in the Gallery, the night
   clock at "Darkest", and the phone page on a real iPhone.
-- God's Eye View on Tom's tablet (`godseye-tablet/`): needs that real-tablet test, then
+- God's Eye View on the flight-deck tablet (`godseye-tablet/`): needs that real-tablet test, then
   a place for its small server and a button on the flight deck.
 - Optional: Google Photos picker (would need a small cloud service).
 
@@ -129,7 +128,7 @@ adsbdb (flight routes), NOAA SWPC (northern lights).
   from GitHub Releases, live aircraft via the app, and it restarts the screens by itself
   if Android closes the page to free memory.
 - Photos: phones on the same Wi-Fi scan a QR code and send photos straight to the
-  tablet. **Private to each tablet** (they're individual gifts); nothing goes to the cloud.
+  tablet. **Private to each tablet**; nothing goes to the cloud.
 - The same phone page sets the household's name, people, birthdays and calendar links
   (Google Calendar / iCloud), leaves notes on the message board, edits the grocery list
   and adds the household's own recipes. The name and the people can also be typed on
