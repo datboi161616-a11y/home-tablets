@@ -6,6 +6,8 @@
 //   menuCard() / menuCardHtml()   what its card in the Menu shows
 //   homeLine()                    one quiet line for Home, only when something is due
 //   onChanged(cb)                 tells when its data changed
+import { feature } from './features.js';
+
 const KEY = 'extras.v1'; // { off: [id] }
 
 export const EXTRAS = [
@@ -54,7 +56,9 @@ export function extraUsed(id) {
 }
 
 /** The extras that are switched on, in menu order. */
-export const extrasOn = () => EXTRAS.filter((x) => extraOn(x.id) && (!x.needs || !window.TabletNative || window.TabletNative[x.needs]));
+// (Car leads to Maps and Spotify: not with the real apps switched off.)
+export const extrasOn = () => EXTRAS.filter((x) => extraOn(x.id) && (!x.needs || !window.TabletNative || window.TabletNative[x.needs])
+  && (x.id !== 'car' || feature('apps')));
 
 const TONE = { late: 0, due: 1, info: 2 };
 /**

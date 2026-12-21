@@ -2,6 +2,7 @@
 // is the car's stereo connected, is there internet (the phone's hotspot), GPS, Maps.
 // Saved on this screen only, like everything else.
 import { extraOn } from './extras.js';
+import { feature } from './features.js';
 
 const KEY = 'car.v1'; // { car: { name, address } }
 
@@ -80,7 +81,7 @@ export function watchCar() {
     let toured = true;
     try { toured = !!localStorage.getItem('welcome.done.v1'); } catch (e) { /* storage off */ }
     const touring = !!document.querySelector('[data-tu-bub]'); // the first-start tour is on screen
-    if (now && (!extraOn('car') || !toured || touring || STAY.indexOf(here) >= 0)) return;
+    if (now && (!extraOn('car') || !feature('apps') || !toured || touring || STAY.indexOf(here) >= 0)) return;
     if (now && here !== 'car') location.hash = '#/car';
     else if (!now && here === 'car') location.hash = '#/home';
   });

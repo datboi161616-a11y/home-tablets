@@ -5,6 +5,7 @@
 // (Birthdays and calendar links stay on the phone page: they need real typing.)
 // Tom's flight deck has the same screen in its own colours, with the sections that apply.
 import { EXTRAS, extraOn, setExtra } from '../services/extras.js';
+import { feature } from '../services/features.js';
 import { backHref, backLabel } from '../services/nav.js';
 import { getFamily, saveFamily, canSaveFamily, householdName } from '../services/family.js';
 import { display, setDisplay, hourText, timeText } from '../services/display.js';
@@ -52,6 +53,9 @@ const PERSON_COLORS = ['#E2674A', '#3F8F7A', '#5B7FD6', '#C9892B', '#9A62C4', '#
 // in another shows the wrong hour until somebody says where it lives (needs app 1.30).
 const ZONES = [['America/New_York', 'Eastern'], ['America/Chicago', 'Central'], ['America/Denver', 'Mountain'], ['America/Phoenix', 'Arizona'],
   ['America/Los_Angeles', 'Pacific'], ['America/Anchorage', 'Alaska'], ['Pacific/Honolulu', 'Hawaii']];
+// "Real apps" (YouTube, Maps, the Play Store...): put away in Android when off (needs the app
+// version that offers it). Changing it starts the screens again.
+const canSetRealApps = () => { try { return !DECK && !!(N() && N().setRealApps); } catch (e) { return false; } };
 const canSetZone = () => { try { return !!(N() && N().setTimeZone && N().timeZone); } catch (e) { return false; } };
 const zoneNow = () => { try { return String(N().timeZone()); } catch (e) { return ''; } };
 
@@ -70,6 +74,7 @@ const CHOICES = {
   homeHideSecs: { get: () => String([10, 30, 60, 0].indexOf(+display().homeHideSecs) < 0 ? 10 : +display().homeHideSecs), set: (v) => setDisplay({ homeHideSecs: +v }) },
   drawing: { get: () => (display().drawing === 'sharp' ? 'sharp' : 'fast'), set: (v) => setDisplay({ drawing: v }) },
   ...EXTRAS.reduce((all, x) => Object.assign(all, { [`extra:${x.id}`]: { get: () => (extraOn(x.id) ? '1' : '0'), set: (v) => setExtra(x.id, v === '1') } }), {}),
+  realApps: { get: () => (feature('apps') ? '1' : '0'), set: (v) => { try { return N().setRealApps(v === '1'); } catch (e) { return false; } } },
   holiday: { get: () => (display().holiday === false ? '0' : '1'), set: (v) => setDisplay({ holiday: v === '1' }) },
   restMinutes: { get: () => String(display().restMinutes), set: (v) => setDisplay({ restMinutes: +v }) },
   slideSecs: { get: () => String(display().slideSecs), set: (v) => setDisplay({ slideSecs: +v }) },
@@ -274,7 +279,9 @@ export function mount(el) {
         <div class="st-places" data-place-list></div>`),
     // The extra apps: each household keeps the ones it likes on its Menu.
     // (two columns: all eight fit without scrolling)
-    extras: () => `<div style="display:grid;grid-template-columns:1fr 1fr;grid-gap:20px 44px">${EXTRAS.map((x) => `<div class="st-line" style="justify-content:space-between"><div class="st-label">${x.name}</div>${seg(`extra:${x.id}`, [['1', 'On'], ['0', 'Off']])}</div>`).join('')}</div>`,
+    extras: () => `<div style="display:grid;grid-template-columns:1fr 1fr;grid-gap:20px 44px">${EXTRAS.filter((x) => x.id !== 'car' || feature('apps')).map((x) => `<div class="st-line" style="justify-content:space-between"><div class="st-label">${x.name}</div>${seg(`extra:${x.id}`, [['1', 'On'], ['0', 'Off']])}</div>`).join('')}</div>`
+      + (canSetRealApps() ? `<div style="margin-top:28px">${row('Real apps (experimental)', `<div>${seg('realApps', [['1', 'On'], ['0', 'Off']])}</div>`,
+        '<span style="color:#D2362B;font-weight:600">Makes the whole screen slower.</span> YouTube, Maps, Spotify, the Play Store and Car take most of this tablet’s memory. Off puts them away (nothing is deleted); the screen starts again when you change this.')}</div>` : ''),
     timers: () => row('Alarm sound', `<div>${seg('alarmSound', [['beeps', 'Beeps'], ['chime', 'Chime'], ['bell', 'Bell']])}</div>`)
       + row('Rings for', `<div>${seg('alarmMinutes', [['1', '1 min'], ['2', '2 min'], ['5', '5 min'], ['10', '10 min']])}</div>`)
       + row('Heads-up a minute before', `<div>${seg('alarmHeadsUp', [['1', 'On'], ['0', 'Off']])}</div>`)

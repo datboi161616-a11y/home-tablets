@@ -8,7 +8,14 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.provider.Settings;
+
+import org.json.JSONObject;
+
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Kiosk mode. Only active once the app is "device owner", which is set once per
@@ -61,8 +68,73 @@ final class Kiosk {
         prefs.edit().putBoolean(HIDDEN_KEY, true).remove("unusedHidden.v1").apply();
     }
 
-    private static void setHidden(DevicePolicyManager dpm, ComponentName admin, String pkg, boolean hidden) {
-        try { dpm.setApplicationHidden(admin, pkg, hidden); } catch (Exception ignored) { } // (not on this tablet)
+    private static boolean setHidden(DevicePolicyManager dpm, ComponentName admin, String pkg, boolean hidden) {
+        try { return dpm.setApplicationHidden(admin, pkg, hidden); } catch (Exception ignored) { return false; } // (not on this tablet)
+    }
+
+    // The ones above that Google Maps might lean on (voice, the Google app). They were among
+    // what 1.46 put away the night before Maps wouldn't load; until a drive with them away
+    // proves them innocent, they go only with "Real apps" switched off (Maps goes then too).
+    private static final Set<String> MAPS_MAY_NEED = new HashSet<>(Arrays.asList(
+            "com.google.android.googlequicksearchbox", "com.google.android.apps.googleassistant",
+            "com.android.hotwordenrollment.okgoogle", "com.android.hotwordenrollment.xgoogle"));
+    private static final String PUT_AWAY_KEY = "putAway.v3";
+
+    /**
+     * Puts the unused built-in apps away again (Alexa everywhere; Gmail, Drive, Photos and the
+     * Lenovo extras on kitchen screens), apart from the ones Maps might need. Once per tablet
+     * and profile; a switch to the flight deck brings the kitchen ones back.
+     */
+    static void putAwayUnused(Context c) {
+        if (!isOwner(c)) return;
+        SharedPreferences prefs = c.getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE);
+        String profile = prefs.getString("profile", "family");
+        if (profile.equals(prefs.getString(PUT_AWAY_KEY, ""))) return;
+        DevicePolicyManager dpm = c.getSystemService(DevicePolicyManager.class);
+        ComponentName admin = admin(c);
+        boolean kitchen = !"tom".equals(profile);
+        for (String p : UNUSED_EVERYWHERE) setHidden(dpm, admin, p, true);
+        for (String p : UNUSED_IN_KITCHENS) if (!MAPS_MAY_NEED.contains(p)) setHidden(dpm, admin, p, kitchen);
+        prefs.edit().putString(PUT_AWAY_KEY, profile).apply();
+    }
+
+    // ---- "Real apps (experimental)" (Settings → Extra apps; the "apps" feature) ----
+    // On: YouTube, Maps, Spotify, the Play Store... as before. Off (kitchen screens only): every
+    // one of them is put away in Android itself, so none of them runs or holds memory. Put
+    // away, not removed: each comes back as it was, signed in, when the switch is on again.
+    private static final String REAL_HIDDEN_KEY = "realAppsHidden";
+    private static final String[] REAL_EXTRAS = { "com.android.vending", "com.google.android.tts" };
+
+    /** Is "Real apps" on? (Stored with the other features; on unless switched off.) */
+    static boolean realAppsOn(SharedPreferences prefs) {
+        try {
+            JSONObject f = new JSONObject(prefs.getString("features", "{}"));
+            if (f.has("apps")) return f.getBoolean("apps");
+        } catch (Exception ignored) { }
+        return true;
+    }
+
+    /** Puts the real apps away or brings them back, to match the switch (cheap to repeat). */
+    static synchronized void applyRealApps(Context c) {
+        if (!isOwner(c)) return;
+        SharedPreferences prefs = c.getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE);
+        DevicePolicyManager dpm = c.getSystemService(DevicePolicyManager.class);
+        ComponentName admin = admin(c);
+        // (What was put away is remembered: Android no longer lists a hidden app, so it
+        // couldn't be found again to bring it back.)
+        Set<String> hidden = new HashSet<>(prefs.getStringSet(REAL_HIDDEN_KEY, new HashSet<>()));
+        boolean off = !"tom".equals(prefs.getString("profile", "family")) && !realAppsOn(prefs);
+        if (!off) {
+            if (hidden.isEmpty()) return;
+            for (String p : hidden) setHidden(dpm, admin, p, false);
+            prefs.edit().remove(REAL_HIDDEN_KEY).apply();
+            return;
+        }
+        Set<String> put = new HashSet<>(new Apps(c).allowed());
+        put.addAll(Arrays.asList(REAL_EXTRAS));
+        put.addAll(MAPS_MAY_NEED);
+        for (String p : put) if (!hidden.contains(p) && setHidden(dpm, admin, p, true)) hidden.add(p);
+        prefs.edit().putStringSet(REAL_HIDDEN_KEY, hidden).apply();
     }
 
     /** Lock-down settings, re-applied on every start (cheap and idempotent). */
@@ -74,6 +146,8 @@ final class Kiosk {
         try {
             allowApps(a);
             bringBackHidden(a);
+            putAwayUnused(a);
+            applyRealApps(a);
             // Keep the power menu, and the Home button so other apps (YouTube...) lead back here.
             dpm.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS
                     | DevicePolicyManager.LOCK_TASK_FEATURE_HOME);
@@ -168,7 +242,9 @@ final class Kiosk {
         // An ordinary tablet again: the apps 1.46 put away come back.
         for (String p : UNUSED_EVERYWHERE) setHidden(dpm, admin, p, false);
         for (String p : UNUSED_IN_KITCHENS) setHidden(dpm, admin, p, false);
-        a.getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE).edit().remove(HIDDEN_KEY).remove("unusedHidden.v1").apply();
+        SharedPreferences prefs = a.getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE);
+        for (String p : prefs.getStringSet(REAL_HIDDEN_KEY, new HashSet<>())) setHidden(dpm, admin, p, false);
+        prefs.edit().remove(HIDDEN_KEY).remove("unusedHidden.v1").remove(PUT_AWAY_KEY).remove(REAL_HIDDEN_KEY).apply();
         dpm.clearDeviceOwnerApp(a.getPackageName());
     }
 

@@ -20,6 +20,11 @@ const KITCHEN = [
       ['Notes in one tap', 'Ready-made notes, pin the important one, tick off the chores.', 'messages'],
       ['Make it yours', 'A 24-hour clock, your town, your alarm sound, how long each photo stays on Home.', 'settings'],
     ] },
+  { id: '2026-12',
+    items: [
+      ['A quicker screen', 'Apps nobody uses are put away, and YouTube or the Play Store close by themselves once you’re back here.', 'home'],
+      ['Make it faster still', 'Settings → Extra apps → Real apps: switch off YouTube, Maps, Spotify and the Play Store, and the whole screen gets quicker. Switch them on again any time.', 'settings'],
+    ] },
 ];
 const TOM = [
   { id: '2026-11',

@@ -286,8 +286,12 @@ if ($choice -eq '3') {
     Say '  Started again, with the screens it had.' 'Green'
 } else {
     $screens = if ($choice -eq '2') { 'tom' } else { 'family' }
-    $null = Adb "shell am start -n $Pkg/.MainActivity --es profile $screens$zoneArg"
+    # A new kitchen screen starts with the real apps (YouTube, Maps, the Play Store...) put away:
+    # they take most of the 2 GB. Menu > Settings > Extra apps > Real apps brings them back.
+    $realArg = if ($choice -eq '1') { ' --es realapps off' } else { '' }
+    $null = Adb "shell am start -n $Pkg/.MainActivity --es profile $screens$zoneArg$realArg"
     Say "  Started with $screens screens." 'Green'
+    if ($realArg) { Say '  Real apps (YouTube, Maps, Play Store) are off, for speed: Menu > Settings > Extra apps turns them on.' 'Green' }
 }
 
 # Is it really up? (Give it a moment to draw.) Only Tom's deck is locked to the app.

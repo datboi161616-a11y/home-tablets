@@ -514,6 +514,32 @@ public class MainActivity extends Activity {
             forgetLeftPicture();
         }
         Kiosk.enterLockTask(this);
+        // Back on the screens: the Play Store goes at once, the other real apps once the
+        // screens have been in front for a while (see closeIdleApps).
+        handler.removeCallbacks(closeIdleApps);
+        closeIdle(false);
+        handler.postDelayed(closeIdleApps, CLOSE_IDLE_AFTER_MS);
+    }
+
+    // Real apps left behind keep their memory: on 2 GB the Play Store alone held 190 MB long
+    // after it was closed, and YouTube, Maps and the Play Store together left the screens and
+    // everything else short (measured 11 Dec: 1.5 of 1.8 GB used, half a GB pushed to swap).
+    // Android closes an app here only if it is doing nothing: directions floating over the
+    // screens and music playing keep going. Kitchen screens only.
+    private static final long CLOSE_IDLE_AFTER_MS = 10 * 60 * 1000L;
+    private final Runnable closeIdleApps = () -> closeIdle(true);
+    private void closeIdle(boolean allApps) {
+        if (!inFront || "tom".equals(prefs.getString("profile", "family"))) return;
+        new Thread(() -> {
+            ActivityManager am = getSystemService(ActivityManager.class);
+            if (am == null) return;
+            java.util.List<String> pkgs = new java.util.ArrayList<>();
+            pkgs.add("com.android.vending");
+            if (allApps) pkgs.addAll(apps.allowed());
+            for (String p : pkgs) {
+                try { am.killBackgroundProcesses(p); } catch (Exception ignored) { }
+            }
+        }).start();
     }
 
     /** The picture of the screens as they are now, kept while another app is in front. */
@@ -572,6 +598,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        handler.removeCallbacks(closeIdleApps);
         takeLeftPicture();
         resumed = false;
         inFront = false;
@@ -700,6 +727,18 @@ public class MainActivity extends Activity {
         // (a gift is set up in one zone and may be unwrapped in another).
         String zone = intent.getStringExtra("timezone");
         if (zone != null && applyTimeZone(zone)) changed = true;
+        // A new kitchen screen starts with "Real apps" off (--es realapps off), see Kiosk.applyRealApps.
+        String real = intent.getStringExtra("realapps");
+        if ("on".equals(real) || "off".equals(real)) {
+            try {
+                JSONObject f = new JSONObject(prefs.getString("features", "{}"));
+                f.put("apps", "on".equals(real));
+                prefs.edit().putString("features", f.toString()).apply();
+            } catch (Exception ignored) { }
+            Kiosk.applyRealApps(this);
+            if (apps != null) apps.forget(); // (on the first start, set up a moment later)
+            changed = true;
+        }
         // Automated emulator test only: make the page's process die the way it does when
         // memory runs out, to check the app brings the screens back (--es test page-crash).
         if ("page-crash".equals(intent.getStringExtra("test"))) {
@@ -877,8 +916,18 @@ public class MainActivity extends Activity {
             prefs.edit().putString("features", f.toString()).apply();
         } catch (Exception ignored) { }
         destroyGhost();
+        if (name.equals("apps")) { applyRealAppsThenReload(); return; }
         web.loadUrl(siteUrl()); // redraw with the change
-        Toast.makeText(this, (name.equals("apps") ? "Apps screen" : "Camera") + (on ? " is now shown" : " is now hidden"), Toast.LENGTH_LONG).show();
+        Toast.makeText(this, "Camera" + (on ? " is now shown" : " is now hidden"), Toast.LENGTH_LONG).show();
+    }
+
+    /** "Real apps" changed: put them away or bring them back (off the screen's thread), then redraw. */
+    private void applyRealAppsThenReload() {
+        new Thread(() -> {
+            Kiosk.applyRealApps(this);
+            apps.forget(); // (the apps Android lists just changed)
+            runOnUiThread(() -> { if (!isDestroyed()) web.loadUrl(siteUrl()); });
+        }).start();
     }
 
     /** e.g. "131.0.6778.39". Should be 100+ for everything to look exactly right. */
@@ -1261,7 +1310,8 @@ public class MainActivity extends Activity {
                         prefs.edit().putString("features", f.toString()).apply();
                     } catch (Exception e) { done.done(false, "Couldn't save"); return; }
                     destroyGhost();
-                    web.loadUrl(siteUrl()); // redraw their screen with the change
+                    if (name.equals("apps")) applyRealAppsThenReload();
+                    else web.loadUrl(siteUrl()); // redraw their screen with the change
                     remote.sendStatus();
                     done.done(true, (name.equals("apps") ? "Apps" : "Camera") + (a.optBoolean("on") ? " switched on" : " switched off"));
                     return;
@@ -1642,6 +1692,14 @@ public class MainActivity extends Activity {
             float s = Math.max(1f, Math.min(2f, scale));
             prefs.edit().putFloat("renderScale", s).apply();
             runOnUiThread(() -> { renderScale = s; applyRenderScale(); });
+        }
+
+        /** Settings → Extra apps → Real apps (see Kiosk.applyRealApps). */
+        @JavascriptInterface
+        public boolean setRealApps(boolean on) {
+            if (isGhost) return false;
+            runOnUiThread(() -> setFeature("apps", on));
+            return true;
         }
 
         /**
