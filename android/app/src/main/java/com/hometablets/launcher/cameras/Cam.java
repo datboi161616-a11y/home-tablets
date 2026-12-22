@@ -56,6 +56,7 @@ class Cam {
 
     final String name; // "front" or "back"
     boolean record;    // save clips when something moves
+    String quality = "low"; // live-picture resolution: low / medium / high (set before open())
     Link live;         // not null: somebody is watching this camera
     private final Context context;
     private final Handler handler;
@@ -130,10 +131,21 @@ class Cam {
         return new Size(640, 480); // (every camera has it)
     }
 
+    /** Live-picture sizes to try, biggest first, for the chosen resolution. */
+    private static Size[] liveSizes(String quality) {
+        switch (quality) {
+            case "high":   return new Size[]{ new Size(1280, 720), new Size(1280, 960), new Size(1024, 768), new Size(960, 540), new Size(640, 480), new Size(640, 360) };
+            case "medium": return new Size[]{ new Size(960, 540), new Size(800, 600), new Size(1024, 576), new Size(640, 480), new Size(640, 360) };
+            default:       return new Size[]{ new Size(640, 360), new Size(640, 480) };
+        }
+    }
+
     private void begin(CameraCharacteristics about, int mine) throws Exception {
         StreamConfigurationMap sizes = about.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
         Size size = pick(sizes.getOutputSizes(MediaCodec.class), new Size(1280, 720));
-        Size look = pick(sizes.getOutputSizes(ImageFormat.YUV_420_888), new Size(640, 360));
+        // The live picture (what you watch and zoom on the page). Bigger = sharper, but more
+        // battery, heat and data; "low" is the quiet default. Clips stay at the size above.
+        Size look = pick(sizes.getOutputSizes(ImageFormat.YUV_420_888), liveSizes(quality));
         Range<Integer> rate = slowRate(about.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES));
         turn = turn(about);
         motion = new Motion();

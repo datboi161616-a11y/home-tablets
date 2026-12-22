@@ -3,23 +3,25 @@ package com.hometablets.launcher.cameras;
 import android.util.Log;
 
 import java.io.OutputStream;
-import java.util.function.BiConsumer;
 
 import javax.net.ssl.HttpsURLConnection;
 
 /**
- * Keeps one question open at the camera server: which camera should this tablet use, and is
- * anybody watching one live? The answer is "front,back" (uses the front one, somebody watches
- * the back one), "front," (nobody watches), "off," or "pending" (not allowed yet). While
- * somebody watches, it sends pictures.
+ * Keeps one question open at the camera server: which camera should this tablet use, is anybody
+ * watching one live, and at what resolution. The answer is "front,back,high" (uses the front
+ * one, somebody watches the back one, high resolution), "front,,low" (nobody watches), "off,,low"
+ * or "pending" (not allowed yet). While somebody watches, it sends pictures.
  */
 class Link extends Thread {
+    /** The server's orders: which camera to use, which (if any) is being watched, and resolution. */
+    interface Orders { void got(String which, String watch, String quality); }
+
     private final Server server;
-    private final BiConsumer<String, String> told;
+    private final Orders told;
     private byte[] picture;
     private String from;
 
-    Link(Server server, BiConsumer<String, String> told) {
+    Link(Server server, Orders told) {
         super("camera link");
         this.server = server;
         this.told = told;
@@ -30,7 +32,7 @@ class Link extends Thread {
 
     @Override
     public void run() {
-        String have = "", which = "", watch = "";
+        String have = "", which = "", watch = "", quality = "low";
         while (!isInterrupted()) {
             try {
                 byte[] jpeg = null;
@@ -53,16 +55,17 @@ class Link extends Thread {
                 if (isInterrupted()) return;
                 if (next.equals(have)) continue;
                 String[] parts = next.split(",", -1);
-                which = parts.length == 2 ? parts[0] : "off";
-                watch = parts.length == 2 ? parts[1] : "";
+                if (parts.length >= 3) { which = parts[0]; watch = parts[1]; quality = parts[2]; }
+                else if (parts.length == 2) { which = parts[0]; watch = parts[1]; quality = "low"; }
+                else { which = "off"; watch = ""; quality = "low"; } // "pending" or anything odd
                 have = next;
-                told.accept(which, watch);
+                told.got(which, watch, quality);
             } catch (InterruptedException e) {
                 return;
             } catch (Exception e) {
                 Log.w("HomeCamera", "link: " + e);
                 // No server: nobody is watching, but the camera keeps doing what it did.
-                if (!watch.isEmpty()) { watch = ""; told.accept(which, watch); }
+                if (!watch.isEmpty()) { watch = ""; told.got(which, watch, quality); }
                 have = "";
                 try { Thread.sleep(10_000); } catch (InterruptedException stop) { return; }
             }

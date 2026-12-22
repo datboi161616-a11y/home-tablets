@@ -38,13 +38,14 @@ public final class Cameras {
     private final File ready;
     private Link link;
     private Uploader uploader;
-    private String which, watched = "";
+    private String which, watched = "", quality;
     private boolean hot;
 
     public Cameras(Context app) {
         context = app;
         prefs = app.getSharedPreferences("cameras", Context.MODE_PRIVATE);
         which = prefs.getString("which", "off");
+        quality = prefs.getString("quality", "low");
         HandlerThread thread = new HandlerThread("cameras");
         // Trouble with a camera never takes the screens down with it.
         thread.setUncaughtExceptionHandler((t, e) -> { Log.e("HomeCamera", "cameras stopped", e); closeAll(); });
@@ -57,6 +58,7 @@ public final class Cameras {
         File[] broken = working.listFiles(); // cut off by a restart: can't be played
         if (broken != null) for (File f : broken) f.delete();
         cams = new Cam[] { new Cam(app, "front", working, ready, handler), new Cam(app, "back", working, ready, handler) };
+        for (Cam c : cams) c.quality = quality;
     }
 
     private void closeAll() {
@@ -74,9 +76,13 @@ public final class Cameras {
             Server server = new Server(prefs);
             uploader = new Uploader(ready, server);
             Link[] mine = new Link[1];
-            mine[0] = new Link(server, (camera, watch) -> handler.post(() -> {
+            mine[0] = new Link(server, (camera, watch, q) -> handler.post(() -> {
                 if (link != mine[0]) return; // (an answer to an earlier link)
                 if (!camera.equals(which)) prefs.edit().putString("which", which = camera).apply();
+                if (!q.equals(quality)) { // a new resolution: reopen the camera with it
+                    prefs.edit().putString("quality", quality = q).apply();
+                    for (Cam c : cams) { c.quality = q; c.close(); }
+                }
                 watched = watch;
                 arrange();
             }));

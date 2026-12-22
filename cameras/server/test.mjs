@@ -122,6 +122,16 @@ try {
   assert.equal(await set('hall', { which: 'off' }), 200);
   assert.equal(await off, 'off,');
 
+  // Resolution: a new app (X-Cam-Proto: 2) hears a third field; the page sets it; an old app still gets two
+  const V2 = { 'X-Cam-Proto': '2' };
+  const ask2 = (n, have = '') => fetch(`${base}/wait?have=${have}`, { headers: { ...Tablet(n), ...V2 } }).then((r) => r.text());
+  assert.equal(await ask2(1), 'front,,low');
+  assert.equal(await set('kitchen', { which: 'front', quality: 'high' }), 200);
+  assert.equal(await ask2(1), 'front,,high');
+  assert.equal(await ask(1), 'front,', 'an old app still gets the two-field answer');
+  assert.equal(await set('kitchen', { which: 'front', quality: 'ultra' }), 400);
+  assert.equal((await (await get('/api/cameras')).json()).find((c) => c.device === 'kitchen' && c.camera === 'front').quality, 'high');
+
   // A new name takes the footage along; one already in use is refused
   assert.equal(await set('kitchen', { name: 'hall', which: 'front' }), 409);
   assert.equal(await set('kitchen', { name: '..', which: 'front' }), 400);
@@ -141,6 +151,7 @@ try {
   assert.deepEqual(await (await get(`/api/clips/kitchen/front/${kitchenFront.days[0]}`)).json(), [now]);
   assert.ok(fs.existsSync(path.join(root, 'keep-me.txt')));
   assert.equal(await ask(2), 'off,', 'allowed tablets are kept across a restart');
+  assert.equal(await ask2(1), 'front,,high', 'the chosen resolution is kept across a restart');
   console.log('All camera server checks passed.');
 } finally {
   await stop(server);

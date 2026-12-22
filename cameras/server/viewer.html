@@ -134,6 +134,13 @@
             <option value="off">camera off</option>
           </select>
         </label>
+        <label>Resolution
+          <select id="quality" aria-label="Live picture resolution">
+            <option value="low">Low — easy on battery</option>
+            <option value="medium">Medium</option>
+            <option value="high">High — sharper, more battery &amp; data</option>
+          </select>
+        </label>
         <button id="rename">Rename this camera</button>
       </div>
     </details>
@@ -177,6 +184,7 @@ async function pickCam(c) {
   cam = c;
   [...$('cambar').children].forEach((b, i) => b.classList.toggle('pill', cams[i] === c));
   $('which').value = c.which;
+  $('quality').value = c.quality || 'low';
   $('day').replaceChildren(...[...c.days].reverse().map((d) => new Option(d, d)));
   resetZoom();
   if (wasLive) goLive(); else await pickDay();
@@ -431,6 +439,12 @@ $('which').onchange = guard(async () => {
   cams.forEach((c) => { if (c.device === cam.device) c.which = v; });
   if (!$('live').hidden) goLive();
   say(v === 'off' ? cam.device + '’s camera is off.' : cam.device + ' now watches with its ' + v + ' camera.');
+});
+$('quality').onchange = guard(async () => {
+  const q = $('quality').value;
+  await set(cam.device, { which: cam.which, quality: q });
+  cams.forEach((c) => { if (c.device === cam.device) c.quality = q; });
+  say('Resolution set to ' + q + '. It takes a few seconds to change on the tablet.');
 });
 $('rename').onclick = guard(async () => {
   const name = (prompt('New name for ' + cam.device + ' (letters, numbers, - and _)', cam.device) || '').trim();

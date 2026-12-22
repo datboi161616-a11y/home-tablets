@@ -61,6 +61,7 @@ const tabletsFile = path.join(ROOT, 'tablets.json');
 const allowed = fs.existsSync(tabletsFile) ? JSON.parse(fs.readFileSync(tabletsFile, 'utf8')) : {}; // id -> { name, key (hashed), which }
 const pending = new Map(); // id -> { key (hashed), from, seen }
 const WHICH = /^(front|back|off)$/;
+const QUAL = /^(low|medium|high)$/;
 const from = (req) => req.socket.remoteAddress;
 const keep = () => {
   fs.writeFileSync(`${tabletsFile}.new`, JSON.stringify(allowed, null, 2), { mode: 0o600 });
@@ -87,9 +88,10 @@ const waitingHere = (req) => [...pending].filter(([, p]) => p.from === from(req)
 async function setTablet(req, res, who) {
   let body = '';
   for await (const c of req) { body += c; if (body.length > 1000) return send(res, 400, 'too long'); }
-  let { name, which } = {};
-  try { ({ name, which } = JSON.parse(body)); } catch { return send(res, 400, 'bad request'); }
+  let { name, which, quality } = {};
+  try { ({ name, which, quality } = JSON.parse(body)); } catch { return send(res, 400, 'bad request'); }
   if (!WHICH.test(which)) return send(res, 400, 'bad camera');
+  if (quality !== undefined && !QUAL.test(quality)) return send(res, 400, 'bad resolution');
   const known = Object.values(allowed).find((t) => t.name === who);
   if (known) {
     if (name !== undefined && name !== who) {
@@ -99,11 +101,12 @@ async function setTablet(req, res, who) {
       known.name = name;
     }
     known.which = which;
+    if (quality !== undefined) known.quality = quality;
   } else {
     if (!waitingHere(req).includes(who)) return send(res, 404, 'That tablet isn’t waiting any more.');
     if (!DEVICE.test(name)) return send(res, 400, 'Use letters, numbers, - and _ for the name.');
     if (Object.values(allowed).some((t) => t.name === name)) return send(res, 409, 'There is already a camera with that name.');
-    allowed[who] = { name, key: pending.get(who).key, which };
+    allowed[who] = { name, key: pending.get(who).key, which, quality: quality || 'low' };
     pending.delete(who);
   }
   keep();
@@ -185,10 +188,15 @@ const tablet = (name) => {
   if (!tablets.has(name)) tablets.set(name, { seen: 0, viewers: [], waiting: new Set() });
   return tablets.get(name);
 };
-const orders = (by) => `${by.which},${by.which === 'off' ? '' : tablet(by.name).viewers.at(-1)?.camera || ''}`; // the latest viewer chooses
+// v2 apps (X-Cam-Proto: 2) also hear the resolution; older ones get the original two fields.
+const orders = (by, v2) => {
+  const cam = by.which === 'off' ? '' : tablet(by.name).viewers.at(-1)?.camera || ''; // the latest viewer chooses
+  return v2 ? `${by.which},${cam},${by.quality || 'low'}` : `${by.which},${cam}`;
+};
 
 async function wait(req, res, have) {
-  const now = () => { const s = sender(req); return s.bad ? '' : s.tablet ? orders(s.tablet) : 'pending'; };
+  const v2 = req.headers['x-cam-proto'] === '2';
+  const now = () => { const s = sender(req); return s.bad ? '' : s.tablet ? orders(s.tablet, v2) : 'pending'; };
   const s = sender(req);
   if (s.bad) return send(res, 403, 'not allowed');
   const name = s.tablet?.name || s.id, t = tablet(name);
@@ -219,7 +227,7 @@ async function picture(req, res, camera) {
     if (v.camera !== camera || v.res.writableNeedDrain) continue; // (a slow viewer skips pictures)
     v.res.write(Buffer.concat([Buffer.from(`Content-Type: image/jpeg\r\nContent-Length: ${size}\r\n\r\n`), ...parts, Buffer.from('\r\n--next\r\n')]));
   }
-  send(res, 200, orders(by));
+  send(res, 200, orders(by, req.headers['x-cam-proto'] === '2'));
 }
 
 function watch(res, [device, camera]) {
@@ -247,12 +255,13 @@ async function overview() {
   const out = await cameras();
   const on = (name) => Date.now() - (tablets.get(name)?.seen || 0) < 60000;
   const which = Object.fromEntries(Object.values(allowed).map((t) => [t.name, t.which]));
+  const quals = Object.fromEntries(Object.values(allowed).map((t) => [t.name, t.quality || 'low']));
   for (const device of Object.keys(which)) {
     for (const camera of ['front', 'back']) {
       if (!out.some((c) => c.device === device && c.camera === camera)) out.push({ device, camera, days: [] });
     }
   }
-  return out.map((c) => ({ ...c, on: on(c.device), which: which[c.device] || 'off' }))
+  return out.map((c) => ({ ...c, on: on(c.device), which: which[c.device] || 'off', quality: quals[c.device] || 'low' }))
     .sort((a, b) => a.device.localeCompare(b.device) || b.camera.localeCompare(a.camera));
 }
 
