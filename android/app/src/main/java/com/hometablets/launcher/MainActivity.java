@@ -92,7 +92,6 @@ public class MainActivity extends Activity {
     private static RemoteLink remote;
     private static MainActivity current;          // the copy that's alive and showing
     private static com.hometablets.launcher.cameras.Cameras cameras; // this tablet as a security camera (off until allowed)
-    private View cameraDot;
     final RemoteHost hostImpl = new RemoteHost();
     private String currentScreen = "";
     private Apps apps;
@@ -226,36 +225,11 @@ public class MainActivity extends Activity {
             remote.sendStatus();
         }
 
-        if (cameras == null) {
-            cameras = new com.hometablets.launcher.cameras.Cameras(getApplicationContext(), on -> {
-                MainActivity a = current;
-                if (a != null) a.showCameraDot(on);
-            });
-        }
+        if (cameras == null) cameras = new com.hometablets.launcher.cameras.Cameras(getApplicationContext());
     }
 
     /** The security camera: on while these screens are in front, except on the Camera screen, which needs the camera itself. */
     private void runCameras() { cameras.run(resumed && !"camera".equals(currentScreen)); }
-
-    /** Red dot in the top-right corner whenever a security camera is on. */
-    private void showCameraDot(boolean on) {
-        if (on && cameraDot == null) {
-            float dp = getResources().getDisplayMetrics().density;
-            GradientDrawable dot = new GradientDrawable();
-            dot.setShape(GradientDrawable.OVAL);
-            dot.setColor(0xFFFF3B30);
-            dot.setStroke(2, 0xFFFFFFFF); // (seen on any background)
-            cameraDot = new View(this);
-            cameraDot.setBackground(dot);
-            cameraDot.setElevation(8 * dp); // (above everything else here)
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams((int) (12 * dp), (int) (12 * dp), Gravity.TOP | Gravity.END);
-            lp.setMargins(0, (int) (8 * dp), (int) (8 * dp), 0);
-            root.addView(cameraDot, lp);
-        } else if (!on && cameraDot != null) {
-            root.removeView(cameraDot);
-            cameraDot = null;
-        }
-    }
 
     /** Sends the hub's requests to whichever copy of this screen is current. */
     static final class HostProxy implements RemoteLink.Host {

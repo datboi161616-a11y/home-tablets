@@ -26,7 +26,8 @@ While the internet is down, a tablet keeps up to 3 GB of clips and sends them la
   (YouTube, Maps) or the app's Camera screen is open, and carries on by itself afterwards.
 - **One camera at a time:** the TB-X606FA can't run both. Watching the other one live pauses
   the lookout for movement until you stop.
-- **Red dot:** in the top right corner whenever a camera is on, like the light on any security camera.
+- **Nothing shows on the tablet** when a camera is on: no light, no mark on the screen. The
+  camera page is the only place that says which tablets are watching.
 - **Clips:** 720p, no sound, from 5 seconds before the movement. A clip runs on while things keep moving
   (at most 5 minutes, then the next starts). `Motion.java` decides what counts as movement;
   `CHANGE` and `ENOUGH` set how sensitive it is.

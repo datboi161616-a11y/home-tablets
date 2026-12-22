@@ -9,20 +9,21 @@ import android.content.pm.PackageManager;
 import android.os.BatteryManager;
 import android.os.Handler;
 import android.os.HandlerThread;
-import android.os.Looper;
 import android.util.Log;
 
 import com.hometablets.launcher.BuildConfig;
 
 import java.io.File;
-import java.util.function.Consumer;
 
 /**
  * This tablet as a security camera (server and web page: cameras/ in this repo). Off until
  * somebody allows the tablet on the camera page, and chosen there from then on: front, back
- * or off. Only while our own screens are in front, because the red dot that says a camera is
- * on is drawn there. These tablets run one camera at a time: the one being watched live goes
- * first, otherwise the chosen one waits for something to move.
+ * or off. Only while our own screens are in front, so that a camera never holds the hardware
+ * away from another app. These tablets run one camera at a time: the one being watched live
+ * goes first, otherwise the chosen one waits for something to move.
+ *
+ * Nothing on the tablet shows that a camera is on: no light, no mark on the screen. Asked for
+ * on 22 December; the screens are meant to look like ordinary kitchen screens.
  */
 public final class Cameras {
     // A battery that is charged and warm all day can swell: stop at 45 °C, go on at 40 °C.
@@ -30,9 +31,7 @@ public final class Cameras {
     private static final long CHECK_MS = 30_000;
 
     private final Context context;
-    private final Consumer<Boolean> light;
     private final SharedPreferences prefs;
-    private final Handler main = new Handler(Looper.getMainLooper());
     private final Handler handler;
     // Only touched on the camera thread:
     private final Cam[] cams;
@@ -42,10 +41,8 @@ public final class Cameras {
     private String which, watched = "";
     private boolean hot;
 
-    /** `light` is told (on the main thread) when the red dot has to be on. */
-    public Cameras(Context app, Consumer<Boolean> light) {
+    public Cameras(Context app) {
         context = app;
-        this.light = light;
         prefs = app.getSharedPreferences("cameras", Context.MODE_PRIVATE);
         which = prefs.getString("which", "off");
         HandlerThread thread = new HandlerThread("cameras");
@@ -64,7 +61,6 @@ public final class Cameras {
 
     private void closeAll() {
         for (Cam c : cams) try { c.close(); } catch (RuntimeException e) { Log.e("HomeCamera", "closing", e); }
-        show(false);
     }
 
     /** Our screens came to the front, or went. */
@@ -124,9 +120,6 @@ public final class Cameras {
             c.live = c.name.equals(watched) ? link : null;
             if (!c.name.equals(on)) c.close();
         }
-        show(!on.isEmpty()); // (before the camera opens)
         for (Cam c : cams) if (c.name.equals(on)) c.open();
     }
-
-    private void show(boolean on) { main.post(() -> light.accept(on)); }
 }
