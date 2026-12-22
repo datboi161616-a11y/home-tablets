@@ -21,4 +21,4 @@ Invoke-Adb shell pm grant $app android.permission.CAMERA
 Invoke-Adb shell appops set $app SYSTEM_ALERT_WINDOW allow
 Invoke-Adb shell dumpsys deviceidle whitelist "+$app"
 Invoke-Adb shell am start -n "$app/.SetupActivity" --es name $Name --es server $Server --es key $Key --es fingerprint $Fingerprint --es which $Cameras
-Write-Host "On the tablet, tap Start recording. Video goes to $Server"
+Write-Host "On the tablet, tap Turn the camera on. Video goes to $Server"

@@ -2,13 +2,25 @@ package com.hometablets.cameras;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.ImageFormat;
+import android.graphics.Matrix;
+import android.graphics.Rect;
+import android.graphics.YuvImage;
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCaptureSession;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraDevice;
 import android.hardware.camera2.CameraManager;
 import android.hardware.camera2.CaptureRequest;
-import android.media.MediaRecorder;
+import android.hardware.camera2.params.StreamConfigurationMap;
+import android.media.Image;
+import android.media.ImageReader;
+import android.media.MediaCodec;
+import android.media.MediaCodecInfo;
+import android.media.MediaFormat;
+import android.media.MediaMuxer;
 import android.os.Handler;
 import android.util.Log;
 import android.util.Range;
@@ -16,36 +28,58 @@ import android.util.Size;
 import android.view.Surface;
 import android.view.WindowManager;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.nio.ByteBuffer;
+import java.util.ArrayDeque;
 import java.util.Arrays;
-import java.util.Collections;
 
 /**
- * One camera, recording into clips of about a minute with no gap between them. A finished clip
- * moves to the "ready" folder, where the Uploader finds it. No sound is recorded.
+ * One camera. While it is open, the last seconds of video are kept in memory; when something
+ * moves they go into a clip together with the minute that follows. A finished clip moves to
+ * the "ready" folder, where the Uploader finds it. No sound is recorded.
  * Everything here runs on the service's camera thread.
  */
 class Cam {
     private static final String TAG = "HomeCamera";
-    private static final int BITS_PER_SECOND = 1_000_000;
-    private static final long CLIP_BYTES = BITS_PER_SECOND / 8 * 60; // a minute; longer when little moves
-    private static final long STALL_MS = 60_000;
+    private static final int BITS_PER_SECOND = 1_500_000;
+    private static final long BEFORE_US = 5_000_000;             // kept from before the movement
+    private static final long CLIP_US = 60_000_000;              // a clip's length...
+    private static final long QUIET_US = 10_000_000;             // ...or longer: until this long after the last movement
+    private static final long LONGEST_US = 5 * 60_000_000L;      // then a new clip follows
+    private static final long LOOK_MS = 400, LIVE_MS = 200, STALL_MS = 60_000;
 
     interface Failed { void failed(Cam cam, boolean tooManyCameras); }
 
+    private static class Frame {
+        final byte[] data; final long time; final boolean key;
+        Frame(byte[] data, long time, boolean key) { this.data = data; this.time = time; this.key = key; }
+    }
+
     final String name; // "front" or "back"
     long openedAt;
+    boolean record;    // save clips when something moves
+    Live live;         // not null: somebody is watching this camera
     private final Context context;
     private final Handler handler;
     private final Failed failed;
     private final File working, ready;
 
     private CameraDevice device;
-    private MediaRecorder recorder;
-    private boolean busy, recording;
-    private File file, nextFile;
-    private long clipStart, lastSize, lastGrowth;
-    private int attempt; // callbacks of an earlier attempt are ignored
+    private MediaCodec encoder;
+    private Surface encoderInput;
+    private ImageReader small;
+    private boolean open;
+    private int turn, attempt; // callbacks of an earlier attempt are ignored
+    private long lastFrameAt, lastLook, lastLive;
+
+    private Motion motion;
+    private MediaFormat format;
+    private final ArrayDeque<Frame> recent = new ArrayDeque<>();
+    private MediaMuxer clip;
+    private File clipFile;
+    private int track;
+    private long clipFrom, clipStartedMs, lastMoved;
 
     Cam(Context context, String name, File working, File ready, Handler handler, Failed failed) {
         this.context = context;
@@ -56,14 +90,14 @@ class Cam {
         this.failed = failed;
     }
 
-    boolean isOpen() { return busy; }
-    boolean isRecording() { return recording; }
+    boolean isOpen() { return open; }
+    boolean isSaving() { return clip != null; }
 
     @SuppressLint("MissingPermission") // (the service checks it first)
     void open() {
-        if (busy) return;
-        busy = true;
-        openedAt = System.currentTimeMillis();
+        if (open) return;
+        open = true;
+        openedAt = lastFrameAt = System.currentTimeMillis();
         final int mine = ++attempt;
         try {
             CameraManager cm = context.getSystemService(CameraManager.class);
@@ -74,7 +108,7 @@ class Cam {
                 @Override public void onOpened(CameraDevice d) {
                     if (mine != attempt) { d.close(); return; }
                     device = d;
-                    try { record(about, mine); } catch (Exception e) { fail("could not record: " + e, false); }
+                    try { begin(about, mine); } catch (Exception e) { fail("could not start: " + e, false); }
                 }
                 @Override public void onDisconnected(CameraDevice d) {
                     d.close();
@@ -101,41 +135,65 @@ class Cam {
         return null;
     }
 
-    private void record(CameraCharacteristics about, int mine) throws Exception {
-        Size[] sizes = about.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP).getOutputSizes(MediaRecorder.class);
-        Size size = new Size(1280, 720);
-        if (!Arrays.asList(sizes).contains(size)) size = new Size(640, 480);
+    private static Size pick(Size[] offered, Size... liked) {
+        for (Size s : liked) if (Arrays.asList(offered).contains(s)) return s;
+        return new Size(640, 480); // (every camera has it)
+    }
+
+    private void begin(CameraCharacteristics about, int mine) throws Exception {
+        StreamConfigurationMap sizes = about.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+        Size size = pick(sizes.getOutputSizes(MediaCodec.class), new Size(1280, 720));
+        Size look = pick(sizes.getOutputSizes(ImageFormat.YUV_420_888), new Size(640, 360));
         Range<Integer> rate = slowRate(about.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES));
+        turn = turn(about);
+        motion = new Motion();
 
-        MediaRecorder r = recorder = new MediaRecorder();
-        r.setVideoSource(MediaRecorder.VideoSource.SURFACE);
-        r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
-        r.setVideoEncoder(MediaRecorder.VideoEncoder.H264);
-        r.setVideoSize(size.getWidth(), size.getHeight());
-        r.setVideoFrameRate(rate.getUpper());
-        r.setVideoEncodingBitRate(BITS_PER_SECOND);
-        r.setOrientationHint(turn(about));
-        r.setMaxFileSize(CLIP_BYTES);
-        file = newFile();
-        r.setOutputFile(file);
-        r.setOnInfoListener((x, what, extra) -> { if (mine == attempt) nextClip(what); });
-        r.setOnErrorListener((x, what, extra) -> { if (mine == attempt) fail("recorder error " + what, false); });
-        r.prepare();
+        MediaFormat f = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, size.getWidth(), size.getHeight());
+        f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
+        f.setInteger(MediaFormat.KEY_BIT_RATE, BITS_PER_SECOND);
+        f.setInteger(MediaFormat.KEY_FRAME_RATE, rate.getUpper());
+        f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1); // a clip can begin only at one of these
+        encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
+        encoder.setCallback(new MediaCodec.Callback() {
+            @Override public void onInputBufferAvailable(MediaCodec c, int index) { }
+            @Override public void onOutputFormatChanged(MediaCodec c, MediaFormat now) { if (mine == attempt) format = now; }
+            @Override public void onOutputBufferAvailable(MediaCodec c, int index, MediaCodec.BufferInfo info) {
+                if (mine != attempt) return;
+                byte[] data = new byte[info.size];
+                ByteBuffer buf = c.getOutputBuffer(index);
+                buf.position(info.offset);
+                buf.get(data);
+                c.releaseOutputBuffer(index, false);
+                if ((info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) return; // (it is in the format too)
+                try {
+                    frame(new Frame(data, info.presentationTimeUs, (info.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0));
+                } catch (Exception e) {
+                    fail("could not save: " + e, false);
+                }
+            }
+            @Override public void onError(MediaCodec c, MediaCodec.CodecException e) { if (mine == attempt) fail("encoder: " + e, false); }
+        }, handler);
+        encoder.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+        encoderInput = encoder.createInputSurface();
+        encoder.start();
 
-        Surface surface = r.getSurface();
-        device.createCaptureSession(Collections.singletonList(surface), new CameraCaptureSession.StateCallback() {
+        small = ImageReader.newInstance(look.getWidth(), look.getHeight(), ImageFormat.YUV_420_888, 2);
+        small.setOnImageAvailableListener(r -> {
+            if (mine != attempt) return;
+            try (Image image = r.acquireLatestImage()) { if (image != null) look(image); }
+            catch (IllegalStateException e) { Log.w(TAG, name + ": picture skipped: " + e); }
+        }, handler);
+
+        device.createCaptureSession(Arrays.asList(encoderInput, small.getSurface()), new CameraCaptureSession.StateCallback() {
             @Override public void onConfigured(CameraCaptureSession session) {
                 if (mine != attempt) return;
                 try {
                     CaptureRequest.Builder b = device.createCaptureRequest(CameraDevice.TEMPLATE_RECORD);
-                    b.addTarget(surface);
+                    b.addTarget(encoderInput);
+                    b.addTarget(small.getSurface());
                     b.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, rate);
                     session.setRepeatingRequest(b.build(), null, handler);
-                    r.start();
-                    clipStart = lastGrowth = System.currentTimeMillis();
-                    lastSize = 0;
-                    recording = true;
-                    Log.i(TAG, name + ": recording");
+                    Log.i(TAG, name + ": on");
                 } catch (Exception e) {
                     fail("could not start: " + e, false);
                 }
@@ -157,7 +215,7 @@ class Cam {
         return best != null ? best : all[0];
     }
 
-    /** How far players must turn the picture for the way the tablet stands when recording starts. */
+    /** How far the picture must be turned for the way the tablet stands when the camera opens. */
     @SuppressWarnings("deprecation")
     private int turn(CameraCharacteristics about) {
         int[] degrees = { 0, 90, 180, 270 };
@@ -166,39 +224,131 @@ class Cam {
         return name.equals("front") ? (sensor + screen) % 360 : (sensor - screen + 360) % 360;
     }
 
-    private File newFile() { return new File(working, name + "-" + System.nanoTime() + ".mp4"); }
+    // ---- video: the last seconds in memory, and the clip being written ----
 
-    // The recorder moves to the next file by itself; it only has to be told which in time.
-    private void nextClip(int what) {
-        if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_APPROACHING) {
-            try {
-                nextFile = newFile();
-                recorder.setNextOutputFile(nextFile);
-            } catch (Exception e) {
-                fail("no next clip: " + e, false);
+    private void frame(Frame f) throws Exception {
+        lastFrameAt = System.currentTimeMillis();
+        recent.add(f);
+        dropOld();
+        if (clip == null) return;
+        write(f);
+        long length = f.time - clipFrom;
+        boolean quiet = f.time - lastMoved > QUIET_US;
+        if ((length > CLIP_US && quiet) || length > LONGEST_US) endClip();
+    }
+
+    /** Drops whole groups (a key frame and what builds on it) while the rest still reaches back far enough. */
+    private void dropOld() {
+        long newest = recent.getLast().time;
+        while (true) {
+            int count = 0;
+            long nextKey = -1;
+            for (Frame f : recent) {
+                if (count > 0 && f.key) { nextKey = f.time; break; }
+                count++;
             }
-        } else if (what == MediaRecorder.MEDIA_RECORDER_INFO_NEXT_OUTPUT_FILE_STARTED) {
-            finish(file);
-            file = nextFile;
-            nextFile = null;
-            clipStart = lastGrowth = System.currentTimeMillis();
-            lastSize = 0;
-        } else if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED) {
-            fail("clip ended without a next one", false);
+            if (nextKey < 0 || newest - nextKey < BEFORE_US) return;
+            for (int i = 0; i < count; i++) recent.remove();
         }
     }
 
-    private void finish(File f) {
-        if (!f.renameTo(new File(ready, name + "_" + clipStart + ".mp4"))) Log.w(TAG, name + ": clip not kept");
+    private void startClip() throws Exception {
+        while (!recent.isEmpty() && !recent.getFirst().key) recent.remove();
+        if (format == null || recent.isEmpty()) return;
+        clipFile = new File(working, name + "-" + System.nanoTime() + ".mp4");
+        clip = new MediaMuxer(clipFile.getPath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+        clip.setOrientationHint(turn);
+        track = clip.addTrack(format);
+        clip.start();
+        clipFrom = recent.getFirst().time;
+        clipStartedMs = System.currentTimeMillis() - (recent.getLast().time - clipFrom) / 1000;
+        for (Frame f : recent) write(f);
+        Log.i(TAG, name + ": something moved, saving");
     }
 
-    /** Called now and then: a camera that says it records but writes nothing is started again. */
-    void check() {
-        if (!busy) { open(); return; }
+    private void write(Frame f) {
+        MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+        info.set(0, f.data.length, f.time - clipFrom, f.key ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0);
+        clip.writeSampleData(track, ByteBuffer.wrap(f.data), info);
+    }
+
+    private void endClip() {
+        if (clip == null) return;
+        MediaMuxer done = clip;
+        clip = null;
+        try {
+            done.stop();
+            if (!clipFile.renameTo(new File(ready, name + "_" + clipStartedMs + ".mp4"))) Log.w(TAG, name + ": clip not kept");
+        } catch (RuntimeException e) {
+            Log.w(TAG, name + ": clip lost: " + e);
+        }
+        done.release();
+        clipFile.delete(); // (already moved if it was good)
+    }
+
+    // ---- small pictures: has something moved, and live view ----
+
+    private void look(Image image) {
         long now = System.currentTimeMillis();
-        long size = file == null ? 0 : file.length();
-        if (recording && size != lastSize) { lastSize = size; lastGrowth = now; }
-        if (now - (recording ? lastGrowth : openedAt) > STALL_MS) fail("nothing recorded for a minute", false);
+        if (record && now - lastLook >= LOOK_MS) {
+            lastLook = now;
+            if (motion.moved(squares(image)) && !recent.isEmpty()) {
+                lastMoved = recent.getLast().time;
+                if (clip == null) try { startClip(); } catch (Exception e) { fail("no clip: " + e, false); return; }
+            }
+        }
+        if (live != null && now - lastLive >= LIVE_MS) {
+            lastLive = now;
+            live.offer(name, jpeg(image));
+        }
+    }
+
+    private static float[] squares(Image image) {
+        Image.Plane plane = image.getPlanes()[0]; // brightness only
+        ByteBuffer buf = plane.getBuffer();
+        int row = plane.getRowStride(), w = image.getWidth(), h = image.getHeight();
+        float[] sum = new float[Motion.SQUARES];
+        int[] count = new int[Motion.SQUARES];
+        for (int y = 0; y < h; y += 4) {
+            for (int x = 0; x < w; x += 4) {
+                int i = y * Motion.DOWN / h * Motion.ACROSS + x * Motion.ACROSS / w;
+                sum[i] += buf.get(y * row + x) & 255;
+                count[i]++;
+            }
+        }
+        for (int i = 0; i < sum.length; i++) sum[i] /= count[i];
+        return sum;
+    }
+
+    private byte[] jpeg(Image image) {
+        int w = image.getWidth(), h = image.getHeight();
+        byte[] nv21 = new byte[w * h * 3 / 2];
+        Image.Plane[] p = image.getPlanes();
+        ByteBuffer y = p[0].getBuffer(), u = p[1].getBuffer(), v = p[2].getBuffer();
+        for (int r = 0; r < h; r++) { y.position(r * p[0].getRowStride()); y.get(nv21, r * w, w); }
+        int at = w * h;
+        for (int r = 0; r < h / 2; r++) {
+            for (int c = 0; c < w / 2; c++) {
+                nv21[at++] = v.get(r * p[2].getRowStride() + c * p[2].getPixelStride());
+                nv21[at++] = u.get(r * p[1].getRowStride() + c * p[1].getPixelStride());
+            }
+        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream(60_000);
+        new YuvImage(nv21, ImageFormat.NV21, w, h, null).compressToJpeg(new Rect(0, 0, w, h), 70, out);
+        if (turn == 0) return out.toByteArray();
+        Bitmap b = BitmapFactory.decodeByteArray(out.toByteArray(), 0, out.size());
+        Matrix m = new Matrix();
+        m.postRotate(turn);
+        out.reset();
+        Bitmap.createBitmap(b, 0, 0, w, h, m, false).compress(Bitmap.CompressFormat.JPEG, 70, out);
+        return out.toByteArray();
+    }
+
+    // ---- ending ----
+
+    /** Called now and then: a camera that is open but gives nothing is closed, to be opened again. */
+    void check() {
+        if (open && System.currentTimeMillis() - lastFrameAt > STALL_MS) fail("no picture for a minute", false);
     }
 
     private void fail(String why, boolean tooManyCameras) {
@@ -209,20 +359,13 @@ class Cam {
 
     void close() {
         attempt++;
-        boolean was = recording;
-        busy = recording = false;
-        if (recorder != null) {
-            try {
-                if (was) { recorder.stop(); finish(file); }
-            } catch (RuntimeException e) {
-                Log.w(TAG, name + ": last clip lost"); // (stopped before a single picture)
-            }
-            recorder.release();
-            recorder = null;
-        }
+        open = false;
+        endClip();
         if (device != null) { device.close(); device = null; }
-        if (file != null) file.delete(); // (already moved if it was good)
-        if (nextFile != null) nextFile.delete();
-        file = nextFile = null;
+        if (encoder != null) { encoder.release(); encoder = null; }
+        if (encoderInput != null) { encoderInput.release(); encoderInput = null; }
+        if (small != null) { small.close(); small = null; }
+        recent.clear();
+        format = null;
     }
 }

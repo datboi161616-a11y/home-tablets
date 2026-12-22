@@ -106,6 +106,59 @@ async function login(req, res) {
   send(res, 200, 'ok', { 'Set-Cookie': `homecam=${session}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${tls ? '; Secure' : ''}` });
 }
 
+// ---- Live view ----
+// Each tablet keeps one question open: "does anybody want to watch?" (GET /device/<name>/wait).
+// When somebody does, it sends pictures (PUT /live/<name>/<camera>) and they are passed on to
+// the viewers; every answer says which camera is wanted now, so it stops when nobody looks.
+const tablets = new Map(); // name -> { seen, viewers: [{ camera, res }], waiting: Set of functions }
+const tablet = (name) => {
+  if (!tablets.has(name)) tablets.set(name, { seen: 0, viewers: [], waiting: new Set() });
+  return tablets.get(name);
+};
+const wanted = (t) => t.viewers.at(-1)?.camera || ''; // the latest viewer chooses
+
+async function wait(req, res, device, now) {
+  if (!same(req.headers['x-key'] || '', config.uploadKey)) return send(res, 403, 'wrong key');
+  if (!DEVICE.test(device)) return send(res, 400, 'bad name');
+  const t = tablet(device);
+  t.seen = Date.now();
+  if (!wanted(t) && !now) {
+    await new Promise((done) => {
+      const end = () => { clearTimeout(timer); t.waiting.delete(end); done(); };
+      const timer = setTimeout(end, 25000);
+      t.waiting.add(end);
+      res.on('close', end);
+    });
+    t.seen = Date.now();
+  }
+  if (!res.destroyed) send(res, 200, wanted(t));
+}
+
+async function picture(req, res, [device, camera]) {
+  if (!same(req.headers['x-key'] || '', config.uploadKey)) return send(res, 403, 'wrong key');
+  if (!DEVICE.test(device) || !CAMERA.test(camera)) return send(res, 400, 'bad name');
+  const parts = [];
+  let size = 0;
+  for await (const c of req) { size += c.length; if (size > 1e6) return send(res, 413, 'too big'); parts.push(c); }
+  const t = tablet(device);
+  t.seen = Date.now();
+  for (const v of t.viewers) {
+    if (v.camera !== camera || v.res.writableNeedDrain) continue; // (a slow viewer skips pictures)
+    v.res.write(Buffer.concat([Buffer.from(`Content-Type: image/jpeg\r\nContent-Length: ${size}\r\n\r\n`), ...parts, Buffer.from('\r\n--next\r\n')]));
+  }
+  send(res, 200, wanted(t));
+}
+
+function watch(res, [device, camera]) {
+  if (!DEVICE.test(device) || !CAMERA.test(camera)) return send(res, 400, 'bad name');
+  const t = tablet(device), viewer = { camera, res };
+  res.writeHead(200, { 'Content-Type': 'multipart/x-mixed-replace; boundary=next', 'Cache-Control': 'no-store' });
+  res.write('--next\r\n');
+  t.viewers.push(viewer);
+  res.on('close', () => { t.viewers.splice(t.viewers.indexOf(viewer), 1); });
+  for (const go of [...t.waiting]) go();
+}
+
 async function cameras() {
   const out = [];
   for (const device of await list(ROOT, DEVICE)) {
@@ -116,11 +169,26 @@ async function cameras() {
   return out;
 }
 
+/** The cameras with footage, and both cameras of every tablet that is on now. */
+async function overview() {
+  const out = await cameras();
+  const on = (name) => Date.now() - (tablets.get(name)?.seen || 0) < 60000;
+  for (const device of tablets.keys()) {
+    for (const camera of ['front', 'back']) {
+      if (on(device) && !out.some((c) => c.device === device && c.camera === camera)) out.push({ device, camera, days: [] });
+    }
+  }
+  return out.map((c) => ({ ...c, on: on(c.device) }))
+    .sort((a, b) => a.device.localeCompare(b.device) || b.camera.localeCompare(a.camera));
+}
+
 const answer = async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x');
     const [, what, ...rest] = url.pathname.split('/').map(decodeURIComponent);
     if (req.method === 'PUT' && what === 'upload' && rest.length === 3) return await upload(req, res, rest);
+    if (req.method === 'PUT' && what === 'live' && rest.length === 2) return await picture(req, res, rest);
+    if (req.method === 'GET' && what === 'device' && rest.length === 2 && rest[1] === 'wait') return await wait(req, res, rest[0], url.searchParams.has('now'));
     if (req.method === 'POST' && what === 'login') return await login(req, res);
     if (req.method !== 'GET') return send(res, 405, 'no');
     if (url.pathname === '/') return send(res, 200, await fsp.readFile(PAGE, 'utf8'), { 'Content-Type': 'text/html; charset=utf-8' });
@@ -128,12 +196,13 @@ const answer = async (req, res) => {
     // Everything below shows footage: signed in only.
     const cookie = /(?:^|;\s*)homecam=([^;]*)/.exec(req.headers.cookie || '');
     if (!cookie || !same(cookie[1], session)) return send(res, 401, 'sign in');
-    if (url.pathname === '/api/cameras') return send(res, 200, await cameras());
+    if (url.pathname === '/api/cameras') return send(res, 200, await overview());
     if (what === 'api' && rest[0] === 'clips' && rest.length === 4) {
       const [, device, camera, day] = rest;
       if (!DEVICE.test(device) || !CAMERA.test(camera) || !DAY.test(day)) return send(res, 400, 'bad name');
       return send(res, 200, (await list(path.join(ROOT, device, camera, day), CLIP)).map((n) => parseInt(n, 10)));
     }
+    if (what === 'live' && rest.length === 2) return watch(res, rest);
     if (what === 'video' && rest.length === 3) return await video(req, res, rest);
     send(res, 404, 'not found');
   } catch (err) {

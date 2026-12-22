@@ -1,0 +1,81 @@
+package com.hometablets.cameras;
+
+import android.content.SharedPreferences;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URL;
+import java.security.MessageDigest;
+import java.security.cert.CertificateException;
+import java.security.cert.X509Certificate;
+
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLSocketFactory;
+import javax.net.ssl.TrustManager;
+import javax.net.ssl.X509TrustManager;
+
+/** Requests to the camera server, and only to it. */
+class Server {
+    final String name;
+    private final String address, key;
+    private final SSLSocketFactory tls;
+
+    Server(SharedPreferences prefs) throws Exception {
+        name = prefs.getString("name", "");
+        address = prefs.getString("server", "");
+        key = prefs.getString("key", "");
+        tls = only(prefs.getString("fingerprint", ""));
+    }
+
+    HttpsURLConnection open(String path) throws IOException {
+        HttpsURLConnection c = (HttpsURLConnection) new URL(address + path).openConnection();
+        c.setSSLSocketFactory(tls);
+        c.setHostnameVerifier((host, session) -> true); // (the exact certificate was checked instead)
+        c.setRequestProperty("X-Key", key);
+        c.setConnectTimeout(10_000);
+        c.setReadTimeout(40_000); // (a question about live view stays open for 25 s)
+        return c;
+    }
+
+    HttpsURLConnection put(String path, long length) throws IOException {
+        HttpsURLConnection c = open(path);
+        c.setRequestMethod("PUT");
+        c.setDoOutput(true);
+        c.setFixedLengthStreamingMode(length);
+        return c;
+    }
+
+    /** The answer's text; reading it to the end lets the connection be used again. */
+    static String answer(HttpsURLConnection c) throws IOException {
+        if (c.getResponseCode() >= 300) throw new IOException("the server said no (" + c.getResponseCode() + ")");
+        try (InputStream in = c.getInputStream()) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[1024];
+            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+            return out.toString("UTF-8");
+        }
+    }
+
+    /**
+     * The server has an address but no name, so no public certificate. It makes its own, and
+     * this trusts exactly that one (its SHA-256 fingerprint) and nothing else.
+     */
+    private static SSLSocketFactory only(String fingerprint) throws Exception {
+        String want = fingerprint.replaceAll("[^0-9A-Fa-f]", "").toLowerCase(java.util.Locale.ROOT);
+        SSLContext tls = SSLContext.getInstance("TLS");
+        tls.init(null, new TrustManager[] { new X509TrustManager() {
+            @Override public void checkClientTrusted(X509Certificate[] chain, String type) throws CertificateException { throw new CertificateException(); }
+            @Override public void checkServerTrusted(X509Certificate[] chain, String type) throws CertificateException {
+                StringBuilder got = new StringBuilder();
+                try {
+                    for (byte b : MessageDigest.getInstance("SHA-256").digest(chain[0].getEncoded())) got.append(String.format("%02x", b));
+                } catch (java.security.NoSuchAlgorithmException e) { throw new CertificateException(e); }
+                if (!got.toString().equals(want)) throw new CertificateException("not our server");
+            }
+            @Override public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
+        } }, null);
+        return tls.getSocketFactory();
+    }
+}

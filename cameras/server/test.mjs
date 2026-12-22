@@ -53,8 +53,8 @@ try {
   const get = (u, headers = {}) => fetch(base + u, { headers: { Cookie, ...headers } });
 
   const cams = await (await get('/api/cameras')).json();
-  assert.deepEqual(cams.map((c) => c.camera), ['back', 'front']);
-  assert.deepEqual(await (await get(`/api/clips/kitchen/front/${cams[1].days[0]}`)).json(), [now]);
+  assert.deepEqual(cams.map((c) => c.camera), ['front', 'back']);
+  assert.deepEqual(await (await get(`/api/clips/kitchen/front/${cams[0].days[0]}`)).json(), [now]);
   assert.deepEqual(Buffer.from(await (await get(`/video/kitchen/front/${now}.mp4`)).arrayBuffer()), clip);
   const mid = await get(`/video/kitchen/front/${now}.mp4`, { Range: 'bytes=100-199' });
   assert.equal(mid.status, 206);
@@ -64,16 +64,39 @@ try {
   assert.equal((await get(`/video/kitchen/front/${now}.mp4`, { Range: 'bytes=9999-' })).status, 416);
   assert.equal((await get('/video/%/front/x')).status, 400);
 
+  // Live: a waiting tablet hears about the viewer at once, its picture arrives, and it is told to stop
+  const Key = { 'X-Key': config.uploadKey };
+  assert.equal((await fetch(`${base}/device/hall/wait?now`)).status, 403);
+  assert.equal((await fetch(`${base}/live/hall/back`)).status, 401);
+  assert.equal(await (await fetch(`${base}/device/hall/wait?now`, { headers: Key })).text(), '');
+  const asked = fetch(`${base}/device/hall/wait`, { headers: Key }).then((r) => r.text());
+  await new Promise((r) => setTimeout(r, 200));
+  const leave = new AbortController();
+  const t0 = Date.now();
+  const stream = (await fetch(`${base}/live/hall/back`, { headers: { Cookie }, signal: leave.signal })).body.getReader();
+  assert.equal(await asked, 'back');
+  assert.ok(Date.now() - t0 < 1000);
+  const show = (camera, text) => fetch(`${base}/live/hall/${camera}`, { method: 'PUT', headers: Key, body: text }).then((r) => r.text());
+  assert.equal(await show('front', 'WRONG'), 'back');
+  assert.equal(await show('back', 'PICTURE'), 'back');
+  let got = '';
+  while (!got.includes('PICTURE')) got += Buffer.from((await stream.read()).value).toString();
+  assert.ok(!got.includes('WRONG'));
+  assert.deepEqual((await (await get('/api/cameras')).json()).filter((c) => c.device === 'hall').map((c) => [c.camera, c.on]), [['front', true], ['back', true]]);
+  leave.abort();
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(await show('back', 'LATE'), '');
+
   // A full disk: clips go, oldest first, only until there is room; other files stay
   const { bavail, bsize } = fs.statfsSync(root);
   await stop(server);
   fs.writeFileSync(path.join(root, 'keep-me.txt'), 'x');
   fs.writeFileSync(path.join(root, 'config.json'), JSON.stringify({ ...config, minFreeGB: (bavail * bsize - 150e6) / 1e9 }));
-  const big = path.join(root, 'kitchen', 'back', cams[0].days[0], `${old}.mp4`);
+  const big = path.join(root, 'kitchen', 'back', cams[1].days[0], `${old}.mp4`);
   fs.writeFileSync(big, Buffer.alloc(400e6, 1)); // deleting this one alone makes the room
   server = await boot();
   assert.ok(!fs.existsSync(big));
-  assert.deepEqual(await (await get(`/api/clips/kitchen/front/${cams[1].days[0]}`)).json(), [now]);
+  assert.deepEqual(await (await get(`/api/clips/kitchen/front/${cams[0].days[0]}`)).json(), [now]);
   assert.ok(fs.existsSync(path.join(root, 'keep-me.txt')));
   console.log('All camera server checks passed.');
 } finally {

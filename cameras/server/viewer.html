@@ -11,7 +11,7 @@
   button,select,input{font:inherit;color:inherit;background:#232932;border:1px solid #3a434f;border-radius:8px;padding:10px 14px}
   button{cursor:pointer}
   button.on{background:#2f6fed;border-color:#2f6fed}
-  video{width:100%;aspect-ratio:16/9;background:#000;border-radius:10px;display:block}
+  video,#live{width:100%;object-fit:contain;aspect-ratio:16/9;background:#000;border-radius:10px;display:block}
   #clips{display:flex;flex-wrap:wrap;gap:6px;max-height:260px;overflow:auto}
   #clips button{padding:6px 10px;font-size:14px;font-variant-numeric:tabular-nums}
   #said{color:#a9b4c2;min-height:1.4em}
@@ -26,7 +26,9 @@
   <div id="app" hidden>
     <div id="cams" class="row"></div>
     <video id="video" controls muted playsinline></video>
+    <img id="live" alt="Live picture" hidden>
     <div class="row">
+      <button id="golive">● Live</button>
       <select id="day" aria-label="Day"></select>
       <button id="prev">‹ Earlier</button>
       <button id="next">Later ›</button>
@@ -52,11 +54,13 @@ const guard = (fn) => (...a) => fn(...a).catch((e) => say(e.message));
 const start = guard(async () => {
   cams = await get('/api/cameras');
   $('login').hidden = true; $('app').hidden = false;
-  if (!cams.length) return say('No footage yet. It appears about a minute after a tablet starts recording.');
+  if (!cams.length) return say('No tablet has connected yet.');
   await pickCam(cams.find((c) => cam && c.device === cam.device && c.camera === cam.camera) || cams[0]);
 });
 
 async function pickCam(c) {
+  const wasLive = !$('live').hidden;
+  stopLive();
   cam = c;
   $('cams').replaceChildren(...cams.map((x) => {
     const b = document.createElement('button');
@@ -66,8 +70,32 @@ async function pickCam(c) {
     return b;
   }));
   $('day').replaceChildren(...[...c.days].reverse().map((d) => new Option(d, d)));
-  await pickDay();
+  if (wasLive) goLive(); else await pickDay();
 }
+
+// Live: a stream of pictures. Leaving it (or the page) closes the stream, and the tablet stops sending.
+const NOTHING = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+let liveWait = 0;
+function goLive() {
+  if (!cam) return;
+  $('video').pause();
+  $('video').hidden = true; $('live').hidden = false; $('golive').className = 'on';
+  if (!cam.on) return say(`${cam.device} isn’t connected right now.`);
+  say(`Connecting to ${cam.device}…`);
+  const img = $('live');
+  img.onload = () => { clearInterval(liveWait); say(`Live: ${cam.device}, ${cam.camera} camera`); };
+  img.onerror = () => say('The live picture stopped. Press Live to try again.');
+  img.src = `/live/${cam.device}/${cam.camera}?${Date.now()}`;
+  clearInterval(liveWait); // (not every browser says when the first picture is in)
+  liveWait = setInterval(() => { if (img.naturalWidth > 1) img.onload(); }, 500);
+}
+function stopLive() {
+  clearInterval(liveWait);
+  $('live').onload = $('live').onerror = null;
+  $('live').src = NOTHING;
+  $('live').hidden = true; $('video').hidden = false; $('golive').className = '';
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden && !$('live').hidden) { stopLive(); say('Live stopped while the page was hidden.'); } });
 
 // False when another camera or day was picked while this list was on its way.
 async function loadClips() {
@@ -86,7 +114,8 @@ async function loadClips() {
 async function pickDay() { if (await loadClips()) play(clips.length - 1); }
 
 function play(i) {
-  if (!clips[i]) return say('No footage that day.');
+  stopLive();
+  if (!clips[i]) return say(cam.days.length ? 'No clips that day.' : 'No clips yet. One is saved when something moves.');
   at = i;
   [...$('clips').children].forEach((b, n) => { b.className = n === i ? 'on' : ''; });
   $('clips').children[i].scrollIntoView({ block: 'nearest' });
@@ -103,14 +132,15 @@ const later = guard(async () => {
   if (clips[at + 1]) return play(at + 1);
   if (clips[at]) $('clips').children[at].className = 'on';
   say('That is the newest clip so far. The next one starts by itself.');
-  waiting = setTimeout(() => { if ($('video').ended) later(); }, 10000);
+  waiting = setTimeout(() => { if ($('video').ended && $('live').hidden) later(); }, 10000);
 });
 $('video').onended = later;
 $('video').onerror = () => say('That clip can’t be played.');
 $('next').onclick = later;
 $('prev').onclick = () => { if (at > 0) play(at - 1); };
 $('day').onchange = guard(pickDay);
-$('newest').onclick = start;
+$('newest').onclick = () => { stopLive(); start(); };
+$('golive').onclick = () => { if ($('live').hidden) goLive(); else { stopLive(); say(''); } };
 $('login').onsubmit = guard(async (e) => {
   e.preventDefault();
   const r = await fetch('/login', { method: 'POST', body: $('password').value });

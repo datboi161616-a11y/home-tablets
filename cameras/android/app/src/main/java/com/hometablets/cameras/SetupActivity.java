@@ -102,7 +102,7 @@ public class SetupActivity extends Activity {
 
     private final Runnable refresh = new Runnable() {
         @Override public void run() {
-            button.setText(RecorderService.prefs(SetupActivity.this).getBoolean("on", false) ? "Stop recording" : "Start recording");
+            button.setText(RecorderService.prefs(SetupActivity.this).getBoolean("on", false) ? "Turn the camera off" : "Turn the camera on");
             status.setText(RecorderService.status());
             handler.postDelayed(this, 1000);
         }
