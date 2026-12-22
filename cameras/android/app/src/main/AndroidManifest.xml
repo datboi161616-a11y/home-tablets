@@ -9,12 +9,11 @@
     <!-- The red REC mark over whatever is on the screen -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
-    <!-- Plain http: the server is a PC on the home network. -->
     <application
         android:label="Home Camera"
         android:icon="@android:drawable/ic_menu_camera"
         android:allowBackup="false"
-        android:usesCleartextTraffic="true"
+        android:usesCleartextTraffic="false"
         android:theme="@android:style/Theme.Material">
 
         <activity

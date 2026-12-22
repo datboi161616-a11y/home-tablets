@@ -1,12 +1,14 @@
 // Security camera server: takes clips from the tablets, keeps them on disk, shows them in a
 // browser. Node only, nothing to install.
 //
-//   node cameras/server/server.mjs [folder] [port]      (D:\SecurityCameras, 8090)
+//   node server.mjs <folder> <port>      (install.sh sets it up on the Lightsail server)
 //
 // The folder gets a config.json on the first start: `uploadKey` (tablets may only add clips),
 // `viewPassword` (for the web page) and `minFreeGB`. When the disk has less free than that,
-// the oldest day is deleted.
+// the oldest clips are deleted. With tls.crt and tls.key in the folder it serves https to
+// everyone; without them only this computer can reach it.
 import http from 'node:http';
+import https from 'node:https';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -15,8 +17,9 @@ import { pipeline } from 'node:stream/promises';
 import { Transform } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = path.resolve(process.argv[2] || 'D:\\SecurityCameras');
-const PORT = Number(process.argv[3] || 8090);
+if (!process.argv[3]) { console.error('node server.mjs <folder> <port>'); process.exit(1); }
+const ROOT = path.resolve(process.argv[2]);
+const PORT = Number(process.argv[3]);
 const PAGE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'viewer.html');
 const MAX_CLIP = 200 * 1024 * 1024;
 
@@ -29,9 +32,11 @@ fs.mkdirSync(ROOT, { recursive: true });
 const configFile = path.join(ROOT, 'config.json');
 if (!fs.existsSync(configFile)) {
   const key = () => crypto.randomBytes(12).toString('base64url');
-  fs.writeFileSync(configFile, JSON.stringify({ uploadKey: key(), viewPassword: key(), minFreeGB: 50 }, null, 2));
+  fs.writeFileSync(configFile, JSON.stringify({ uploadKey: key(), viewPassword: key(), minFreeGB: 15 }, null, 2), { mode: 0o600 });
 }
 const config = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+const tls = fs.existsSync(path.join(ROOT, 'tls.crt'))
+  ? { cert: fs.readFileSync(path.join(ROOT, 'tls.crt')), key: fs.readFileSync(path.join(ROOT, 'tls.key')) } : null;
 const session = crypto.createHmac('sha256', config.viewPassword).update('viewer').digest('hex');
 
 const hash = (s) => crypto.createHash('sha256').update(String(s)).digest();
@@ -98,7 +103,7 @@ async function login(req, res) {
     await new Promise((r) => setTimeout(r, 1000)); // slows down guessing
     return send(res, 403, 'wrong password');
   }
-  send(res, 200, 'ok', { 'Set-Cookie': `cam=${session}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000` });
+  send(res, 200, 'ok', { 'Set-Cookie': `homecam=${session}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${tls ? '; Secure' : ''}` });
 }
 
 async function cameras() {
@@ -111,7 +116,7 @@ async function cameras() {
   return out;
 }
 
-const server = http.createServer(async (req, res) => {
+const answer = async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x');
     const [, what, ...rest] = url.pathname.split('/').map(decodeURIComponent);
@@ -121,7 +126,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/') return send(res, 200, await fsp.readFile(PAGE, 'utf8'), { 'Content-Type': 'text/html; charset=utf-8' });
 
     // Everything below shows footage: signed in only.
-    const cookie = /(?:^|;\s*)cam=([^;]*)/.exec(req.headers.cookie || '');
+    const cookie = /(?:^|;\s*)homecam=([^;]*)/.exec(req.headers.cookie || '');
     if (!cookie || !same(cookie[1], session)) return send(res, 401, 'sign in');
     if (url.pathname === '/api/cameras') return send(res, 200, await cameras());
     if (what === 'api' && rest[0] === 'clips' && rest.length === 4) {
@@ -136,27 +141,32 @@ const server = http.createServer(async (req, res) => {
     console.error(err);
     if (!res.headersSent) send(res, 500, 'error');
   }
-});
+};
 
-// Makes room: while the disk is too full, the oldest day of footage goes (never today's).
+// Makes room: while the disk is too full, the oldest clips of all cameras go, 100 at a time.
 async function makeRoom() {
   for (;;) {
     const disk = await fsp.statfs(ROOT);
     if (disk.bavail * disk.bsize >= config.minFreeGB * 1e9) return;
-    const days = (await cameras()).flatMap((c) => c.days.map((day) => ({ ...c, day })))
-      .filter((d) => d.day < dayOf(Date.now())).sort((a, b) => a.day.localeCompare(b.day));
-    if (!days.length) return console.warn('Disk nearly full, and no older footage to delete.');
-    for (const d of days.filter((x) => x.day === days[0].day)) {
-      const dir = path.join(ROOT, d.device, d.camera, d.day);
-      await fsp.rm(dir, { recursive: true });
-      console.log('Deleted oldest footage:', dir);
+    const days = (await cameras()).flatMap((c) => c.days.map((day) => ({ day, dir: path.join(ROOT, c.device, c.camera, day) })));
+    const oldest = days.map((d) => d.day).sort()[0];
+    if (!oldest) return console.warn('Disk nearly full, and no footage left to delete.');
+    const clips = [];
+    for (const d of days.filter((x) => x.day === oldest)) {
+      const names = await list(d.dir, CLIP);
+      if (!names.length) await fsp.rm(d.dir, { recursive: true });
+      clips.push(...names.map((name) => ({ name, dir: d.dir })));
     }
+    clips.sort((a, b) => a.name.localeCompare(b.name));
+    for (const c of clips.slice(0, 100)) await fsp.rm(path.join(c.dir, c.name), { force: true });
+    if (clips.length) console.log(`Disk nearly full: deleted ${Math.min(100, clips.length)} of the oldest clips (${oldest}).`);
   }
 }
 const tidy = () => makeRoom().catch((err) => console.error('Making room failed:', err.message));
 await tidy();
 setInterval(tidy, 10 * 60 * 1000);
 
-server.listen(PORT, () => {
-  console.log(`Cameras: http://localhost:${PORT}  (password and upload key: ${configFile})`);
+const server = tls ? https.createServer(tls, answer) : http.createServer(answer);
+server.listen(PORT, tls ? '0.0.0.0' : '127.0.0.1', () => {
+  console.log(`Cameras: ${tls ? 'https' : 'http'} on port ${PORT}  (password and upload key: ${configFile})`);
 });

@@ -20,7 +20,7 @@ import android.widget.TextView;
 /** The app's only screen: where to send the video, which cameras, start and stop. */
 public class SetupActivity extends Activity {
     private final Handler handler = new Handler();
-    private EditText name, server, key;
+    private EditText name, server, key, fingerprint;
     private RadioGroup which;
     private Button button;
     private TextView status;
@@ -34,7 +34,7 @@ public class SetupActivity extends Activity {
         Intent in = getIntent();
         if (!prefs.contains("server") && in.hasExtra("server")) {
             SharedPreferences.Editor e = prefs.edit();
-            for (String k : new String[] { "name", "server", "key", "which" }) if (in.hasExtra(k)) e.putString(k, in.getStringExtra(k));
+            for (String k : new String[] { "name", "server", "key", "fingerprint", "which" }) if (in.hasExtra(k)) e.putString(k, in.getStringExtra(k));
             e.apply();
         }
 
@@ -42,8 +42,9 @@ public class SetupActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(48, 48, 48, 32);
         name = field(box, "Name of this tablet (letters, numbers, - and _)", prefs.getString("name", ""));
-        server = field(box, "Server, e.g. http://192.168.1.20:8090", prefs.getString("server", ""));
-        key = field(box, "Upload key (from the server's config.json)", prefs.getString("key", ""));
+        server = field(box, "Server, e.g. https://203.0.113.5", prefs.getString("server", ""));
+        key = field(box, "Upload key", prefs.getString("key", ""));
+        fingerprint = field(box, "Server certificate fingerprint", prefs.getString("fingerprint", ""));
         which = new RadioGroup(this);
         for (String w : new String[] { "both", "front", "back" }) {
             RadioButton b = new RadioButton(this);
@@ -93,6 +94,7 @@ public class SetupActivity extends Activity {
                 .putString("name", name.getText().toString().trim())
                 .putString("server", server.getText().toString().trim().replaceAll("/+$", ""))
                 .putString("key", key.getText().toString().trim())
+                .putString("fingerprint", fingerprint.getText().toString().trim())
                 .putString("which", (String) findViewById(which.getCheckedRadioButtonId()).getTag())
                 .putBoolean("on", true).apply();
         startForegroundService(service);

@@ -64,12 +64,16 @@ try {
   assert.equal((await get(`/video/kitchen/front/${now}.mp4`, { Range: 'bytes=9999-' })).status, 416);
   assert.equal((await get('/video/%/front/x')).status, 400);
 
-  // A full disk: the old day goes, today and other people's files stay
+  // A full disk: clips go, oldest first, only until there is room; other files stay
+  const { bavail, bsize } = fs.statfsSync(root);
   await stop(server);
   fs.writeFileSync(path.join(root, 'keep-me.txt'), 'x');
-  fs.writeFileSync(path.join(root, 'config.json'), JSON.stringify({ ...config, minFreeGB: 1e9 }));
+  fs.writeFileSync(path.join(root, 'config.json'), JSON.stringify({ ...config, minFreeGB: (bavail * bsize - 150e6) / 1e9 }));
+  const big = path.join(root, 'kitchen', 'back', cams[0].days[0], `${old}.mp4`);
+  fs.writeFileSync(big, Buffer.alloc(400e6, 1)); // deleting this one alone makes the room
   server = await boot();
-  assert.deepEqual((await (await get('/api/cameras')).json()).map((c) => c.days.length), [0, 1]);
+  assert.ok(!fs.existsSync(big));
+  assert.deepEqual(await (await get(`/api/clips/kitchen/front/${cams[1].days[0]}`)).json(), [now]);
   assert.ok(fs.existsSync(path.join(root, 'keep-me.txt')));
   console.log('All camera server checks passed.');
 } finally {
