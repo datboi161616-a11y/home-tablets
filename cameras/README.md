@@ -1,7 +1,7 @@
 # Tablets as security cameras (experimental)
 
 A tablet watches for movement and sends a clip of about a minute to the Lightsail server when
-something moves. Any camera can also be watched live, in a browser, from anywhere. **Not yet compiled or run on a tablet.**
+something moves. Any camera can also be watched live, in a browser, from anywhere. **Compiles, but has not yet been run on a tablet.**
 
 It is a separate app from the launcher in `android/`, installed over USB. No workflow builds
 or releases it, so it reaches no tablet by itself.
