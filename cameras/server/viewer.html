@@ -24,6 +24,7 @@
     <button>Sign in</button>
   </form>
   <div id="app" hidden>
+    <div id="waiting"></div>
     <div id="cams" class="row"></div>
     <video id="video" controls muted playsinline></video>
     <img id="live" alt="Live picture" hidden>
@@ -33,6 +34,12 @@
       <button id="prev">‹ Earlier</button>
       <button id="next">Later ›</button>
       <button id="newest">Newest</button>
+      <select id="which" aria-label="What this tablet uses">
+        <option value="front">Watches with the front camera</option>
+        <option value="back">Watches with the back camera</option>
+        <option value="off">Camera off</option>
+      </select>
+      <button id="rename">Rename</button>
     </div>
     <div id="clips"></div>
   </div>
@@ -54,9 +61,38 @@ const guard = (fn) => (...a) => fn(...a).catch((e) => say(e.message));
 const start = guard(async () => {
   cams = await get('/api/cameras');
   $('login').hidden = true; $('app').hidden = false;
-  if (!cams.length) return say('No tablet has connected yet.');
+  showWaiting();
+  if (!cams.length) return say('No cameras yet. A tablet at home shows up here by itself once its app has updated.');
   await pickCam(cams.find((c) => cam && c.device === cam.device && c.camera === cam.camera) || cams[0]);
 });
+
+// Tablets at home that aren't cameras yet. Each stays off until it is allowed here.
+async function set(tablet, change) {
+  const r = await fetch('/api/tablet/' + encodeURIComponent(tablet), { method: 'POST', body: JSON.stringify(change) });
+  if (!r.ok) throw new Error(await r.text());
+}
+const showWaiting = guard(async () => {
+  const ids = await get('/api/waiting');
+  const have = [...$('waiting').children];
+  have.filter((row) => !ids.includes(row.dataset.id)).forEach((row) => row.remove());
+  for (const id of ids.filter((x) => !have.some((row) => row.dataset.id === x))) {
+    const row = document.createElement('form');
+    row.className = 'row';
+    row.dataset.id = id;
+    const name = Object.assign(document.createElement('input'), { placeholder: 'Room, e.g. kitchen', required: true, pattern: '[A-Za-z0-9_\\-]{1,40}', title: 'Letters, numbers, - and _' });
+    name.setAttribute('aria-label', 'Name for the new tablet');
+    row.append('New tablet (' + id.slice(0, 4) + '):', name, Object.assign(document.createElement('button'), { textContent: 'Allow as camera' }));
+    row.onsubmit = guard(async (e) => {
+      e.preventDefault();
+      await set(id, { name: name.value.trim(), which: 'front' });
+      say(name.value.trim() + ' is a camera now.');
+      row.remove();
+      await start();
+    });
+    $('waiting').append(row);
+  }
+});
+setInterval(() => { if (!document.hidden && !$('app').hidden) showWaiting(); }, 10000);
 
 async function pickCam(c) {
   const wasLive = !$('live').hidden;
@@ -69,6 +105,7 @@ async function pickCam(c) {
     b.onclick = guard(() => pickCam(x));
     return b;
   }));
+  $('which').value = c.which;
   $('day').replaceChildren(...[...c.days].reverse().map((d) => new Option(d, d)));
   if (wasLive) goLive(); else await pickDay();
 }
@@ -80,7 +117,8 @@ function goLive() {
   if (!cam) return;
   $('video').pause();
   $('video').hidden = true; $('live').hidden = false; $('golive').className = 'on';
-  if (!cam.on) return say(`${cam.device} isn’t connected right now.`);
+  if (cam.which === 'off') return say(`${cam.device}’s camera is switched off.`);
+  if (!cam.on) return say(`${cam.device} isn’t connected right now, or has another app open.`);
   say(`Connecting to ${cam.device}…`);
   const img = $('live');
   img.onload = () => { clearInterval(liveWait); say(`Live: ${cam.device}, ${cam.camera} camera`); };
@@ -139,6 +177,14 @@ $('video').onerror = () => say('That clip can’t be played.');
 $('next').onclick = later;
 $('prev').onclick = () => { if (at > 0) play(at - 1); };
 $('day').onchange = guard(pickDay);
+$('which').onchange = guard(async () => { const v = $('which').value; await set(cam.device, { which: v }); cams.forEach((c) => { if (c.device === cam.device) c.which = v; }); say(v === 'off' ? cam.device + '’s camera is off.' : cam.device + ' now watches with its ' + v + ' camera.'); });
+$('rename').onclick = guard(async () => {
+  const name = (prompt('New name for ' + cam.device + ' (letters, numbers, - and _)', cam.device) || '').trim();
+  if (!name || name === cam.device) return;
+  await set(cam.device, { name, which: cam.which });
+  cam = { ...cam, device: name };
+  await start();
+});
 $('newest').onclick = () => { stopLive(); start(); };
 $('golive').onclick = () => { if ($('live').hidden) goLive(); else { stopLive(); say(''); } };
 $('login').onsubmit = guard(async (e) => {

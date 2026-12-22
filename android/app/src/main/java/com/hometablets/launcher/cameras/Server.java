@@ -1,6 +1,8 @@
-package com.hometablets.cameras;
+package com.hometablets.launcher.cameras;
 
 import android.content.SharedPreferences;
+
+import com.hometablets.launcher.BuildConfig;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -18,24 +20,35 @@ import javax.net.ssl.X509TrustManager;
 
 /** Requests to the camera server, and only to it. */
 class Server {
-    final String name;
-    private final String address, key;
+    private final String address, id, key;
     private final SSLSocketFactory tls;
 
     Server(SharedPreferences prefs) throws Exception {
-        name = prefs.getString("name", "");
-        address = prefs.getString("server", "");
+        // This tablet's own id and key, made once; the camera page allows this pair.
+        if (!prefs.contains("key")) prefs.edit().putString("id", random(8)).putString("key", random(24)).apply();
+        id = prefs.getString("id", "");
         key = prefs.getString("key", "");
-        tls = only(prefs.getString("fingerprint", ""));
+        String[] where = BuildConfig.CAMERA_SERVER.split(" "); // address and certificate fingerprint
+        address = where[0];
+        tls = only(where[1]);
+    }
+
+    private static String random(int bytes) {
+        byte[] b = new byte[bytes];
+        new java.security.SecureRandom().nextBytes(b);
+        StringBuilder s = new StringBuilder();
+        for (byte x : b) s.append(String.format("%02x", x));
+        return s.toString();
     }
 
     HttpsURLConnection open(String path) throws IOException {
         HttpsURLConnection c = (HttpsURLConnection) new URL(address + path).openConnection();
         c.setSSLSocketFactory(tls);
         c.setHostnameVerifier((host, session) -> true); // (the exact certificate was checked instead)
+        c.setRequestProperty("X-Tablet", id);
         c.setRequestProperty("X-Key", key);
         c.setConnectTimeout(10_000);
-        c.setReadTimeout(40_000); // (a question about live view stays open for 25 s)
+        c.setReadTimeout(40_000); // (the Link's question stays open for 25 s)
         return c;
     }
 

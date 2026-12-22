@@ -3,9 +3,9 @@
 //
 //   node server.mjs <folder> <port>      (install.sh sets it up on the Lightsail server)
 //
-// The folder gets a config.json on the first start: `uploadKey` (tablets may only add clips),
-// `viewPassword` (for the web page) and `minFreeGB`. When the disk has less free than that,
-// the oldest clips are deleted. With tls.crt and tls.key in the folder it serves https to
+// The folder gets a config.json on the first start: `viewPassword` (for the web page) and
+// `minFreeGB`. When the disk has less free than that, the oldest clips are deleted.
+// tablets.json holds the tablets allowed on the web page. With tls.crt and tls.key in the folder it serves https to
 // everyone; without them only this computer can reach it.
 import http from 'node:http';
 import https from 'node:https';
@@ -32,7 +32,7 @@ fs.mkdirSync(ROOT, { recursive: true });
 const configFile = path.join(ROOT, 'config.json');
 if (!fs.existsSync(configFile)) {
   const key = () => crypto.randomBytes(12).toString('base64url');
-  fs.writeFileSync(configFile, JSON.stringify({ uploadKey: key(), viewPassword: key(), minFreeGB: 15 }, null, 2), { mode: 0o600 });
+  fs.writeFileSync(configFile, JSON.stringify({ viewPassword: key(), minFreeGB: 15 }, null, 2), { mode: 0o600 });
 }
 const config = JSON.parse(fs.readFileSync(configFile, 'utf8'));
 const tls = fs.existsSync(path.join(ROOT, 'tls.crt'))
@@ -53,10 +53,70 @@ function send(res, status, body, headers = {}) {
   res.end(json ? JSON.stringify(body) : body);
 }
 
-// PUT /upload/<device>/<front|back>/<start, ms>.mp4
-async function upload(req, res, [device, camera, file]) {
-  if (!same(req.headers['x-key'] || '', config.uploadKey)) return send(res, 403, 'wrong key');
-  if (!DEVICE.test(device) || !CAMERA.test(camera) || !CLIP.test(file)) return send(res, 400, 'bad name');
+// ---- Which tablets may send ----
+// Every tablet makes its own id and key and shows up by itself (X-Tablet, X-Key). It can do
+// nothing until somebody signed in allows it, and only from the same internet connection:
+// that way only tablets at home are ever offered, not whoever finds this address.
+const tabletsFile = path.join(ROOT, 'tablets.json');
+const allowed = fs.existsSync(tabletsFile) ? JSON.parse(fs.readFileSync(tabletsFile, 'utf8')) : {}; // id -> { name, key (hashed), which }
+const pending = new Map(); // id -> { key (hashed), from, seen }
+const WHICH = /^(front|back|off)$/;
+const from = (req) => req.socket.remoteAddress;
+const keep = () => {
+  fs.writeFileSync(`${tabletsFile}.new`, JSON.stringify(allowed, null, 2), { mode: 0o600 });
+  fs.renameSync(`${tabletsFile}.new`, tabletsFile);
+};
+
+/** Who sent this: { tablet } (allowed), { id } (waiting to be allowed) or { bad }. */
+function sender(req) {
+  const id = String(req.headers['x-tablet'] || ''), key = String(req.headers['x-key'] || '');
+  if (!/^[0-9a-f]{16}$/.test(id) || !/^[0-9a-f]{48}$/.test(key)) return { bad: true };
+  const known = Object.hasOwn(allowed, id) ? allowed[id] : null;
+  const hashed = hash(key).toString('hex');
+  if (known) return same(hashed, known.key) ? { tablet: known } : { bad: true };
+  for (const [k, p] of pending) if (Date.now() - p.seen > 60000) pending.delete(k);
+  const p = pending.get(id);
+  if (p ? p.key !== hashed : [...pending.values()].filter((x) => x.from === from(req)).length >= 20 || pending.size >= 1000) return { bad: true };
+  pending.set(id, { key: hashed, from: from(req), seen: Date.now() });
+  return { id };
+}
+
+const waitingHere = (req) => [...pending].filter(([, p]) => p.from === from(req) && Date.now() - p.seen < 60000).map(([id]) => id);
+
+/** POST /api/tablet/<id or name> { name, which }: allow a waiting tablet, or change an allowed one's name or camera. */
+async function setTablet(req, res, who) {
+  let body = '';
+  for await (const c of req) { body += c; if (body.length > 1000) return send(res, 400, 'too long'); }
+  let { name, which } = {};
+  try { ({ name, which } = JSON.parse(body)); } catch { return send(res, 400, 'bad request'); }
+  if (!WHICH.test(which)) return send(res, 400, 'bad camera');
+  const known = Object.values(allowed).find((t) => t.name === who);
+  if (known) {
+    if (name !== undefined && name !== who) {
+      if (!DEVICE.test(name)) return send(res, 400, 'Use letters, numbers, - and _ for the name.');
+      if (Object.values(allowed).some((t) => t.name === name) || fs.existsSync(path.join(ROOT, name))) return send(res, 409, 'There is already a camera with that name.');
+      if (fs.existsSync(path.join(ROOT, who))) fs.renameSync(path.join(ROOT, who), path.join(ROOT, name)); // its footage goes along
+      known.name = name;
+    }
+    known.which = which;
+  } else {
+    if (!waitingHere(req).includes(who)) return send(res, 404, 'That tablet isn’t waiting any more.');
+    if (!DEVICE.test(name)) return send(res, 400, 'Use letters, numbers, - and _ for the name.');
+    if (Object.values(allowed).some((t) => t.name === name)) return send(res, 409, 'There is already a camera with that name.');
+    allowed[who] = { name, key: pending.get(who).key, which };
+    pending.delete(who);
+  }
+  keep();
+  for (const t of tablets.values()) for (const go of [...t.waiting]) go();
+  send(res, 200, 'ok');
+}
+
+// PUT /upload/<front|back>/<start, ms>.mp4
+async function upload(req, res, [camera, file]) {
+  const { tablet: by } = sender(req);
+  if (!by) return send(res, 403, 'not allowed');
+  const device = by.name;
+  if (!CAMERA.test(camera) || !CLIP.test(file)) return send(res, 400, 'bad name');
   const dir = path.join(ROOT, device, camera, dayOf(parseInt(file, 10)));
   await fsp.mkdir(dir, { recursive: true });
   const part = path.join(dir, `${file}.${crypto.randomUUID()}.part`);
@@ -107,22 +167,24 @@ async function login(req, res) {
 }
 
 // ---- Live view ----
-// Each tablet keeps one question open: "does anybody want to watch?" (GET /device/<name>/wait).
-// When somebody does, it sends pictures (PUT /live/<name>/<camera>) and they are passed on to
-// the viewers; every answer says which camera is wanted now, so it stops when nobody looks.
-const tablets = new Map(); // name -> { seen, viewers: [{ camera, res }], waiting: Set of functions }
+// Each tablet keeps one question open (GET /wait?have=<its last answer>): "which camera, and
+// does anybody want to watch?" The answer "front,back" means: use the front one, somebody
+// watches the back one. When somebody does, it sends pictures (PUT /live/<camera>), which are
+// passed on to the viewers; every reply is that same answer, so it stops when nobody looks.
+const tablets = new Map(); // name, or the id of one not allowed yet -> { seen, viewers: [{ camera, res }], waiting: Set of functions }
 const tablet = (name) => {
   if (!tablets.has(name)) tablets.set(name, { seen: 0, viewers: [], waiting: new Set() });
   return tablets.get(name);
 };
-const wanted = (t) => t.viewers.at(-1)?.camera || ''; // the latest viewer chooses
+const orders = (by) => `${by.which},${by.which === 'off' ? '' : tablet(by.name).viewers.at(-1)?.camera || ''}`; // the latest viewer chooses
 
-async function wait(req, res, device, now) {
-  if (!same(req.headers['x-key'] || '', config.uploadKey)) return send(res, 403, 'wrong key');
-  if (!DEVICE.test(device)) return send(res, 400, 'bad name');
-  const t = tablet(device);
+async function wait(req, res, have) {
+  const now = () => { const s = sender(req); return s.bad ? '' : s.tablet ? orders(s.tablet) : 'pending'; };
+  const s = sender(req);
+  if (s.bad) return send(res, 403, 'not allowed');
+  const name = s.tablet?.name || s.id, t = tablet(name);
   t.seen = Date.now();
-  if (!wanted(t) && !now) {
+  if (now() === have) {
     await new Promise((done) => {
       const end = () => { clearTimeout(timer); t.waiting.delete(end); done(); };
       const timer = setTimeout(end, 25000);
@@ -131,22 +193,24 @@ async function wait(req, res, device, now) {
     });
     t.seen = Date.now();
   }
-  if (!res.destroyed) send(res, 200, wanted(t));
+  if (!s.tablet && !t.waiting.size) tablets.delete(name);
+  if (!res.destroyed) send(res, 200, now());
 }
 
-async function picture(req, res, [device, camera]) {
-  if (!same(req.headers['x-key'] || '', config.uploadKey)) return send(res, 403, 'wrong key');
-  if (!DEVICE.test(device) || !CAMERA.test(camera)) return send(res, 400, 'bad name');
+async function picture(req, res, camera) {
+  const { tablet: by } = sender(req);
+  if (!by) return send(res, 403, 'not allowed');
+  if (!CAMERA.test(camera)) return send(res, 400, 'bad name');
   const parts = [];
   let size = 0;
   for await (const c of req) { size += c.length; if (size > 1e6) return send(res, 413, 'too big'); parts.push(c); }
-  const t = tablet(device);
+  const t = tablet(by.name);
   t.seen = Date.now();
   for (const v of t.viewers) {
     if (v.camera !== camera || v.res.writableNeedDrain) continue; // (a slow viewer skips pictures)
     v.res.write(Buffer.concat([Buffer.from(`Content-Type: image/jpeg\r\nContent-Length: ${size}\r\n\r\n`), ...parts, Buffer.from('\r\n--next\r\n')]));
   }
-  send(res, 200, wanted(t));
+  send(res, 200, orders(by));
 }
 
 function watch(res, [device, camera]) {
@@ -169,16 +233,17 @@ async function cameras() {
   return out;
 }
 
-/** The cameras with footage, and both cameras of every tablet that is on now. */
+/** The cameras with footage, and both cameras of every allowed tablet. */
 async function overview() {
   const out = await cameras();
   const on = (name) => Date.now() - (tablets.get(name)?.seen || 0) < 60000;
-  for (const device of tablets.keys()) {
+  const which = Object.fromEntries(Object.values(allowed).map((t) => [t.name, t.which]));
+  for (const device of Object.keys(which)) {
     for (const camera of ['front', 'back']) {
-      if (on(device) && !out.some((c) => c.device === device && c.camera === camera)) out.push({ device, camera, days: [] });
+      if (!out.some((c) => c.device === device && c.camera === camera)) out.push({ device, camera, days: [] });
     }
   }
-  return out.map((c) => ({ ...c, on: on(c.device) }))
+  return out.map((c) => ({ ...c, on: on(c.device), which: which[c.device] || 'off' }))
     .sort((a, b) => a.device.localeCompare(b.device) || b.camera.localeCompare(a.camera));
 }
 
@@ -186,17 +251,19 @@ const answer = async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x');
     const [, what, ...rest] = url.pathname.split('/').map(decodeURIComponent);
-    if (req.method === 'PUT' && what === 'upload' && rest.length === 3) return await upload(req, res, rest);
-    if (req.method === 'PUT' && what === 'live' && rest.length === 2) return await picture(req, res, rest);
-    if (req.method === 'GET' && what === 'device' && rest.length === 2 && rest[1] === 'wait') return await wait(req, res, rest[0], url.searchParams.has('now'));
+    if (req.method === 'PUT' && what === 'upload' && rest.length === 2) return await upload(req, res, rest);
+    if (req.method === 'PUT' && what === 'live' && rest.length === 1) return await picture(req, res, rest[0]);
+    if (req.method === 'GET' && url.pathname === '/wait') return await wait(req, res, url.searchParams.get('have') || '');
     if (req.method === 'POST' && what === 'login') return await login(req, res);
-    if (req.method !== 'GET') return send(res, 405, 'no');
-    if (url.pathname === '/') return send(res, 200, await fsp.readFile(PAGE, 'utf8'), { 'Content-Type': 'text/html; charset=utf-8' });
+    if (req.method === 'GET' && url.pathname === '/') return send(res, 200, await fsp.readFile(PAGE, 'utf8'), { 'Content-Type': 'text/html; charset=utf-8' });
 
     // Everything below shows footage: signed in only.
     const cookie = /(?:^|;\s*)homecam=([^;]*)/.exec(req.headers.cookie || '');
     if (!cookie || !same(cookie[1], session)) return send(res, 401, 'sign in');
+    if (req.method === 'POST' && what === 'api' && rest[0] === 'tablet' && rest.length === 2) return await setTablet(req, res, rest[1]);
+    if (req.method !== 'GET') return send(res, 405, 'no');
     if (url.pathname === '/api/cameras') return send(res, 200, await overview());
+    if (url.pathname === '/api/waiting') return send(res, 200, waitingHere(req));
     if (what === 'api' && rest[0] === 'clips' && rest.length === 4) {
       const [, device, camera, day] = rest;
       if (!DEVICE.test(device) || !CAMERA.test(camera) || !DAY.test(day)) return send(res, 400, 'bad name');
@@ -237,5 +304,5 @@ setInterval(tidy, 10 * 60 * 1000);
 
 const server = tls ? https.createServer(tls, answer) : http.createServer(answer);
 server.listen(PORT, tls ? '0.0.0.0' : '127.0.0.1', () => {
-  console.log(`Cameras: ${tls ? 'https' : 'http'} on port ${PORT}  (password and upload key: ${configFile})`);
+  console.log(`Cameras: ${tls ? 'https' : 'http'} on port ${PORT}  (password: ${configFile})`);
 });

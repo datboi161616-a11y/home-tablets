@@ -1,4 +1,4 @@
-package com.hometablets.cameras;
+package com.hometablets.launcher.cameras;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
@@ -38,7 +38,7 @@ import java.util.Arrays;
  * One camera. While it is open, the last seconds of video are kept in memory; when something
  * moves they go into a clip together with the minute that follows. A finished clip moves to
  * the "ready" folder, where the Uploader finds it. No sound is recorded.
- * Everything here runs on the service's camera thread.
+ * Everything here runs on the camera thread (see Cameras).
  */
 class Cam {
     private static final String TAG = "HomeCamera";
@@ -49,20 +49,16 @@ class Cam {
     private static final long LONGEST_US = 5 * 60_000_000L;      // then a new clip follows
     private static final long LOOK_MS = 400, LIVE_MS = 200, STALL_MS = 60_000;
 
-    interface Failed { void failed(Cam cam, boolean tooManyCameras); }
-
     private static class Frame {
         final byte[] data; final long time; final boolean key;
         Frame(byte[] data, long time, boolean key) { this.data = data; this.time = time; this.key = key; }
     }
 
     final String name; // "front" or "back"
-    long openedAt;
     boolean record;    // save clips when something moves
-    Live live;         // not null: somebody is watching this camera
+    Link live;         // not null: somebody is watching this camera
     private final Context context;
     private final Handler handler;
-    private final Failed failed;
     private final File working, ready;
 
     private CameraDevice device;
@@ -81,48 +77,42 @@ class Cam {
     private int track;
     private long clipFrom, clipStartedMs, lastMoved;
 
-    Cam(Context context, String name, File working, File ready, Handler handler, Failed failed) {
+    Cam(Context context, String name, File working, File ready, Handler handler) {
         this.context = context;
         this.name = name;
         this.working = working;
         this.ready = ready;
         this.handler = handler;
-        this.failed = failed;
     }
 
-    boolean isOpen() { return open; }
-    boolean isSaving() { return clip != null; }
-
-    @SuppressLint("MissingPermission") // (the service checks it first)
+    @SuppressLint("MissingPermission") // (Cameras checks it first)
     void open() {
         if (open) return;
         open = true;
-        openedAt = lastFrameAt = System.currentTimeMillis();
+        lastFrameAt = System.currentTimeMillis();
         final int mine = ++attempt;
         try {
             CameraManager cm = context.getSystemService(CameraManager.class);
             String id = find(cm);
-            if (id == null) { fail("no such camera", false); return; }
+            if (id == null) { fail("no such camera"); return; }
             CameraCharacteristics about = cm.getCameraCharacteristics(id);
             cm.openCamera(id, new CameraDevice.StateCallback() {
                 @Override public void onOpened(CameraDevice d) {
                     if (mine != attempt) { d.close(); return; }
                     device = d;
-                    try { begin(about, mine); } catch (Exception e) { fail("could not start: " + e, false); }
+                    try { begin(about, mine); } catch (Exception e) { fail("could not start: " + e); }
                 }
                 @Override public void onDisconnected(CameraDevice d) {
                     d.close();
-                    if (mine == attempt) fail("taken by another app or camera", false);
+                    if (mine == attempt) fail("taken by another app or camera");
                 }
                 @Override public void onError(CameraDevice d, int error) {
                     d.close();
-                    if (mine == attempt) fail("camera error " + error, error == ERROR_MAX_CAMERAS_IN_USE);
+                    if (mine == attempt) fail("camera error " + error);
                 }
             }, handler);
-        } catch (CameraAccessException e) {
-            fail("could not open: " + e, e.getReason() == CameraAccessException.MAX_CAMERAS_IN_USE);
         } catch (Exception e) {
-            fail("could not open: " + e, false);
+            fail("could not open: " + e);
         }
     }
 
@@ -168,10 +158,10 @@ class Cam {
                 try {
                     frame(new Frame(data, info.presentationTimeUs, (info.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0));
                 } catch (Exception e) {
-                    fail("could not save: " + e, false);
+                    fail("could not save: " + e);
                 }
             }
-            @Override public void onError(MediaCodec c, MediaCodec.CodecException e) { if (mine == attempt) fail("encoder: " + e, false); }
+            @Override public void onError(MediaCodec c, MediaCodec.CodecException e) { if (mine == attempt) fail("encoder: " + e); }
         }, handler);
         encoder.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
         encoderInput = encoder.createInputSurface();
@@ -195,11 +185,11 @@ class Cam {
                     session.setRepeatingRequest(b.build(), null, handler);
                     Log.i(TAG, name + ": on");
                 } catch (Exception e) {
-                    fail("could not start: " + e, false);
+                    fail("could not start: " + e);
                 }
             }
             @Override public void onConfigureFailed(CameraCaptureSession session) {
-                if (mine == attempt) fail("camera refused the settings", false);
+                if (mine == attempt) fail("camera refused the settings");
             }
         }, handler);
     }
@@ -294,7 +284,7 @@ class Cam {
             lastLook = now;
             if (motion.moved(squares(image)) && !recent.isEmpty()) {
                 lastMoved = recent.getLast().time;
-                if (clip == null) try { startClip(); } catch (Exception e) { fail("no clip: " + e, false); return; }
+                if (clip == null) try { startClip(); } catch (Exception e) { fail("no clip: " + e); return; }
             }
         }
         if (live != null && now - lastLive >= LIVE_MS) {
@@ -348,16 +338,17 @@ class Cam {
 
     /** Called now and then: a camera that is open but gives nothing is closed, to be opened again. */
     void check() {
-        if (open && System.currentTimeMillis() - lastFrameAt > STALL_MS) fail("no picture for a minute", false);
+        if (open && System.currentTimeMillis() - lastFrameAt > STALL_MS) fail("no picture for a minute");
     }
 
-    private void fail(String why, boolean tooManyCameras) {
+    /** (Cameras opens it again at its next check.) */
+    private void fail(String why) {
         Log.w(TAG, name + ": " + why);
         close();
-        failed.failed(this, tooManyCameras);
     }
 
     void close() {
+        if (!open) return;
         attempt++;
         open = false;
         endClip();

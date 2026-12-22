@@ -91,6 +91,8 @@ public class MainActivity extends Activity {
     // two hub connections would fight each other.
     private static RemoteLink remote;
     private static MainActivity current;          // the copy that's alive and showing
+    private static com.hometablets.launcher.cameras.Cameras cameras; // this tablet as a security camera (off until allowed)
+    private View cameraDot;
     final RemoteHost hostImpl = new RemoteHost();
     private String currentScreen = "";
     private Apps apps;
@@ -222,6 +224,36 @@ public class MainActivity extends Activity {
             remote.start();
         } else {
             remote.sendStatus();
+        }
+
+        if (cameras == null) {
+            cameras = new com.hometablets.launcher.cameras.Cameras(getApplicationContext(), on -> {
+                MainActivity a = current;
+                if (a != null) a.showCameraDot(on);
+            });
+        }
+    }
+
+    /** The security camera: on while these screens are in front, except on the Camera screen, which needs the camera itself. */
+    private void runCameras() { cameras.run(resumed && !"camera".equals(currentScreen)); }
+
+    /** Red dot in the top-right corner whenever a security camera is on. */
+    private void showCameraDot(boolean on) {
+        if (on && cameraDot == null) {
+            float dp = getResources().getDisplayMetrics().density;
+            GradientDrawable dot = new GradientDrawable();
+            dot.setShape(GradientDrawable.OVAL);
+            dot.setColor(0xFFFF3B30);
+            dot.setStroke(2, 0xFFFFFFFF); // (seen on any background)
+            cameraDot = new View(this);
+            cameraDot.setBackground(dot);
+            cameraDot.setElevation(8 * dp); // (above everything else here)
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams((int) (12 * dp), (int) (12 * dp), Gravity.TOP | Gravity.END);
+            lp.setMargins(0, (int) (8 * dp), (int) (8 * dp), 0);
+            root.addView(cameraDot, lp);
+        } else if (!on && cameraDot != null) {
+            root.removeView(cameraDot);
+            cameraDot = null;
         }
     }
 
@@ -519,6 +551,7 @@ public class MainActivity extends Activity {
         handler.removeCallbacks(closeIdleApps);
         closeIdle(false);
         handler.postDelayed(closeIdleApps, CLOSE_IDLE_AFTER_MS);
+        runCameras();
     }
 
     // Real apps left behind keep their memory: on 2 GB the Play Store alone held 190 MB long
@@ -602,6 +635,7 @@ public class MainActivity extends Activity {
         takeLeftPicture();
         resumed = false;
         inFront = false;
+        runCameras();
         web.onPause();
         // We just left for another app (or the Play Store): tell the dashboard promptly.
         if (foregroundApp != null && remote != null) remote.sendStatus();
@@ -1440,6 +1474,7 @@ public class MainActivity extends Activity {
                 if (cover != null) { handler.removeCallbacks(dropCover); handler.postDelayed(dropCover, 350); }
                 if (name.equals(currentScreen)) return;
                 currentScreen = name;
+                runCameras();
                 if (remote != null) remote.sendStatus();
             });
         }

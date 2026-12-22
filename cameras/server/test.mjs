@@ -21,23 +21,51 @@ try {
   const config = JSON.parse(fs.readFileSync(path.join(root, 'config.json'), 'utf8'));
   const now = Date.now(), old = now - 5 * 86400e3;
   const clip = Buffer.from(Array.from({ length: 5000 }, (_, i) => i % 251));
-  const put = (where, key = config.uploadKey, body = clip) => fetch(`${base}/upload/${where}`, { method: 'PUT', headers: { 'X-Key': key }, body });
+  const Tablet = (n) => ({ 'X-Tablet': String(n).repeat(16), 'X-Key': String(n).repeat(48) });
+  const put = (where, body = clip, headers = Tablet(1)) => fetch(`${base}/upload/${where}`, { method: 'PUT', headers, body });
+  const ask = (n, have = '') => fetch(`${base}/wait?have=${have}`, { headers: Tablet(n) }).then((r) => r.text());
+  const login = await fetch(base + '/login', { method: 'POST', body: config.viewPassword });
+  const Cookie = login.headers.get('set-cookie').split(';')[0];
+  const get = (u, headers = {}) => fetch(base + u, { headers: { Cookie, ...headers } });
+  const set = (who, change, headers = { Cookie }) => fetch(`${base}/api/tablet/${who}`, { method: 'POST', headers, body: JSON.stringify(change) }).then((r) => r.status);
+
+  // A tablet shows up by itself, can do nothing until it is allowed, and hears that at once
+  assert.equal((await fetch(`${base}/wait`)).status, 403);
+  assert.equal((await put(`front/${now}.mp4`)).status, 403);
+  assert.equal(await ask(1), 'pending');
+  assert.equal((await put(`front/${now}.mp4`)).status, 403);
+  assert.equal((await fetch(`${base}/live/front`, { method: 'PUT', headers: Tablet(1), body: 'x' })).status, 403);
+  assert.equal((await fetch(`${base}/api/waiting`)).status, 401);
+  assert.deepEqual(await (await get('/api/waiting')).json(), ['1'.repeat(16)]);
+  assert.equal(await set('1'.repeat(16), { name: 'kitchen', which: 'front' }, {}), 401);
+  assert.equal(await set('1'.repeat(16), { name: '../x', which: 'front' }), 400);
+  assert.equal(await set('9'.repeat(16), { name: 'hall', which: 'front' }), 404);
+  const told = ask(1, 'pending');
+  await new Promise((r) => setTimeout(r, 200));
+  const t1 = Date.now();
+  assert.equal(await set('1'.repeat(16), { name: 'kitchen', which: 'front' }), 200);
+  assert.equal(await told, 'front,');
+  assert.ok(Date.now() - t1 < 1000);
+  assert.deepEqual(await (await get('/api/waiting')).json(), []);
+  assert.equal(await ask(2), 'pending');
+  assert.equal(await set('2'.repeat(16), { name: 'kitchen', which: 'front' }), 409);
+  assert.equal(await set('2'.repeat(16), { name: 'hall', which: 'front' }), 200);
+  assert.equal((await fetch(`${base}/wait`, { headers: { ...Tablet(1), 'X-Key': '2'.repeat(48) } })).status, 403);
 
   // Uploads
-  assert.equal((await put(`kitchen/front/${now}.mp4`, 'wrong')).status, 403);
-  assert.equal((await put(`kitchen/front/${now}.mp4`, config.viewPassword)).status, 403);
-  assert.equal((await put(`kitchen/side/${now}.mp4`)).status, 400);
-  assert.equal((await put(`..%2F..%2Fx/front/${now}.mp4`)).status, 400);
-  assert.equal((await put(`kitchen/front/${now}.exe`)).status, 400);
-  assert.equal((await put(`kitchen/front/${now}.mp4`, config.uploadKey, Buffer.alloc(0))).status, 400);
-  assert.equal((await put(`kitchen/front/${now}.mp4`)).status, 201);
-  assert.equal((await put(`kitchen/front/${now}.mp4`)).status, 201, 'sent again after a lost reply');
-  assert.equal((await put(`kitchen/back/${old}.mp4`)).status, 201);
+  assert.equal((await put(`front/${now}.mp4`, clip, { ...Tablet(1), 'X-Key': '3'.repeat(48) })).status, 403);
+  assert.equal((await put(`side/${now}.mp4`)).status, 400);
+  assert.equal((await put(`..%2F..%2Fx/${now}.mp4`)).status, 400);
+  assert.equal((await put(`front/${now}.exe`)).status, 400);
+  assert.equal((await put(`front/${now}.mp4`, Buffer.alloc(0))).status, 400);
+  assert.equal((await put(`front/${now}.mp4`)).status, 201);
+  assert.equal((await put(`front/${now}.mp4`)).status, 201, 'sent again after a lost reply');
+  assert.equal((await put(`back/${old}.mp4`)).status, 201);
 
   // A connection that drops halfway leaves nothing behind
   const cut = new AbortController();
-  const half = fetch(`${base}/upload/kitchen/front/${now + 1}.mp4`, {
-    method: 'PUT', headers: { 'X-Key': config.uploadKey }, duplex: 'half', signal: cut.signal,
+  const half = fetch(`${base}/upload/front/${now + 1}.mp4`, {
+    method: 'PUT', headers: Tablet(1), duplex: 'half', signal: cut.signal,
     body: new ReadableStream({ start(c) { c.enqueue(clip); } }),
   }).catch(() => {});
   await new Promise((r) => setTimeout(r, 300)); cut.abort(); await half;
@@ -45,16 +73,13 @@ try {
   const files = fs.readdirSync(root, { recursive: true }).filter((f) => /\.(mp4|part)/.test(f));
   assert.equal(files.length, 2, files.join());
 
-  // Watching needs the password; the upload key is not enough
+  // Watching needs the password
   for (const u of ['/api/cameras', `/video/kitchen/front/${now}.mp4`]) assert.equal((await fetch(base + u)).status, 401);
-  assert.equal((await fetch(base + '/login', { method: 'POST', body: config.uploadKey })).status, 403);
-  const login = await fetch(base + '/login', { method: 'POST', body: config.viewPassword });
-  const Cookie = login.headers.get('set-cookie').split(';')[0];
-  const get = (u, headers = {}) => fetch(base + u, { headers: { Cookie, ...headers } });
-
+  assert.equal((await fetch(base + '/login', { method: 'POST', body: 'wrong' })).status, 403);
   const cams = await (await get('/api/cameras')).json();
-  assert.deepEqual(cams.map((c) => c.camera), ['front', 'back']);
-  assert.deepEqual(await (await get(`/api/clips/kitchen/front/${cams[0].days[0]}`)).json(), [now]);
+  assert.deepEqual(cams.map((c) => `${c.device} ${c.camera} ${c.which}`), ['hall front front', 'hall back front', 'kitchen front front', 'kitchen back front']);
+  const [kitchenFront, kitchenBack] = cams.slice(2);
+  assert.deepEqual(await (await get(`/api/clips/kitchen/front/${kitchenFront.days[0]}`)).json(), [now]);
   assert.deepEqual(Buffer.from(await (await get(`/video/kitchen/front/${now}.mp4`)).arrayBuffer()), clip);
   const mid = await get(`/video/kitchen/front/${now}.mp4`, { Range: 'bytes=100-199' });
   assert.equal(mid.status, 206);
@@ -65,39 +90,50 @@ try {
   assert.equal((await get('/video/%/front/x')).status, 400);
 
   // Live: a waiting tablet hears about the viewer at once, its picture arrives, and it is told to stop
-  const Key = { 'X-Key': config.uploadKey };
-  assert.equal((await fetch(`${base}/device/hall/wait?now`)).status, 403);
   assert.equal((await fetch(`${base}/live/hall/back`)).status, 401);
-  assert.equal(await (await fetch(`${base}/device/hall/wait?now`, { headers: Key })).text(), '');
-  const asked = fetch(`${base}/device/hall/wait`, { headers: Key }).then((r) => r.text());
+  const asked = ask(2, 'front,');
   await new Promise((r) => setTimeout(r, 200));
   const leave = new AbortController();
   const t0 = Date.now();
   const stream = (await fetch(`${base}/live/hall/back`, { headers: { Cookie }, signal: leave.signal })).body.getReader();
-  assert.equal(await asked, 'back');
+  assert.equal(await asked, 'front,back');
   assert.ok(Date.now() - t0 < 1000);
-  const show = (camera, text) => fetch(`${base}/live/hall/${camera}`, { method: 'PUT', headers: Key, body: text }).then((r) => r.text());
-  assert.equal(await show('front', 'WRONG'), 'back');
-  assert.equal(await show('back', 'PICTURE'), 'back');
+  const show = (camera, text) => fetch(`${base}/live/${camera}`, { method: 'PUT', headers: Tablet(2), body: text }).then((r) => r.text());
+  assert.equal(await show('front', 'WRONG'), 'front,back');
+  assert.equal(await show('back', 'PICTURE'), 'front,back');
   let got = '';
   while (!got.includes('PICTURE')) got += Buffer.from((await stream.read()).value).toString();
   assert.ok(!got.includes('WRONG'));
   assert.deepEqual((await (await get('/api/cameras')).json()).filter((c) => c.device === 'hall').map((c) => [c.camera, c.on]), [['front', true], ['back', true]]);
   leave.abort();
   await new Promise((r) => setTimeout(r, 300));
-  assert.equal(await show('back', 'LATE'), '');
+  assert.equal(await show('back', 'LATE'), 'front,');
+
+  // Switched off on the page: the tablet hears it at once
+  const off = ask(2, 'front,');
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(await set('hall', { which: 'off' }), 200);
+  assert.equal(await off, 'off,');
+
+  // A new name takes the footage along; one already in use is refused
+  assert.equal(await set('kitchen', { name: 'hall', which: 'front' }), 409);
+  assert.equal(await set('kitchen', { name: '..', which: 'front' }), 400);
+  assert.equal(await set('kitchen', { name: 'porch', which: 'front' }), 200);
+  assert.deepEqual(await (await get(`/api/clips/porch/front/${kitchenFront.days[0]}`)).json(), [now]);
+  assert.equal(await set('porch', { name: 'kitchen', which: 'front' }), 200);
 
   // A full disk: clips go, oldest first, only until there is room; other files stay
   const { bavail, bsize } = fs.statfsSync(root);
   await stop(server);
   fs.writeFileSync(path.join(root, 'keep-me.txt'), 'x');
   fs.writeFileSync(path.join(root, 'config.json'), JSON.stringify({ ...config, minFreeGB: (bavail * bsize - 150e6) / 1e9 }));
-  const big = path.join(root, 'kitchen', 'back', cams[1].days[0], `${old}.mp4`);
+  const big = path.join(root, 'kitchen', 'back', kitchenBack.days[0], `${old}.mp4`);
   fs.writeFileSync(big, Buffer.alloc(400e6, 1)); // deleting this one alone makes the room
   server = await boot();
   assert.ok(!fs.existsSync(big));
-  assert.deepEqual(await (await get(`/api/clips/kitchen/front/${cams[0].days[0]}`)).json(), [now]);
+  assert.deepEqual(await (await get(`/api/clips/kitchen/front/${kitchenFront.days[0]}`)).json(), [now]);
   assert.ok(fs.existsSync(path.join(root, 'keep-me.txt')));
+  assert.equal(await ask(2), 'off,', 'allowed tablets are kept across a restart');
   console.log('All camera server checks passed.');
 } finally {
   await stop(server);

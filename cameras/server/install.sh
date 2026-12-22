@@ -15,7 +15,7 @@ install -d -o cameras -g cameras -m 700 "$data"
 install -d /opt/cameras
 install -m 644 "$here/server.mjs" "$here/viewer.html" /opt/cameras/
 
-# Ten years: the tablets trust exactly this certificate, so a new one means setting them up again.
+# Ten years: the tablets trust exactly this certificate, so a new one means a new app build.
 if [ ! -f "$data/tls.crt" ]; then
   openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 \
     -subj "/CN=Home cameras" -addext "subjectAltName=IP:$address" \
@@ -55,8 +55,6 @@ systemctl restart cameras
 for _ in $(seq 20); do [ -f "$data/config.json" ] && curl -skf -o /dev/null "https://127.0.0.1:$port/" && break; sleep 0.5; done
 curl -skf -o /dev/null "https://127.0.0.1:$port/" || { journalctl -u cameras -n 20 --no-pager; exit 1; }
 
-echo "Running. For setup-camera.ps1:"
-echo "  -Server https://$address$([ "$port" = 443 ] || echo ":$port")"
-echo "  -Fingerprint $(openssl x509 -in "$data/tls.crt" -noout -fingerprint -sha256 | cut -d= -f2)"
-echo "  -Key: sudo grep uploadKey $data/config.json"
+echo "Running. GitHub secret CAMERA_SERVER:"
+echo "  https://$address$([ "$port" = 443 ] || echo ":$port") $(openssl x509 -in "$data/tls.crt" -noout -fingerprint -sha256 | cut -d= -f2)"
 echo "Password for the web page: sudo grep viewPassword $data/config.json"

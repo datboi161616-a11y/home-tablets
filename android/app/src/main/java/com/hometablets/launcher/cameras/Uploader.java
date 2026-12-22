@@ -1,4 +1,4 @@
-package com.hometablets.cameras;
+package com.hometablets.launcher.cameras;
 
 import android.util.Log;
 
@@ -15,7 +15,6 @@ class Uploader extends Thread {
 
     private final File ready;
     private final Server server;
-    volatile String status = "No clip sent yet";
 
     Uploader(File ready, Server server) {
         super("upload");
@@ -50,15 +49,13 @@ class Uploader extends Thread {
     private boolean send(File clip) {
         try {
             String camera = clip.getName().substring(0, clip.getName().indexOf('_'));
-            HttpsURLConnection c = server.put("/upload/" + server.name + "/" + camera + "/" + time(clip), clip.length());
+            HttpsURLConnection c = server.put("/upload/" + camera + "/" + time(clip), clip.length());
             try (OutputStream out = c.getOutputStream()) { Files.copy(clip.toPath(), out); }
             Server.answer(c);
             clip.delete();
-            status = "Last clip sent " + java.text.DateFormat.getTimeInstance().format(new java.util.Date());
             return true;
         } catch (Exception e) {
             Log.w("HomeCamera", "upload: " + e);
-            status = "Clips can't be sent now, kept here: " + e.getMessage();
             return false;
         }
     }

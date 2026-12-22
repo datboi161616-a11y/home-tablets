@@ -1,0 +1,132 @@
+package com.hometablets.launcher.cameras;
+
+import android.Manifest;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.os.BatteryManager;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.Looper;
+import android.util.Log;
+
+import com.hometablets.launcher.BuildConfig;
+
+import java.io.File;
+import java.util.function.Consumer;
+
+/**
+ * This tablet as a security camera (server and web page: cameras/ in this repo). Off until
+ * somebody allows the tablet on the camera page, and chosen there from then on: front, back
+ * or off. Only while our own screens are in front, because the red dot that says a camera is
+ * on is drawn there. These tablets run one camera at a time: the one being watched live goes
+ * first, otherwise the chosen one waits for something to move.
+ */
+public final class Cameras {
+    // A battery that is charged and warm all day can swell: stop at 45 °C, go on at 40 °C.
+    private static final int HOT = 450, COOL = 400;
+    private static final long CHECK_MS = 30_000;
+
+    private final Context context;
+    private final Consumer<Boolean> light;
+    private final SharedPreferences prefs;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Handler handler;
+    // Only touched on the camera thread:
+    private final Cam[] cams;
+    private final File ready;
+    private Link link;
+    private Uploader uploader;
+    private String which, watched = "";
+    private boolean hot;
+
+    /** `light` is told (on the main thread) when the red dot has to be on. */
+    public Cameras(Context app, Consumer<Boolean> light) {
+        context = app;
+        this.light = light;
+        prefs = app.getSharedPreferences("cameras", Context.MODE_PRIVATE);
+        which = prefs.getString("which", "off");
+        HandlerThread thread = new HandlerThread("cameras");
+        // Trouble with a camera never takes the screens down with it.
+        thread.setUncaughtExceptionHandler((t, e) -> { Log.e("HomeCamera", "cameras stopped", e); closeAll(); });
+        thread.start();
+        handler = new Handler(thread.getLooper());
+        File working = new File(app.getFilesDir(), "cameras/working");
+        ready = new File(app.getFilesDir(), "cameras/ready");
+        working.mkdirs();
+        ready.mkdirs();
+        File[] broken = working.listFiles(); // cut off by a restart: can't be played
+        if (broken != null) for (File f : broken) f.delete();
+        cams = new Cam[] { new Cam(app, "front", working, ready, handler), new Cam(app, "back", working, ready, handler) };
+    }
+
+    private void closeAll() {
+        for (Cam c : cams) try { c.close(); } catch (RuntimeException e) { Log.e("HomeCamera", "closing", e); }
+        show(false);
+    }
+
+    /** Our screens came to the front, or went. */
+    public void run(boolean on) {
+        if (!BuildConfig.CAMERA_SERVER.isEmpty()) handler.post(() -> { if (on) start(); else stop(); });
+    }
+
+    private void start() {
+        if (link != null) return;
+        try {
+            Server server = new Server(prefs);
+            uploader = new Uploader(ready, server);
+            Link[] mine = new Link[1];
+            mine[0] = new Link(server, (camera, watch) -> handler.post(() -> {
+                if (link != mine[0]) return; // (an answer to an earlier link)
+                if (!camera.equals(which)) prefs.edit().putString("which", which = camera).apply();
+                watched = watch;
+                arrange();
+            }));
+            link = mine[0];
+        } catch (Exception e) {
+            Log.e("HomeCamera", "no camera server", e);
+            return;
+        }
+        uploader.start();
+        link.start();
+        check.run();
+    }
+
+    private void stop() {
+        if (link == null) return;
+        handler.removeCallbacks(check);
+        link.interrupt();
+        uploader.interrupt();
+        link = null;
+        watched = "";
+        arrange();
+    }
+
+    private final Runnable check = new Runnable() {
+        @Override public void run() {
+            Intent battery = context.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            int temp = battery == null ? 0 : battery.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0);
+            hot = temp >= (hot ? COOL : HOT);
+            for (Cam c : cams) c.check();
+            arrange(); // (also opens a camera again that failed)
+            handler.postDelayed(this, CHECK_MS);
+        }
+    };
+
+    private void arrange() {
+        boolean may = link != null && !hot && !which.equals("off")
+                && context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
+        String on = !may ? "" : watched.isEmpty() ? which : watched;
+        for (Cam c : cams) {
+            c.record = c.name.equals(which);
+            c.live = c.name.equals(watched) ? link : null;
+            if (!c.name.equals(on)) c.close();
+        }
+        show(!on.isEmpty()); // (before the camera opens)
+        for (Cam c : cams) if (c.name.equals(on)) c.open();
+    }
+
+    private void show(boolean on) { main.post(() -> light.accept(on)); }
+}

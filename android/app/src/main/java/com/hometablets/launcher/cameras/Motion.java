@@ -1,4 +1,4 @@
-package com.hometablets.cameras;
+package com.hometablets.launcher.cameras;
 
 /**
  * Tells whether something moved. The picture is cut into 32 x 18 squares, and each square's

@@ -20,6 +20,8 @@ android {
         // The web app every tablet loads, and where app updates are published.
         buildConfigField 'String', 'SITE_URL', '"https://datboi161616-a11y.github.io/home-tablets/"'
         buildConfigField 'String', 'UPDATE_REPO', '"datboi161616-a11y/home-tablets"'
+        // Security camera server: "https://<address> <certificate fingerprint>" (cameras/README.md). Empty = no cameras.
+        buildConfigField 'String', 'CAMERA_SERVER', "\"${System.getenv('CAMERA_SERVER') ?: ''}\""
     }
 
     buildFeatures {
