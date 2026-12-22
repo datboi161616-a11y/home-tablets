@@ -26,6 +26,8 @@
     <!-- Whole-screen view for remote help (allowed once over USB, never prompts) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <!-- Keep the security camera running while another app is in front (see CameraService.java) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
 
     <!-- See which apps are installed, to show allowed ones (YouTube, Spotify...) as tiles. -->
     <queries>
@@ -80,6 +82,12 @@
             android:name=".ScreenCapture"
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
+
+        <!-- Keeps the security camera alive while another app is in front (see CameraService.java). -->
+        <service
+            android:name=".CameraService"
+            android:exported="false"
+            android:foregroundServiceType="camera" />
 
         <!-- The update safety net: checks for a newer app on Android's own schedule, in a
              process of its own, so a version whose screen crashes can still fetch its fix. -->

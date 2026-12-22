@@ -228,8 +228,17 @@ public class MainActivity extends Activity {
         if (cameras == null) cameras = new com.hometablets.launcher.cameras.Cameras(getApplicationContext());
     }
 
-    /** The security camera: on while these screens are in front, except on the Camera screen, which needs the camera itself. */
-    private void runCameras() { cameras.run(resumed && !"camera".equals(currentScreen)); }
+    /**
+     * The security camera. It keeps going even when another app is in front (so the house stays
+     * watched), with a foreground service to make that legal; it steps aside only for our own
+     * Camera screen, which needs the hardware itself. The service runs only while we're in the
+     * back — in front, the activity is enough.
+     */
+    private void runCameras() {
+        boolean ownCamera = resumed && "camera".equals(currentScreen);
+        cameras.run(!ownCamera);
+        if (resumed) CameraService.stop(this); else CameraService.start(this);
+    }
 
     /** Sends the hub's requests to whichever copy of this screen is current. */
     static final class HostProxy implements RemoteLink.Host {

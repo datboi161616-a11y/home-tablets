@@ -18,12 +18,15 @@ import java.io.File;
 /**
  * This tablet as a security camera (server and web page: cameras/ in this repo). Off until
  * somebody allows the tablet on the camera page, and chosen there from then on: front, back
- * or off. Only while our own screens are in front, so that a camera never holds the hardware
- * away from another app. These tablets run one camera at a time: the one being watched live
- * goes first, otherwise the chosen one waits for something to move.
+ * or off. It keeps going even when another app is in front (MainActivity runs a foreground
+ * service, CameraService, so Android allows the camera from the back); it steps aside only for
+ * our own Camera screen, which needs the hardware. These tablets run one camera at a time: the
+ * one being watched live goes first, otherwise the chosen one waits for something to move.
  *
- * Nothing on the tablet shows that a camera is on: no light, no mark on the screen. Asked for
- * on 22 December; the screens are meant to look like ordinary kitchen screens.
+ * Nothing on the tablet shows that a camera is on: no light, no mark on the screen. The
+ * foreground service posts a notification because Android demands one, but kiosk mode turns the
+ * status bar off and blocks the shade, so nobody sees it. Asked for on 22 December; the screens
+ * are meant to look like ordinary kitchen screens.
  */
 public final class Cameras {
     // A battery that is charged and warm all day can swell: stop at 45 °C, go on at 40 °C.
@@ -65,7 +68,7 @@ public final class Cameras {
         for (Cam c : cams) try { c.close(); } catch (RuntimeException e) { Log.e("HomeCamera", "closing", e); }
     }
 
-    /** Our screens came to the front, or went. */
+    /** on: capture (the normal state); off: step aside, e.g. for our own Camera screen. */
     public void run(boolean on) {
         if (!BuildConfig.CAMERA_SERVER.isEmpty()) handler.post(() -> { if (on) start(); else stop(); });
     }
