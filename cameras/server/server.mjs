@@ -1,0 +1,162 @@
+// Security camera server: takes clips from the tablets, keeps them on disk, shows them in a
+// browser. Node only, nothing to install.
+//
+//   node cameras/server/server.mjs [folder] [port]      (D:\SecurityCameras, 8090)
+//
+// The folder gets a config.json on the first start: `uploadKey` (tablets may only add clips),
+// `viewPassword` (for the web page) and `minFreeGB`. When the disk has less free than that,
+// the oldest day is deleted.
+import http from 'node:http';
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { pipeline } from 'node:stream/promises';
+import { Transform } from 'node:stream';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(process.argv[2] || 'D:\\SecurityCameras');
+const PORT = Number(process.argv[3] || 8090);
+const PAGE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'viewer.html');
+const MAX_CLIP = 200 * 1024 * 1024;
+
+const DEVICE = /^[\w-]{1,40}$/;
+const CAMERA = /^(front|back)$/;
+const DAY = /^\d{4}-\d\d-\d\d$/;
+const CLIP = /^\d{13}\.mp4$/;
+
+fs.mkdirSync(ROOT, { recursive: true });
+const configFile = path.join(ROOT, 'config.json');
+if (!fs.existsSync(configFile)) {
+  const key = () => crypto.randomBytes(12).toString('base64url');
+  fs.writeFileSync(configFile, JSON.stringify({ uploadKey: key(), viewPassword: key(), minFreeGB: 50 }, null, 2));
+}
+const config = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+const session = crypto.createHmac('sha256', config.viewPassword).update('viewer').digest('hex');
+
+const hash = (s) => crypto.createHash('sha256').update(String(s)).digest();
+const same = (a, b) => crypto.timingSafeEqual(hash(a), hash(b));
+const dayOf = (ms) => {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const list = async (dir, pattern) => (await fsp.readdir(dir).catch(() => [])).filter((n) => pattern.test(n)).sort();
+
+function send(res, status, body, headers = {}) {
+  const json = typeof body !== 'string';
+  res.writeHead(status, { 'Content-Type': json ? 'application/json' : 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
+  res.end(json ? JSON.stringify(body) : body);
+}
+
+// PUT /upload/<device>/<front|back>/<start, ms>.mp4
+async function upload(req, res, [device, camera, file]) {
+  if (!same(req.headers['x-key'] || '', config.uploadKey)) return send(res, 403, 'wrong key');
+  if (!DEVICE.test(device) || !CAMERA.test(camera) || !CLIP.test(file)) return send(res, 400, 'bad name');
+  const dir = path.join(ROOT, device, camera, dayOf(parseInt(file, 10)));
+  await fsp.mkdir(dir, { recursive: true });
+  const part = path.join(dir, `${file}.${crypto.randomUUID()}.part`);
+  let size = 0;
+  const limit = new Transform({
+    transform(chunk, _, done) { size += chunk.length; done(size > MAX_CLIP ? new Error('too big') : null, chunk); },
+  });
+  try {
+    await pipeline(req, limit, fs.createWriteStream(part));
+    if (!size) throw new Error('empty');
+    await fsp.rename(part, path.join(dir, file)); // whole clips only: never a half-sent one
+  } catch (err) {
+    await fsp.rm(part, { force: true });
+    if (!res.headersSent && !res.destroyed) send(res, 400, err.message);
+    return;
+  }
+  send(res, 201, 'ok');
+}
+
+async function video(req, res, [device, camera, file]) {
+  if (!DEVICE.test(device) || !CAMERA.test(camera) || !CLIP.test(file)) return send(res, 400, 'bad name');
+  const full = path.join(ROOT, device, camera, dayOf(parseInt(file, 10)), file);
+  const stat = await fsp.stat(full).catch(() => null);
+  if (!stat) return send(res, 404, 'not found');
+  let start = 0, end = stat.size - 1, status = 200;
+  const headers = { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=3600' };
+  const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+  if (range && (range[1] || range[2])) {
+    if (range[1]) { start = Number(range[1]); if (range[2]) end = Math.min(end, Number(range[2])); }
+    else start = Math.max(0, stat.size - Number(range[2]));
+    if (start > end) return send(res, 416, 'bad range', { 'Content-Range': `bytes */${stat.size}` });
+    status = 206;
+    headers['Content-Range'] = `bytes ${start}-${end}/${stat.size}`;
+  }
+  headers['Content-Length'] = end - start + 1;
+  res.writeHead(status, headers);
+  await pipeline(fs.createReadStream(full, { start, end }), res).catch(() => {}); // (the viewer skipped on)
+}
+
+async function login(req, res) {
+  let body = '';
+  for await (const c of req) { body += c; if (body.length > 1000) return send(res, 400, 'too long'); }
+  if (!same(body, config.viewPassword)) {
+    await new Promise((r) => setTimeout(r, 1000)); // slows down guessing
+    return send(res, 403, 'wrong password');
+  }
+  send(res, 200, 'ok', { 'Set-Cookie': `cam=${session}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000` });
+}
+
+async function cameras() {
+  const out = [];
+  for (const device of await list(ROOT, DEVICE)) {
+    for (const camera of await list(path.join(ROOT, device), CAMERA)) {
+      out.push({ device, camera, days: await list(path.join(ROOT, device, camera), DAY) });
+    }
+  }
+  return out;
+}
+
+const server = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, 'http://x');
+    const [, what, ...rest] = url.pathname.split('/').map(decodeURIComponent);
+    if (req.method === 'PUT' && what === 'upload' && rest.length === 3) return await upload(req, res, rest);
+    if (req.method === 'POST' && what === 'login') return await login(req, res);
+    if (req.method !== 'GET') return send(res, 405, 'no');
+    if (url.pathname === '/') return send(res, 200, await fsp.readFile(PAGE, 'utf8'), { 'Content-Type': 'text/html; charset=utf-8' });
+
+    // Everything below shows footage: signed in only.
+    const cookie = /(?:^|;\s*)cam=([^;]*)/.exec(req.headers.cookie || '');
+    if (!cookie || !same(cookie[1], session)) return send(res, 401, 'sign in');
+    if (url.pathname === '/api/cameras') return send(res, 200, await cameras());
+    if (what === 'api' && rest[0] === 'clips' && rest.length === 4) {
+      const [, device, camera, day] = rest;
+      if (!DEVICE.test(device) || !CAMERA.test(camera) || !DAY.test(day)) return send(res, 400, 'bad name');
+      return send(res, 200, (await list(path.join(ROOT, device, camera, day), CLIP)).map((n) => parseInt(n, 10)));
+    }
+    if (what === 'video' && rest.length === 3) return await video(req, res, rest);
+    send(res, 404, 'not found');
+  } catch (err) {
+    if (err instanceof URIError || err.code === 'ERR_INVALID_URL') return send(res, 400, 'bad address');
+    console.error(err);
+    if (!res.headersSent) send(res, 500, 'error');
+  }
+});
+
+// Makes room: while the disk is too full, the oldest day of footage goes (never today's).
+async function makeRoom() {
+  for (;;) {
+    const disk = await fsp.statfs(ROOT);
+    if (disk.bavail * disk.bsize >= config.minFreeGB * 1e9) return;
+    const days = (await cameras()).flatMap((c) => c.days.map((day) => ({ ...c, day })))
+      .filter((d) => d.day < dayOf(Date.now())).sort((a, b) => a.day.localeCompare(b.day));
+    if (!days.length) return console.warn('Disk nearly full, and no older footage to delete.');
+    for (const d of days.filter((x) => x.day === days[0].day)) {
+      const dir = path.join(ROOT, d.device, d.camera, d.day);
+      await fsp.rm(dir, { recursive: true });
+      console.log('Deleted oldest footage:', dir);
+    }
+  }
+}
+const tidy = () => makeRoom().catch((err) => console.error('Making room failed:', err.message));
+await tidy();
+setInterval(tidy, 10 * 60 * 1000);
+
+server.listen(PORT, () => {
+  console.log(`Cameras: http://localhost:${PORT}  (password and upload key: ${configFile})`);
+});

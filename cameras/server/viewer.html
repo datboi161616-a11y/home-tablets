@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home cameras</title>
+<style>
+  body{margin:0;background:#111418;color:#eef1f5;font:16px system-ui,sans-serif}
+  main{max-width:1000px;margin:0 auto;padding:16px}
+  h1{font-size:20px;margin:0 0 12px}
+  .row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0;align-items:center}
+  button,select,input{font:inherit;color:inherit;background:#232932;border:1px solid #3a434f;border-radius:8px;padding:10px 14px}
+  button{cursor:pointer}
+  button.on{background:#2f6fed;border-color:#2f6fed}
+  video{width:100%;aspect-ratio:16/9;background:#000;border-radius:10px;display:block}
+  #clips{display:flex;flex-wrap:wrap;gap:6px;max-height:260px;overflow:auto}
+  #clips button{padding:6px 10px;font-size:14px;font-variant-numeric:tabular-nums}
+  #said{color:#a9b4c2;min-height:1.4em}
+  [hidden]{display:none!important}
+</style>
+<main>
+  <h1>Home cameras</h1>
+  <form id="login" class="row" hidden>
+    <input id="password" type="password" placeholder="Password" aria-label="Password" autocomplete="current-password">
+    <button>Sign in</button>
+  </form>
+  <div id="app" hidden>
+    <div id="cams" class="row"></div>
+    <video id="video" controls muted playsinline></video>
+    <div class="row">
+      <select id="day" aria-label="Day"></select>
+      <button id="prev">‹ Earlier</button>
+      <button id="next">Later ›</button>
+      <button id="newest">Newest</button>
+    </div>
+    <div id="clips"></div>
+  </div>
+  <p id="said" role="status"></p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const say = (t) => { $('said').textContent = t; };
+let cams = [], cam = null, clips = [], at = -1;
+
+async function get(url) {
+  const r = await fetch(url);
+  if (r.status === 401) { $('login').hidden = false; $('app').hidden = true; throw new Error('Sign in to see the cameras.'); }
+  if (!r.ok) throw new Error('The server had a problem (' + r.status + ').');
+  return r.json();
+}
+const guard = (fn) => (...a) => fn(...a).catch((e) => say(e.message));
+
+const start = guard(async () => {
+  cams = await get('/api/cameras');
+  $('login').hidden = true; $('app').hidden = false;
+  if (!cams.length) return say('No footage yet. It appears about a minute after a tablet starts recording.');
+  await pickCam(cams.find((c) => cam && c.device === cam.device && c.camera === cam.camera) || cams[0]);
+});
+
+async function pickCam(c) {
+  cam = c;
+  $('cams').replaceChildren(...cams.map((x) => {
+    const b = document.createElement('button');
+    b.textContent = x.device + ' · ' + x.camera;
+    b.className = x === c ? 'on' : '';
+    b.onclick = guard(() => pickCam(x));
+    return b;
+  }));
+  $('day').replaceChildren(...[...c.days].reverse().map((d) => new Option(d, d)));
+  await pickDay();
+}
+
+// False when another camera or day was picked while this list was on its way.
+async function loadClips() {
+  const from = cam, day = $('day').value;
+  const list = day ? await get(`/api/clips/${from.device}/${from.camera}/${day}`) : [];
+  if (cam !== from || $('day').value !== day) return false;
+  clips = list;
+  $('clips').replaceChildren(...clips.map((ms, i) => {
+    const b = document.createElement('button');
+    b.textContent = new Date(ms).toLocaleTimeString();
+    b.onclick = () => play(i);
+    return b;
+  }));
+  return true;
+}
+async function pickDay() { if (await loadClips()) play(clips.length - 1); }
+
+function play(i) {
+  if (!clips[i]) return say('No footage that day.');
+  at = i;
+  [...$('clips').children].forEach((b, n) => { b.className = n === i ? 'on' : ''; });
+  $('clips').children[i].scrollIntoView({ block: 'nearest' });
+  $('video').src = `/video/${cam.device}/${cam.camera}/${clips[i]}.mp4`;
+  $('video').play().catch(() => {});
+  say(`${cam.device}, ${cam.camera} camera, from ${new Date(clips[i]).toLocaleString()}`);
+}
+
+// Runs on into the next clip; after the newest one it waits for the next to arrive.
+let waiting = 0;
+const later = guard(async () => {
+  clearTimeout(waiting);
+  if (!clips[at + 1]) { const ms = clips[at]; if (!await loadClips()) return; at = clips.indexOf(ms); }
+  if (clips[at + 1]) return play(at + 1);
+  if (clips[at]) $('clips').children[at].className = 'on';
+  say('That is the newest clip so far. The next one starts by itself.');
+  waiting = setTimeout(() => { if ($('video').ended) later(); }, 10000);
+});
+$('video').onended = later;
+$('video').onerror = () => say('That clip can’t be played.');
+$('next').onclick = later;
+$('prev').onclick = () => { if (at > 0) play(at - 1); };
+$('day').onchange = guard(pickDay);
+$('newest').onclick = start;
+$('login').onsubmit = guard(async (e) => {
+  e.preventDefault();
+  const r = await fetch('/login', { method: 'POST', body: $('password').value });
+  if (!r.ok) return say('That password isn’t right.');
+  $('password').value = ''; say('');
+  await start();
+});
+start();
+</script>
+</html>

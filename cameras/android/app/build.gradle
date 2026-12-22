@@ -1,0 +1,27 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Its own app, apart from the launcher (android/): installed over USB, never released, and
+// it has no updater. Nothing here reaches a tablet by itself.
+android {
+    namespace 'com.hometablets.cameras'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.hometablets.cameras'
+        minSdk 28
+        targetSdk 29       // the tablets' Android 10; newer targets may not start the camera after a restart
+        versionCode 1
+        versionName '1.0'
+    }
+
+    lint {
+        checkReleaseBuilds false // (complains that the Play Store wants a newer targetSdk)
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
