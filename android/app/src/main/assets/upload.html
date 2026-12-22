@@ -151,6 +151,7 @@
   <div class="tabs" role="tablist" aria-label="What to do">
     <button data-tab="photos" class="on" role="tab" aria-selected="true" aria-controls="tab-photos">Photos</button>
     <button data-tab="note" role="tab" aria-selected="false" aria-controls="tab-note">Note</button>
+    <button data-tab="event" role="tab" aria-selected="false" aria-controls="tab-event">Event</button>
     <button data-tab="shopping" role="tab" aria-selected="false" aria-controls="tab-shopping">List<span class="badge" id="slBadge" hidden></span></button>
     <button data-tab="recipe" role="tab" aria-selected="false" aria-controls="tab-recipe">Recipe</button>
     <button data-tab="settings" role="tab" aria-selected="false" aria-controls="tab-settings">Settings</button>
@@ -210,6 +211,31 @@
     </div>
   </section>
 
+  <!-- ===================== Add a calendar event ===================== -->
+  <section id="tab-event" role="tabpanel" hidden>
+  <div class="card">
+    <h2><span>Add to the calendar</span></h2>
+    <p class="muted" style="margin:0 0 14px">Got an email or a flyer? Copy the words (on a photo, press and hold to pick out the text), paste them below, and tap <b>Read it</b>. Or just fill it in yourself.</p>
+    <label for="evPaste">Paste an email or a photo’s words <span class="muted">(optional)</span></label>
+    <textarea id="evPaste" placeholder="e.g. Parent–teacher night is on Thursday, Jan 15 at 6:30pm in the gym"></textarea>
+    <button id="evRead" class="small-btn" type="button" style="margin:-6px 0 4px">Read it</button>
+    <div id="evReadMsg" class="status" aria-live="polite"></div>
+  </div>
+  <div class="card">
+    <label for="evTitle">What’s happening</label>
+    <input id="evTitle" type="text" maxlength="80" placeholder="e.g. Parent–teacher night">
+    <div class="row3">
+      <div style="grid-column:span 2"><label for="evDate">Day</label><input id="evDate" type="date" style="width:100%"></div>
+      <div><label for="evTime">Time</label><input id="evTime" type="time" style="width:100%"></div>
+    </div>
+    <label style="display:flex;align-items:center;gap:10px;font-weight:600;margin:2px 0 14px;cursor:pointer">
+      <input id="evAllDay" type="checkbox" style="width:22px;height:22px">All day (no set time)
+    </label>
+    <button id="evSave" class="pick" type="button">Add to the kitchen screen’s calendar</button>
+    <div id="evStatus" class="status" aria-live="polite"></div>
+  </div>
+  </section>
+
   <!-- ===================== Shopping list ===================== -->
   <section id="tab-shopping" role="tabpanel" hidden>
   <div class="card">
@@ -229,6 +255,9 @@
   <div class="card">
     <h2><span id="rcHead">Add a recipe</span><button id="rcNew" class="small-btn" style="white-space:nowrap;margin-left:10px" hidden>Cancel</button></h2>
     <p class="muted" style="margin:0 0 14px">It shows up on the kitchen screen under Recipes &rarr; My recipes, ready for the week plan and shopping list.</p>
+    <label for="rcPaste">Paste a whole recipe <span class="muted">(optional)</span></label>
+    <textarea id="rcPaste" placeholder="Paste a recipe from a website or email, or a photo’s words. Tap “Split it up” and it fills in the boxes below for you to check."></textarea>
+    <button id="rcSplit" class="small-btn" type="button" style="margin:-6px 0 18px">Split it up</button>
     <label for="rcTitle">Name</label>
     <input id="rcTitle" type="text" maxlength="60" placeholder="Slow-cooker pot roast">
     <label for="rcBlurb">A few words about it <span class="muted">(optional)</span></label>
@@ -760,7 +789,7 @@
 
   // ===================== tabs =====================
   var tabs = document.querySelectorAll('[data-tab]');
-  var TABS = ['photos', 'note', 'shopping', 'recipe', 'settings'];
+  var TABS = ['photos', 'note', 'event', 'shopping', 'recipe', 'settings'];
   function currentTab() { for (var i = 0; i < TABS.length; i++) if (!$('tab-' + TABS[i]).hidden) return TABS[i]; return 'photos'; }
   function showTab(name) {
     tabs.forEach(function (b) { var on = b.dataset.tab === name; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
@@ -768,6 +797,7 @@
     if (name === 'photos' && !sending) loadList(); // e.g. a photo just sent with a note
     if (name === 'recipe') loadRecipes();
     if (name === 'note') loadNotes();
+    if (name === 'event') evStart();
     if (name === 'shopping') loadShopping();
     if (name === 'settings') loadSettings();
     lsSet('tablet-phone-tab', name);
@@ -776,8 +806,180 @@
   }
   tabs.forEach(function (b) { b.onclick = function () { showTab(b.dataset.tab); }; });
   // Back where you were: the link's #tab, or else the tab you last used on this phone.
-  var startTab = /^#(note|shopping|recipe|settings)$/.test(location.hash) ? location.hash.slice(1) : (location.hash ? '' : lsGet('tablet-phone-tab'));
+  var startTab = /^#(note|event|shopping|recipe|settings)$/.test(location.hash) ? location.hash.slice(1) : (location.hash ? '' : lsGet('tablet-phone-tab'));
   if (startTab && startTab !== 'photos' && TABS.indexOf(startTab) >= 0) showTab(startTab);
+
+  // ===================== add a calendar event =====================
+  // <paste-parse>  (tested by tools/sim/paste-test.mjs — keep this block self-contained)
+  var WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  var MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function isoDate(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+  // The coming date on month `mo` (0-11) day `da`: this year if it hasn't passed, else next.
+  function nextWith(today, mo, da) {
+    if (mo < 0 || da < 1 || da > 31) return null;
+    var d = new Date(today.getFullYear(), mo, da);
+    if (d < today) d = new Date(today.getFullYear() + 1, mo, da);
+    return d;
+  }
+  function spanOf(s, re) { var m = re.exec(s); return m ? [m.index, m.index + m[0].length] : null; }
+
+  // Read a date and time out of free text (an email, or a photo's copied words). The phone
+  // shows the result for the person to check and fix before saving, so a good guess is enough.
+  function readEvent(text, now) {
+    now = now || new Date();
+    var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    var lines = String(text || '').replace(/\u00a0/g, ' ').split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
+    var flat = lines.join(' ');
+    var low = flat.toLowerCase();
+    var date = '', used = null;
+    function pick(re, fn) {
+      if (date) return;
+      var m = re.exec(flat);
+      if (!m) return;
+      var d = fn(m);
+      if (d) { date = isoDate(d); used = [m.index, m.index + m[0].length]; }
+    }
+    pick(/\b(\d{4})-(\d{2})-(\d{2})\b/, function (m) { return new Date(+m[1], +m[2] - 1, +m[3]); });
+    pick(new RegExp('\\b(' + MONTHS.join('|') + ')[a-z]*\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b', 'i'), function (m) {
+      return nextWith(today, MONTHS.indexOf(m[1].slice(0, 3).toLowerCase()), +m[2]);
+    });
+    pick(new RegExp('\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(' + MONTHS.join('|') + ')[a-z]*\\b', 'i'), function (m) {
+      return nextWith(today, MONTHS.indexOf(m[2].slice(0, 3).toLowerCase()), +m[1]);
+    });
+    pick(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/, function (m) {
+      var mo = +m[1] - 1, da = +m[2];
+      if (mo < 0 || mo > 11 || da < 1 || da > 31) return null;
+      if (m[3]) { var y = +m[3]; return new Date(y < 100 ? 2000 + y : y, mo, da); }
+      return nextWith(today, mo, da);
+    });
+    if (!date && /\b(today|tonight)\b/.test(low)) { date = isoDate(today); used = spanOf(low, /\b(today|tonight)\b/); }
+    if (!date && /\btomorrow\b/.test(low)) { var t = new Date(today); t.setDate(t.getDate() + 1); date = isoDate(t); used = spanOf(low, /\btomorrow\b/); }
+    if (!date) {
+      var wd = new RegExp('\\b(next|this)?\\s*(' + WEEKDAYS.join('|') + ')\\b', 'i').exec(flat);
+      if (wd) {
+        var add = (WEEKDAYS.indexOf(wd[2].toLowerCase()) - today.getDay() + 7) % 7;
+        if (add === 0) add = 7; // a weekday name means the coming one, not today
+        var d2 = new Date(today); d2.setDate(d2.getDate() + add);
+        date = isoDate(d2); used = [wd.index, wd.index + wd[0].length];
+      }
+    }
+    var time = '';
+    var tm = /\b(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\.?\b/i.exec(flat);
+    if (tm) { var h = +tm[1] % 12; if (/p/i.test(tm[3])) h += 12; time = pad2(h) + ':' + (tm[2] || '00'); }
+    else if (/\bnoon\b/i.test(flat)) time = '12:00';
+    else if (/\bmidnight\b/i.test(flat)) time = '00:00';
+    else { var t24 = /\b([01]?\d|2[0-3]):([0-5]\d)\b/.exec(flat); if (t24) time = pad2(+t24[1]) + ':' + t24[2]; }
+    var host = lines[0] || '';
+    if (used) {
+      var frag = flat.slice(used[0], used[1]).toLowerCase();
+      for (var i = 0; i < lines.length; i++) if (lines[i].toLowerCase().indexOf(frag) >= 0) { host = lines[i]; break; }
+    }
+    var title = host
+      .replace(new RegExp('\\b(next|this)?\\s*(' + WEEKDAYS.join('|') + ')\\b', 'ig'), ' ')
+      .replace(new RegExp('\\b(' + MONTHS.join('|') + ')[a-z]*\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?\\b', 'ig'), ' ')
+      .replace(new RegExp('\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(' + MONTHS.join('|') + ')[a-z]*\\b', 'ig'), ' ')
+      .replace(/\b\d{4}-\d{2}-\d{2}\b/g, ' ')
+      .replace(/\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/g, ' ')
+      .replace(/\b\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?\b/ig, ' ')
+      .replace(/\b([01]?\d|2[0-3]):[0-5]\d\b/g, ' ')
+      .replace(/\b(today|tonight|tomorrow|noon|midnight|at|on|from|starts?|time)\b/ig, ' ')
+      .replace(/[-–—:,@]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .replace(/^[.,;:!\s]+|[.,;:!\s]+$/g, '')
+      .trim();
+    if (!title) title = (lines[0] || '').replace(/\s+/g, ' ').trim();
+    return { title: title.slice(0, 80), date: date, time: time, allDay: !time };
+  }
+
+  // Split a pasted recipe into a name, ingredient lines and step lines. The kitchen screen
+  // works out amounts and timers from the lines later, so this only cuts the blob into three.
+  var UNIT_WORD = /\b(cups?|tbsp|tbs|tsp|tablespoons?|teaspoons?|oz|ounces?|lb|lbs|pounds?|g|kg|ml|l|cloves?|cans?|pinch|handful|sticks?|slices?|packages?|pkg)\b/i;
+  function looksLikeIngredient(line) {
+    if (line.length > 80) return false;
+    if (/^\d+\s*[.)]/.test(line)) return false;
+    if (/^[½⅓⅔¼¾⅛\d]/.test(line)) return true;
+    if (UNIT_WORD.test(line)) return true;
+    if (/[.!?]$/.test(line) && line.split(' ').length > 5) return false;
+    return line.split(' ').length <= 6;
+  }
+  function splitRecipe(text) {
+    var all = String(text || '').split('\n').map(function (l) { return l.replace(/\s+$/, ''); });
+    var nonEmpty = all.filter(function (l) { return l.trim(); });
+    var ingAt = -1, stepAt = -1;
+    for (var i = 0; i < all.length; i++) {
+      var h = all[i].trim().toLowerCase().replace(/[:：]\s*$/, '');
+      if (ingAt < 0 && /^ingredients?$/.test(h)) ingAt = i;
+      else if (stepAt < 0 && /^(instructions?|directions?|method|steps?|preparation)$/.test(h)) stepAt = i;
+    }
+    var clean = function (l, isStep) {
+      l = l.replace(/^[\s•·▪◦▢☐‣⁃*\-–—]+/, '').trim();
+      if (isStep) l = l.replace(/^(step\s*)?\d{1,2}\s*[.):]\s*/i, '').trim();
+      return l;
+    };
+    var title = '', ing = [], steps = [];
+    if (ingAt >= 0 && stepAt > ingAt) {
+      for (var j = 0; j < ingAt; j++) if (all[j].trim()) { title = all[j].trim(); break; }
+      for (var k = ingAt + 1; k < stepAt; k++) if (all[k].trim()) ing.push(clean(all[k]));
+      for (var s = stepAt + 1; s < all.length; s++) if (all[s].trim()) steps.push(clean(all[s], true));
+    } else {
+      title = nonEmpty[0] ? nonEmpty[0].trim() : '';
+      for (var n = 1; n < nonEmpty.length; n++) {
+        var line = nonEmpty[n].trim();
+        if (looksLikeIngredient(line)) ing.push(clean(line)); else steps.push(clean(line, true));
+      }
+    }
+    return { title: title.slice(0, 60), ingredients: ing, steps: steps };
+  }
+  // </paste-parse>
+
+  var evWired = false;
+  function evStart() {
+    if (!$('evDate').value) $('evDate').value = isoDate(new Date());
+    if (evWired) return;
+    evWired = true;
+    $('evAllDay').addEventListener('change', function () { $('evTime').disabled = $('evAllDay').checked; });
+    $('evRead').onclick = function () {
+      var text = $('evPaste').value;
+      if (!text.trim()) { setMsg($('evReadMsg'), 'Paste some words first, or just fill it in below.', 'muted'); return; }
+      var e = readEvent(text);
+      if (e.title) $('evTitle').value = e.title;
+      if (e.date) $('evDate').value = e.date;
+      $('evAllDay').checked = e.allDay;
+      $('evTime').disabled = e.allDay;
+      if (e.time) $('evTime').value = e.time;
+      var found = [e.date ? 'a day' : '', e.time ? 'a time' : ''].filter(Boolean).join(' and ');
+      setMsg($('evReadMsg'), e.date ? ('Found ' + found + '. Check it below, then add it.') : 'Couldn’t spot a day — please pick one below.', e.date ? 'ok' : 'muted');
+    };
+    $('evSave').onclick = function () {
+      var title = $('evTitle').value.trim(), date = $('evDate').value, allDay = $('evAllDay').checked, time = $('evTime').value;
+      if (!title) { setMsg($('evStatus'), 'What’s happening?', 'err'); $('evTitle').focus(); return; }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { setMsg($('evStatus'), 'Pick a day.', 'err'); return; }
+      if (!allDay && !/^\d{2}:\d{2}$/.test(time)) allDay = true;
+      var btn = $('evSave'); btn.disabled = true;
+      setMsg($('evStatus'), 'Adding…');
+      api('/api/events', { title: title, date: date, allDay: allDay, time: allDay ? '' : time }).then(function (r) {
+        if (!r.ok) { setMsg($('evStatus'), r.error || 'Couldn’t add it', 'err'); return; }
+        $('evPaste').value = ''; $('evTitle').value = ''; $('evTime').value = ''; $('evAllDay').checked = false; $('evTime').disabled = false;
+        setMsg($('evReadMsg'), '');
+        setMsg($('evStatus'), '✓ Added to the calendar.', 'ok');
+      }).catch(function (err) { setMsg($('evStatus'), failText(err, 'It wasn’t added.'), 'err'); })
+        .then(function () { btn.disabled = false; });
+    };
+  }
+
+  // Recipe tab: "Split it up" fills the Name / Ingredients / Steps boxes from a pasted blob.
+  $('rcSplit').onclick = function () {
+    var text = $('rcPaste').value;
+    if (!text.trim()) { setMsg($('rcStatus'), 'Paste a recipe above first.', 'muted'); return; }
+    var r = splitRecipe(text);
+    if (r.title) $('rcTitle').value = r.title;
+    if (r.ingredients.length) $('rcIng').value = r.ingredients.join('\n');
+    if (r.steps.length) $('rcSteps').value = r.steps.join('\n');
+    RC_FIELDS.forEach(function (id) { $(id).classList.remove('missing'); });
+    setMsg($('rcStatus'), 'Split into the boxes below — check it over, then save.', 'ok');
+    $('rcTitle').scrollIntoView({ block: 'nearest' });
+  };
 
   // ===================== leave a note =====================
   var NOTE_MAX = 500; // what the kitchen screen keeps (it cuts anything longer)
