@@ -163,6 +163,72 @@
   .v-top button { flex:none; width:52px; font-size:24px; }
   .v-bar .v-del { background:rgba(179,38,30,.85); }
   body.locked { overflow:hidden; }
+
+  /* ================= second pass: heroes, colour per tab, real controls, motion ================= */
+  :root { color-scheme: light dark; }
+  #tab-photos { --h:224,104,58; --hi:#C44A20; }   #tab-note { --h:124,92,255; --hi:#5B3FD6; }
+  #tab-event { --h:37,122,235; --hi:#1D63C4; }    #tab-shopping { --h:31,150,95; --hi:#1F7A52; }
+  #tab-recipe { --h:219,140,20; --hi:#9A5F00; }   #tab-settings { --h:100,112,130; --hi:#4A5363; }
+  @media (prefers-color-scheme: dark) {
+    #tab-photos { --hi:#F5936A; } #tab-note { --hi:#B3A1FF; } #tab-event { --hi:#86B8FF; }
+    #tab-shopping { --hi:#6FD6A4; } #tab-recipe { --hi:#F2BC5C; } #tab-settings { --hi:#B4BCC8; }
+  }
+  @keyframes rise { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
+  section[role=tabpanel] { animation:rise .24s cubic-bezier(.2,.7,.2,1); }
+  @media (prefers-reduced-motion: reduce) { section[role=tabpanel] { animation:none; } }
+  .hero { display:flex; align-items:center; gap:14px; margin:6px 2px 18px; }
+  .hero-ic { flex:none; width:54px; height:54px; border-radius:17px; display:flex; align-items:center; justify-content:center; background:rgba(var(--h),.16); color:var(--hi); }
+  .hero-ic svg { width:28px; height:28px; stroke:currentColor; fill:none; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+  .hero h1 { font-size:27px; font-weight:800; letter-spacing:-.025em; line-height:1.1; margin:0; }
+  .hero p { margin:4px 0 0; color:var(--ink2); font-size:14.5px; line-height:1.3; }
+  .card { border-radius:20px; }
+  @media (prefers-color-scheme: light) { .card { border-color:transparent; } }
+  .hint { display:block; color:var(--ink2); font-size:14px; font-weight:400; line-height:1.4; margin:-6px 0 12px; }
+  textarea, select, input[type=number], input[type=date], input[type=time] { font-size:16px; border-width:1.5px; transition:border-color .15s, box-shadow .15s; }
+  input[type=date], input[type=time] { -webkit-appearance:none; appearance:none; display:block; width:100%; min-height:50px; font:inherit; font-size:16px; padding:12px; border:1.5px solid var(--line); border-radius:12px; background:var(--field); color:var(--ink); margin-bottom:14px; }
+  input:disabled { opacity:.45; }
+  .row2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:16px; }
+  .row2 input { margin-bottom:0; }
+  /* the photo picker: one big tile */
+  .pick.drop { flex-direction:column; gap:4px; min-height:132px; border-radius:18px; font-size:19px; }
+  .pick.drop svg { width:34px; height:34px; stroke:#fff; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; margin-bottom:4px; }
+  .pick.drop small { font-size:13.5px; font-weight:500; opacity:.85; }
+  .pick.drop.busy small, .pick.drop.busy svg { display:none; }
+  /* "fill it in for me" */
+  .magic { background:linear-gradient(160deg, rgba(var(--h),.13), rgba(var(--h),.03)), var(--card); border:1.5px solid rgba(var(--h),.28) !important; }
+  .magic.inset { border-radius:16px; padding:14px; margin:0 0 20px; }
+  .magic textarea { min-height:96px; margin-bottom:10px; }
+  .magic-h { display:flex; align-items:center; gap:8px; color:var(--hi); font-weight:750; font-size:16px; }
+  label.magic-h { margin-bottom:10px; }
+  .ic { width:19px; height:19px; flex:none; fill:currentColor; }
+  .magic-btn { width:100%; background:rgba(var(--h),.14); border-color:transparent; color:var(--hi); font-size:16px; }
+  /* switch */
+  .switch-row { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:52px; padding:8px 14px; margin:0 0 16px; border-radius:12px; background:var(--soft2); cursor:pointer; font-size:16px; }
+  .switch-row small { display:block; font-weight:400; font-size:13px; color:var(--ink2); }
+  .switch { -webkit-appearance:none; appearance:none; flex:none; width:52px; height:32px; border-radius:16px; background:var(--ph); position:relative; margin:0; cursor:pointer; transition:background .2s; border:0; }
+  .switch::after { content:''; position:absolute; top:3px; left:3px; width:26px; height:26px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.3); transition:transform .2s cubic-bezier(.3,.7,.3,1); }
+  .switch:checked { background:var(--okc); }
+  .switch:checked::after { transform:translateX(20px); }
+  .switch:focus { box-shadow:0 0 0 3px var(--ring); }
+  /* messages */
+  .status.ok, .status.err { padding:10px 14px; border-radius:12px; font-size:15px; }
+  .status.ok { background:rgba(31,150,95,.13); }
+  .status.err { background:rgba(192,43,34,.12); }
+  .status:empty { margin-top:0; min-height:0; }
+  /* nothing here yet */
+  #empty, #notesEmpty { text-align:center; padding:18px 10px 6px; }
+  #empty::before, #notesEmpty::before { content:''; display:block; width:56px; height:56px; margin:0 auto 10px; border-radius:50%; background:rgba(var(--h),.14); }
+  /* list rows and chips */
+  .sl-box { border-radius:50%; width:30px; height:30px; }
+  .sl-row.got .sl-box { background:var(--okc); border-color:var(--okc); }
+  .sl-h { color:var(--hi); }
+  .tap.on { background:var(--hi); border-color:var(--hi); }
+  .seg button.on { box-shadow:0 1px 3px rgba(0,0,0,.14); }
+  details summary { color:var(--hi); }
+  /* tab bar: a soft pill behind the current icon */
+  .tabbar button svg { box-sizing:content-box; padding:4px 14px; border-radius:16px; transition:background .2s, transform .2s; }
+  .tabbar button.on svg { background:var(--ring); transform:translateY(-1px); }
+  .tabbar button:active svg { transform:scale(.9); }
 </style>
 </head>
 <body>
@@ -189,16 +255,18 @@
   </nav>
 
   <section id="tab-photos" role="tabpanel">
+  <div class="hero"><span class="hero-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M4 18l5-5 4 4 3-3 4 4"/></svg></span><div><h1>Photos</h1><p>Send pictures straight to the kitchen screen.</p></div></div>
   <div class="card">
-    <label for="name">Your name</label>
-    <input id="name" type="text" maxlength="40" placeholder="e.g. Alex" autocomplete="given-name">
-    <label for="caption">Caption <span class="muted">(optional, for this batch)</span></label>
-    <input id="caption" type="text" maxlength="120" placeholder="e.g. Thanksgiving 2026">
-    <label class="pick" id="pick">
+    <label class="pick drop" id="pick">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V5M7.5 9.5L12 5l4.5 4.5M5 19h14"/></svg>
       <span id="pickText">Choose photos</span>
+      <small>As many as you like</small>
       <input id="files" type="file" accept="image/*" multiple>
     </label>
-    <p class="muted" style="margin:10px 0 0">Pick as many as you like. They’re made smaller on your phone first, so they go quickly.</p>
+    <div class="row2">
+      <div><label for="name">Your name</label><input id="name" type="text" maxlength="40" placeholder="e.g. Alex" autocomplete="given-name"></div>
+      <div><label for="caption">Caption <span class="muted">(optional)</span></label><input id="caption" type="text" maxlength="120" placeholder="e.g. Thanksgiving"></div>
+    </div>
     <div class="bar" id="bar" role="progressbar" aria-label="Sending photos" aria-valuemin="0" aria-valuemax="100"><div></div></div>
     <div class="queue" id="queue" hidden></div>
     <div class="status" id="status" aria-live="polite"></div>
@@ -218,6 +286,7 @@
 
   <!-- ===================== Leave a note ===================== -->
   <section id="tab-note" role="tabpanel" hidden>
+  <div class="hero"><span class="hero-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z"/></svg></span><div><h1>Leave a note</h1><p>It pops up on the message board.</p></div></div>
     <div class="card">
       <label for="noteWho">From</label>
       <div class="chips" id="noteWhoChips" hidden></div>
@@ -244,34 +313,33 @@
 
   <!-- ===================== Add a calendar event ===================== -->
   <section id="tab-event" role="tabpanel" hidden>
-  <div class="card">
-    <h2><span>Add to the calendar</span></h2>
-    <p class="muted" style="margin:0 0 14px">Got an email or a flyer? Copy the words (on a photo, press and hold to pick out the text), paste them below, and tap <b>Read it</b>. Or just fill it in yourself.</p>
-    <label for="evPaste">Paste an email or a photo’s words <span class="muted">(optional)</span></label>
+  <div class="hero"><span class="hero-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></span><div><h1>Calendar</h1><p>Add something to the family calendar.</p></div></div>
+  <div class="card magic">
+    <h2><span class="magic-h"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg>Fill it in for me</span></h2>
+    <label for="evPaste" class="hint">Paste an email or a flyer’s words. On a photo, press and hold the words to copy them.</label>
     <textarea id="evPaste" placeholder="e.g. Parent–teacher night is on Thursday, Jan 15 at 6:30pm in the gym"></textarea>
-    <button id="evRead" class="small-btn" type="button" style="margin:-6px 0 4px">Read it</button>
+    <button id="evRead" class="btn magic-btn" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg>Read it</button>
     <div id="evReadMsg" class="status" aria-live="polite"></div>
   </div>
   <div class="card">
     <label for="evTitle">What’s happening</label>
     <input id="evTitle" type="text" maxlength="80" placeholder="e.g. Parent–teacher night">
     <div class="row3">
-      <div style="grid-column:span 2"><label for="evDate">Day</label><input id="evDate" type="date" style="width:100%"></div>
-      <div><label for="evTime">Time</label><input id="evTime" type="time" style="width:100%"></div>
+      <div style="grid-column:span 2"><label for="evDate">Day</label><input id="evDate" type="date"></div>
+      <div><label for="evTime">Time</label><input id="evTime" type="time"></div>
     </div>
-    <label style="display:flex;align-items:center;gap:10px;font-weight:600;margin:2px 0 14px;cursor:pointer">
-      <input id="evAllDay" type="checkbox" style="width:22px;height:22px">All day (no set time)
-    </label>
-    <button id="evSave" class="pick" type="button">Add to the kitchen screen’s calendar</button>
+    <label class="switch-row" for="evAllDay"><span>All day<small>No set time</small></span><input id="evAllDay" type="checkbox" class="switch"></label>
+    <button id="evSave" class="pick" type="button">Add to the calendar</button>
     <div id="evStatus" class="status" aria-live="polite"></div>
   </div>
   </section>
 
   <!-- ===================== Shopping list ===================== -->
   <section id="tab-shopping" role="tabpanel" hidden>
+  <div class="hero"><span class="hero-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 6h10M10 12h10M10 18h10M4 6l1.3 1.3L8 4.7M4 12l1.3 1.3L8 10.7M4 18l1.3 1.3L8 16.7"/></svg></span><div><h1>Shopping list</h1><p>Tick things off at the store.</p></div></div>
   <div class="card">
-    <h2><span>Shopping list</span><span id="slCount" class="muted"></span></h2>
-    <p class="muted" style="margin:0 0 12px">From your week plan. Open this before you leave home: it stays on your phone, and ticks go back to the kitchen screen when you’re on your Wi-Fi again.</p>
+    <h2><span>Add something</span><span id="slCount" class="muted"></span></h2>
+    <p class="hint">Open this before you leave home. It stays on your phone, and ticks go back when you’re on your Wi-Fi again.</p>
     <form id="slAdd" style="display:flex;gap:8px;margin:0">
       <input id="slText" type="text" maxlength="60" placeholder="Add something, e.g. 2 milk" enterkeyhint="done" aria-label="Add to the shopping list" style="margin:0;flex:1">
       <button class="pick" style="width:auto;min-height:52px;padding:0 20px;font-size:16px" type="submit">Add</button>
@@ -283,12 +351,15 @@
   </section>
 
   <section id="tab-recipe" role="tabpanel" hidden>
+  <div class="hero"><span class="hero-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 6.5C10.5 5.3 8 4.5 5.5 4.5S2 5 2 5v14s1-.5 3.5-.5S11 20 12 20.5C13 20 15.5 18.5 18.5 18.5S22 19 22 19V5s-1-.5-3.5-.5S13.5 5.3 12 6.5z"/><path d="M12 6.5v14"/></svg></span><div><h1>Recipes</h1><p>Save your own to the kitchen screen.</p></div></div>
   <div class="card">
     <h2><span id="rcHead">Add a recipe</span><button id="rcNew" class="small-btn" style="white-space:nowrap;margin-left:10px" hidden>Cancel</button></h2>
-    <p class="muted" style="margin:0 0 14px">It shows up on the kitchen screen under Recipes &rarr; My recipes, ready for the week plan and shopping list.</p>
-    <label for="rcPaste">Paste a whole recipe <span class="muted">(optional)</span></label>
-    <textarea id="rcPaste" placeholder="Paste a recipe from a website or email, or a photo’s words. Tap “Split it up” and it fills in the boxes below for you to check."></textarea>
-    <button id="rcSplit" class="small-btn" type="button" style="margin:-6px 0 18px">Split it up</button>
+    <p class="hint">It shows up under Recipes &rarr; My recipes, ready for the week plan and shopping list.</p>
+    <div class="magic inset">
+      <label for="rcPaste" class="magic-h"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg>Fill it in for me</label>
+      <textarea id="rcPaste" placeholder="Paste a whole recipe from a website, an email or a photo’s words."></textarea>
+      <button id="rcSplit" class="btn magic-btn" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg>Split it up</button>
+    </div>
     <label for="rcTitle">Name</label>
     <input id="rcTitle" type="text" maxlength="60" placeholder="Slow-cooker pot roast">
     <label for="rcBlurb">A few words about it <span class="muted">(optional)</span></label>
@@ -317,6 +388,7 @@
   </section>
 
   <section id="tab-settings" role="tabpanel" hidden>
+  <div class="hero"><span class="hero-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14 6h7M3 6h4M15 12h6M3 12h6M10 18h11M3 18h2"/><circle cx="10" cy="6" r="2.3"/><circle cx="12" cy="12" r="2.3"/><circle cx="6.5" cy="18" r="2.3"/></svg></span><div><h1>Settings</h1><p>Names, dates and calendars.</p></div></div>
     <div class="card">
       <label for="famName">Household name</label>
       <input id="famName" type="text" maxlength="40" placeholder="e.g. Alex &amp; Jordan, or The Parkers">
