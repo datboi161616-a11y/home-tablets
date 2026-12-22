@@ -4,67 +4,148 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Home cameras</title>
 <style>
-  body{margin:0;background:#111418;color:#eef1f5;font:16px system-ui,sans-serif}
-  main{max-width:1000px;margin:0 auto;padding:16px}
-  h1{font-size:20px;margin:0 0 12px}
-  .row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0;align-items:center}
-  button,select,input{font:inherit;color:inherit;background:#232932;border:1px solid #3a434f;border-radius:8px;padding:10px 14px}
+  :root{color-scheme:dark}
+  *{box-sizing:border-box}
+  body{margin:0;background:#0d0f12;color:#e8eced;font:16px/1.4 system-ui,sans-serif}
+  main{max-width:1040px;margin:0 auto;padding:16px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+  h1{font-size:19px;margin:0;font-weight:650}
+  button,select,input{font:inherit;color:inherit;background:#1b2027;border:1px solid #2c333d;border-radius:9px;padding:9px 13px}
   button{cursor:pointer}
-  button.on{background:#2f6fed;border-color:#2f6fed}
-  button:disabled{opacity:.45;cursor:default}
-  #stage{position:relative;overflow:hidden;border-radius:10px;background:#000;touch-action:none;--z:1;--x:0px;--y:0px}
-  video,#live{width:100%;object-fit:contain;aspect-ratio:16/9;background:#000;display:block;transform-origin:0 0;transform:translate(var(--x),var(--y)) scale(var(--z))}
-  #stage.zoomed{cursor:grab}
-  #stage:fullscreen{display:flex;align-items:center;justify-content:center}
-  #stage:fullscreen video,#stage:fullscreen #live{max-height:100vh}
-  #clips{display:flex;flex-wrap:wrap;gap:6px;max-height:260px;overflow:auto}
-  #clips button{padding:6px 10px;font-size:14px;font-variant-numeric:tabular-nums}
-  #said{color:#a9b4c2;min-height:1.4em}
+  button:hover:not(:disabled){border-color:#3d4650}
+  button:disabled{opacity:.4;cursor:default}
+  .pill{background:#2f6fed;border-color:#2f6fed}
+  .spacer{flex:1}
+
+  /* camera chooser */
+  #cambar{display:flex;gap:8px;flex-wrap:wrap}
+  #cambar button{padding:7px 12px;font-size:14px}
+
+  /* waiting-tablet banner */
+  #waiting:empty{display:none}
+  #waiting{margin:0 0 12px}
+  #waiting form{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#172033;border:1px solid #294066;border-radius:11px;padding:10px 12px;margin-bottom:8px}
+
+  /* the player */
+  #player{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:16/9;max-height:72vh;margin:auto;user-select:none;touch-action:none}
+  #player video,#player img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:0 0;transform:translate(var(--x,0px),var(--y,0px)) scale(var(--z,1))}
+  #player.grab{cursor:grab}
+  #player:fullscreen{max-height:none;border-radius:0;aspect-ratio:auto;width:100vw;height:100vh}
+
+  #hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;color:#c3ccd6;pointer-events:none;font-size:15px}
+  #hint:empty{display:none}
+
+  /* overlay controls */
+  #hud{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .2s}
+  #player.show #hud,#player:not(.playing) #hud{opacity:1}
+  #hud>*{pointer-events:auto}
+  #badge{position:absolute;top:10px;left:12px;display:none;align-items:center;gap:7px;background:rgba(0,0,0,.45);padding:5px 10px;border-radius:20px;font-size:12px;font-weight:600;letter-spacing:.04em}
+  #player[data-mode=live] #badge{display:flex}
+  #badge i{width:8px;height:8px;border-radius:50%;background:#ff4d4d;box-shadow:0 0 0 0 rgba(255,77,77,.6);animation:pulse 2s infinite}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(255,77,77,.6)}70%{box-shadow:0 0 0 7px rgba(255,77,77,0)}100%{box-shadow:0 0 0 0 rgba(255,77,77,0)}}
+
+  #bottom{position:absolute;left:0;right:0;bottom:0;padding:26px 12px 10px;background:linear-gradient(to top,rgba(0,0,0,.72),transparent)}
+  #seek{width:100%;margin:0 0 6px;height:5px;-webkit-appearance:none;appearance:none;background:rgba(255,255,255,.25);border:0;border-radius:3px;padding:0;cursor:pointer}
+  #seek::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#fff}
+  #seek::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:#fff}
+  #player[data-mode=live] #seek,#player[data-mode=live] #play,#player[data-mode=live] #time{display:none}
+  #bar{display:flex;align-items:center;gap:6px}
+  #bar .ic{background:rgba(255,255,255,.08);border:0;border-radius:9px;width:40px;height:40px;padding:0;font-size:17px;display:inline-flex;align-items:center;justify-content:center}
+  #bar .ic:hover{background:rgba(255,255,255,.2)}
+  #bar .ic.active{color:#ff5a5a}
+  #zlabel{min-width:44px;text-align:center;font-size:13px;color:#cdd5de;font-variant-numeric:tabular-nums}
+  #time{font-size:13px;color:#dde3ea;font-variant-numeric:tabular-nums;padding:0 4px}
+
+  /* footage */
+  #footage{margin-top:14px}
+  .frow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+  #clips{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px}
+  #clips button{flex:0 0 auto;padding:7px 11px;font-size:13px;font-variant-numeric:tabular-nums;background:#161b21}
+  #clips button.pill{background:#2f6fed}
+  #clips:empty::before{content:'No clips for this day yet.';color:#8c97a4;font-size:14px}
+
+  /* settings */
+  details{margin-top:14px;border:1px solid #232a33;border-radius:11px;background:#121620}
+  summary{padding:11px 14px;cursor:pointer;font-weight:550;list-style:none}
+  summary::-webkit-details-marker{display:none}
+  summary::before{content:'⚙  '}
+  details[open] summary{border-bottom:1px solid #232a33}
+  .setbody{padding:12px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  #said{color:#9aa6b3;min-height:1.4em;margin:12px 2px 0}
   [hidden]{display:none!important}
 </style>
 <main>
-  <h1>Home cameras</h1>
-  <form id="login" class="row" hidden>
+  <header>
+    <h1>Home cameras</h1>
+    <div id="cambar"></div>
+  </header>
+
+  <form id="login" class="frow" hidden>
     <input id="password" type="password" placeholder="Password" aria-label="Password" autocomplete="current-password">
-    <button>Sign in</button>
+    <button class="pill">Sign in</button>
   </form>
+
   <div id="app" hidden>
     <div id="waiting"></div>
-    <div id="cams" class="row"></div>
-    <div id="stage">
-      <video id="video" controls muted playsinline></video>
+
+    <div id="player" data-mode="live">
+      <video id="video" playsinline muted></video>
       <img id="live" alt="Live picture" hidden>
+      <div id="hint"></div>
+      <div id="hud">
+        <div id="badge"><i></i>LIVE</div>
+        <div id="bottom">
+          <input id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Seek">
+          <div id="bar">
+            <button id="play" class="ic" title="Play / pause">▶</button>
+            <span id="time">0:00</span>
+            <span class="spacer"></span>
+            <button id="zoomout" class="ic" title="Zoom out" disabled>−</button>
+            <span id="zlabel">1.0×</span>
+            <button id="zoomin" class="ic" title="Zoom in">+</button>
+            <button id="snap" class="ic" title="Save picture">⬇</button>
+            <button id="rec" class="ic" title="Record">⏺</button>
+            <button id="full" class="ic" title="Full screen">⛶</button>
+          </div>
+        </div>
+      </div>
     </div>
-    <div class="row">
-      <button id="zoomout" title="Zoom out">–</button>
-      <button id="zoomin" title="Zoom in">Zoom +</button>
-      <button id="zoomreset" title="Reset zoom" hidden>Reset</button>
-      <button id="snap">Save picture</button>
-      <button id="record">● Record</button>
-      <button id="full">⛶ Full screen</button>
+
+    <div id="footage">
+      <div class="frow">
+        <button id="golive" class="pill">● Live</button>
+        <select id="day" aria-label="Day"></select>
+        <button id="prev" title="Earlier clip">‹</button>
+        <button id="next" title="Later clip">›</button>
+        <span class="spacer"></span>
+        <button id="saveclip">⬇ Download clip</button>
+        <button id="delclip">Delete clip</button>
+      </div>
+      <div id="clips"></div>
     </div>
-    <div class="row">
-      <button id="golive">● Live</button>
-      <select id="day" aria-label="Day"></select>
-      <button id="prev">‹ Earlier</button>
-      <button id="next">Later ›</button>
-      <button id="newest">Newest</button>
-      <button id="saveclip">⤓ Save clip</button>
-      <button id="delclip">Delete clip</button>
-      <select id="which" aria-label="What this tablet uses">
-        <option value="front">Watches with the front camera</option>
-        <option value="back">Watches with the back camera</option>
-        <option value="off">Camera off</option>
-      </select>
-      <button id="rename">Rename</button>
-    </div>
-    <div id="clips"></div>
+
+    <details id="settings">
+      <summary>Camera settings</summary>
+      <div class="setbody">
+        <label>This tablet uses
+          <select id="which" aria-label="What this tablet uses">
+            <option value="front">front camera</option>
+            <option value="back">back camera</option>
+            <option value="off">camera off</option>
+          </select>
+        </label>
+        <button id="rename">Rename this camera</button>
+      </div>
+    </details>
   </div>
+
   <p id="said" role="status"></p>
 </main>
+
 <script>
 const $ = (id) => document.getElementById(id);
-const say = (t) => { $('said').textContent = t; };
+const say = (t) => { $('said').textContent = t || ''; };
+const hint = (t) => { $('hint').textContent = t || ''; };
 let cams = [], cam = null, clips = [], at = -1;
 
 async function get(url) {
@@ -79,11 +160,29 @@ const start = guard(async () => {
   cams = await get('/api/cameras');
   $('login').hidden = true; $('app').hidden = false;
   showWaiting();
-  if (!cams.length) return say('No cameras yet. A tablet at home shows up here by itself once its app has updated.');
+  $('cambar').replaceChildren(...cams.map((x) => {
+    const b = document.createElement('button');
+    b.textContent = x.device + ' · ' + x.camera;
+    b.onclick = guard(() => pickCam(x));
+    return b;
+  }));
+  if (!cams.length) { $('player').style.display = 'none'; $('footage').style.display = 'none'; return say('No cameras yet. A tablet at home shows up here by itself once its app has updated.'); }
+  $('player').style.display = ''; $('footage').style.display = '';
   await pickCam(cams.find((c) => cam && c.device === cam.device && c.camera === cam.camera) || cams[0]);
 });
 
-// Tablets at home that aren't cameras yet. Each stays off until it is allowed here.
+async function pickCam(c) {
+  const wasLive = !$('live').hidden;
+  stopLive();
+  cam = c;
+  [...$('cambar').children].forEach((b, i) => b.classList.toggle('pill', cams[i] === c));
+  $('which').value = c.which;
+  $('day').replaceChildren(...[...c.days].reverse().map((d) => new Option(d, d)));
+  resetZoom();
+  if (wasLive) goLive(); else await pickDay();
+}
+
+/* ---------- tablets waiting to be allowed ---------- */
 async function set(tablet, change) {
   const r = await fetch('/api/tablet/' + encodeURIComponent(tablet), { method: 'POST', body: JSON.stringify(change) });
   if (!r.ok) throw new Error(await r.text());
@@ -94,11 +193,10 @@ const showWaiting = guard(async () => {
   have.filter((row) => !ids.includes(row.dataset.id)).forEach((row) => row.remove());
   for (const id of ids.filter((x) => !have.some((row) => row.dataset.id === x))) {
     const row = document.createElement('form');
-    row.className = 'row';
     row.dataset.id = id;
     const name = Object.assign(document.createElement('input'), { placeholder: 'Room, e.g. kitchen', required: true, pattern: '[A-Za-z0-9_\\-]{1,40}', title: 'Letters, numbers, - and _' });
     name.setAttribute('aria-label', 'Name for the new tablet');
-    row.append('New tablet (' + id.slice(0, 4) + '):', name, Object.assign(document.createElement('button'), { textContent: 'Allow as camera' }));
+    row.append('New tablet (' + id.slice(0, 4) + '):', name, Object.assign(document.createElement('button'), { className: 'pill', textContent: 'Allow as camera' }));
     row.onsubmit = guard(async (e) => {
       e.preventDefault();
       await set(id, { name: name.value.trim(), which: 'front' });
@@ -111,49 +209,32 @@ const showWaiting = guard(async () => {
 });
 setInterval(() => { if (!document.hidden && !$('app').hidden) showWaiting(); }, 10000);
 
-async function pickCam(c) {
-  const wasLive = !$('live').hidden;
-  stopLive();
-  cam = c;
-  $('cams').replaceChildren(...cams.map((x) => {
-    const b = document.createElement('button');
-    b.textContent = x.device + ' · ' + x.camera;
-    b.className = x === c ? 'on' : '';
-    b.onclick = guard(() => pickCam(x));
-    return b;
-  }));
-  $('which').value = c.which;
-  $('day').replaceChildren(...[...c.days].reverse().map((d) => new Option(d, d)));
-  if (wasLive) goLive(); else await pickDay();
-}
-
-// Live: a stream of pictures. Leaving it (or the page) closes the stream, and the tablet stops sending.
+/* ---------- live view (a stream of pictures) ---------- */
 const NOTHING = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
 let liveWait = 0;
 function goLive() {
   if (!cam) return;
-  resetZoom();
-  $('video').pause();
-  $('video').hidden = true; $('live').hidden = false; $('golive').className = 'on';
-  if (cam.which === 'off') return say(`${cam.device}’s camera is switched off.`);
-  if (!cam.on) return say(`${cam.device} isn’t connected right now, or has another app open.`);
-  say(`Connecting to ${cam.device}…`);
+  mode('live'); resetZoom();
+  $('video').pause(); $('video').hidden = true; $('live').hidden = false; $('golive').classList.add('pill');
+  if (cam.which === 'off') return hint(`${cam.device}’s camera is switched off.`);
+  if (!cam.on) return hint(`${cam.device} isn’t connected right now, or has another app open.`);
+  hint('Connecting…'); say('');
   const img = $('live');
-  img.onload = () => { clearInterval(liveWait); say(`Live: ${cam.device}, ${cam.camera} camera`); };
-  img.onerror = () => say('The live picture stopped. Press Live to try again.');
+  img.onload = () => { clearInterval(liveWait); hint(''); say(`Live: ${cam.device}, ${cam.camera} camera`); };
+  img.onerror = () => hint('The live picture stopped. Press Live to try again.');
   img.src = `/live/${cam.device}/${cam.camera}?${Date.now()}`;
-  clearInterval(liveWait); // (not every browser says when the first picture is in)
+  clearInterval(liveWait);
   liveWait = setInterval(() => { if (img.naturalWidth > 1) img.onload(); }, 500);
 }
 function stopLive() {
   clearInterval(liveWait);
   $('live').onload = $('live').onerror = null;
-  $('live').src = NOTHING;
-  $('live').hidden = true; $('video').hidden = false; $('golive').className = '';
+  $('live').src = NOTHING; $('live').hidden = true;
+  $('video').hidden = false; $('golive').classList.remove('pill');
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden && !$('live').hidden) { stopLive(); say('Live stopped while the page was hidden.'); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden && !$('live').hidden) { stopLive(); hint('Live stopped while the page was hidden. Press Live.'); } });
 
-// False when another camera or day was picked while this list was on its way.
+/* ---------- footage ---------- */
 async function loadClips() {
   const from = cam, day = $('day').value;
   const list = day ? await get(`/api/clips/${from.device}/${from.camera}/${day}`) : [];
@@ -170,57 +251,84 @@ async function loadClips() {
 async function pickDay() { if (await loadClips()) play(clips.length - 1); }
 
 function play(i) {
-  stopLive();
-  resetZoom();
-  if (!clips[i]) return say(cam.days.length ? 'No clips that day.' : 'No clips yet. One is saved when something moves.');
+  stopLive(); resetZoom();
+  if (!clips[i]) { mode('live'); return hint(cam.days.length ? 'No clips that day.' : 'No clips yet. One is saved when something moves.'); }
+  mode('clip'); hint('');
   at = i;
-  [...$('clips').children].forEach((b, n) => { b.className = n === i ? 'on' : ''; });
-  $('clips').children[i].scrollIntoView({ block: 'nearest' });
+  [...$('clips').children].forEach((b, n) => b.classList.toggle('pill', n === i));
+  $('clips').children[i].scrollIntoView({ block: 'nearest', inline: 'center' });
   $('video').src = `/video/${cam.device}/${cam.camera}/${clips[i]}.mp4`;
   $('video').play().catch(() => {});
-  say(`${cam.device}, ${cam.camera} camera, from ${new Date(clips[i]).toLocaleString()}`);
+  say(`${cam.device}, ${cam.camera} camera · ${new Date(clips[i]).toLocaleString()}`);
 }
 
-// Runs on into the next clip; after the newest one it waits for the next to arrive.
 let waiting = 0;
 const later = guard(async () => {
   clearTimeout(waiting);
   if (!clips[at + 1]) { const ms = clips[at]; if (!await loadClips()) return; at = clips.indexOf(ms); }
   if (clips[at + 1]) return play(at + 1);
-  if (clips[at]) $('clips').children[at].className = 'on';
-  say('That is the newest clip so far. The next one starts by itself.');
+  if (clips[at]) $('clips').children[at].classList.add('pill');
+  say('Newest clip so far. The next one starts by itself.');
   waiting = setTimeout(() => { if ($('video').ended && $('live').hidden) later(); }, 10000);
 });
-$('video').onended = later;
-$('video').onerror = () => say('That clip can’t be played.');
 $('next').onclick = later;
 $('prev').onclick = () => { if (at > 0) play(at - 1); };
 $('day').onchange = guard(pickDay);
-$('which').onchange = guard(async () => { const v = $('which').value; await set(cam.device, { which: v }); cams.forEach((c) => { if (c.device === cam.device) c.which = v; }); say(v === 'off' ? cam.device + '’s camera is off.' : cam.device + ' now watches with its ' + v + ' camera.'); });
-$('rename').onclick = guard(async () => {
-  const name = (prompt('New name for ' + cam.device + ' (letters, numbers, - and _)', cam.device) || '').trim();
-  if (!name || name === cam.device) return;
-  await set(cam.device, { name, which: cam.which });
-  cam = { ...cam, device: name };
-  await start();
+$('golive').onclick = () => goLive();
+$('saveclip').onclick = () => {
+  if (!clips[at]) return say('Pick a clip first.');
+  grab(`/video/${cam.device}/${cam.camera}/${clips[at]}.mp4`, stamp('mp4'));
+};
+$('delclip').onclick = guard(async () => {
+  if (!clips[at]) return say('Pick a clip first.');
+  if (!confirm('Delete this clip for good? This can’t be undone.')) return;
+  const want = at;
+  const r = await fetch(`/video/${cam.device}/${cam.camera}/${clips[at]}.mp4`, { method: 'DELETE' });
+  if (!r.ok) throw new Error('Could not delete that clip.');
+  if (!await loadClips()) return;
+  if (clips.length) play(Math.min(want, clips.length - 1));
+  else { $('video').removeAttribute('src'); $('video').load(); mode('live'); hint('That was the last clip for this day.'); }
 });
-$('newest').onclick = () => { stopLive(); start(); };
-$('golive').onclick = () => { if ($('live').hidden) goLive(); else { stopLive(); say(''); } };
 
-// ---- Zoom and pan (digital, on whichever picture is showing) ----
-let z = 1, zx = 0, zy = 0, drag = null;
+/* ---------- custom player controls ---------- */
+function mode(m) { $('player').dataset.mode = m; }
+const fmt = (s) => (s && isFinite(s)) ? Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') : '0:00';
+const video = $('video');
+video.addEventListener('play', () => { $('play').textContent = '⏸'; $('player').classList.add('playing'); });
+video.addEventListener('pause', () => { $('play').textContent = '▶'; $('player').classList.remove('playing'); });
+video.addEventListener('timeupdate', () => {
+  if (!seeking && video.duration) $('seek').value = Math.round(video.currentTime / video.duration * 1000);
+  $('time').textContent = fmt(video.currentTime) + ' / ' + fmt(video.duration);
+});
+video.addEventListener('ended', later);
+video.onerror = () => { if (video.getAttribute('src')) hint('That clip can’t be played.'); };
+$('play').onclick = () => { video.paused ? video.play() : video.pause(); };
+let seeking = false;
+$('seek').addEventListener('input', () => { seeking = true; if (video.duration) video.currentTime = $('seek').value / 1000 * video.duration; });
+$('seek').addEventListener('change', () => { seeking = false; });
+
+/* auto-hide the controls while playing */
+let hideAt = 0;
+const wake = () => { $('player').classList.add('show'); hideAt = Date.now() + 2500; };
+$('player').addEventListener('pointermove', wake);
+setInterval(() => { if (hideAt && Date.now() > hideAt && $('player').dataset.mode === 'clip' && !video.paused) { $('player').classList.remove('show'); hideAt = 0; } }, 500);
+
+/* ---------- zoom & pan (tap where you want to zoom) ---------- */
+let z = 1, zx = 0, zy = 0, drag = null, tapTimer = 0;
 function applyZoom() {
-  const r = $('stage').getBoundingClientRect();
+  const r = $('player').getBoundingClientRect();
   zx = Math.min(0, Math.max(r.width * (1 - z), zx));
   zy = Math.min(0, Math.max(r.height * (1 - z), zy));
-  const s = $('stage').style;
+  const s = $('player').style;
   s.setProperty('--z', z); s.setProperty('--x', zx + 'px'); s.setProperty('--y', zy + 'px');
-  $('stage').classList.toggle('zoomed', z > 1);
-  $('zoomreset').hidden = z === 1;
+  $('player').classList.toggle('grab', z > 1);
+  $('zlabel').textContent = z.toFixed(1) + '×';
+  $('zoomout').disabled = z <= 1;
 }
 function resetZoom() { z = 1; zx = 0; zy = 0; applyZoom(); }
-function zoomBy(factor, clientX, clientY) {
-  const r = $('stage').getBoundingClientRect();
+// Zoom toward a point given in client coords (or the centre when omitted).
+function zoomTo(factor, clientX, clientY) {
+  const r = $('player').getBoundingClientRect();
   const ox = clientX == null ? r.width / 2 : clientX - r.left;
   const oy = clientY == null ? r.height / 2 : clientY - r.top;
   const nz = Math.min(8, Math.max(1, z * factor));
@@ -229,50 +337,80 @@ function zoomBy(factor, clientX, clientY) {
   z = nz;
   applyZoom();
 }
-$('zoomin').onclick = () => zoomBy(1.4);
-$('zoomout').onclick = () => zoomBy(1 / 1.4);
-$('zoomreset').onclick = resetZoom;
-$('stage').addEventListener('wheel', (e) => { e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.clientX, e.clientY); }, { passive: false });
-$('stage').addEventListener('pointerdown', (e) => { if (z <= 1) return; drag = { x: e.clientX, y: e.clientY }; $('stage').setPointerCapture(e.pointerId); });
-$('stage').addEventListener('pointermove', (e) => { if (!drag) return; zx += e.clientX - drag.x; zy += e.clientY - drag.y; drag = { x: e.clientX, y: e.clientY }; applyZoom(); });
-$('stage').addEventListener('pointerup', () => { drag = null; });
-$('stage').addEventListener('dblclick', () => { if (z > 1) resetZoom(); });
+$('zoomin').onclick = () => zoomTo(1.6);
+$('zoomout').onclick = () => zoomTo(1 / 1.6);
+$('player').addEventListener('wheel', (e) => { e.preventDefault(); zoomTo(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.clientX, e.clientY); }, { passive: false });
 
-// ---- The picture that is showing, at its real size ----
-function shown() { return $('live').hidden ? $('video') : $('live'); }
-function frameSize(el) { return [el.naturalWidth || el.videoWidth || 0, el.naturalHeight || el.videoHeight || 0]; }
+$('player').addEventListener('pointerdown', (e) => {
+  if (e.target.closest('#hud')) return;           // let the controls handle their own clicks
+  drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false };
+  $('player').setPointerCapture(e.pointerId);
+});
+$('player').addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  if (Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) > 6) drag.moved = true;
+  if (z > 1) { zx += e.clientX - drag.x; zy += e.clientY - drag.y; applyZoom(); }
+  drag.x = e.clientX; drag.y = e.clientY;
+});
+$('player').addEventListener('pointerup', (e) => {
+  if (!drag) return;
+  const tap = !drag.moved; drag = null;
+  if (!tap || e.target.closest('#hud')) return;
+  // A clean tap: zoom in toward it — but wait briefly in case it's a double-tap (fullscreen).
+  clearTimeout(tapTimer);
+  tapTimer = setTimeout(() => zoomTo(z >= 8 ? 1 / 8 : 1.8, e.clientX, e.clientY), 230);
+});
+$('player').addEventListener('dblclick', (e) => {
+  if (e.target.closest('#hud')) return;
+  clearTimeout(tapTimer);
+  toggleFull();
+});
+
+/* ---------- full screen (button, double-click, or "f") ---------- */
+function toggleFull() {
+  if (document.fullscreenElement) return document.exitFullscreen();
+  const p = $('player');
+  (p.requestFullscreen ? p.requestFullscreen() : Promise.reject()).catch(() => say('Full screen isn’t available here.'));
+}
+$('full').onclick = toggleFull;
+document.addEventListener('keydown', (e) => {
+  if (/input|select|textarea/i.test(e.target.tagName)) return;
+  if (e.key === 'f') toggleFull();
+  else if (e.key === ' ' && $('player').dataset.mode === 'clip') { e.preventDefault(); video.paused ? video.play() : video.pause(); }
+});
+
+/* ---------- the picture now: save / record ---------- */
+const shown = () => $('live').hidden ? video : $('live');
+const size = (el) => [el.naturalWidth || el.videoWidth || 0, el.naturalHeight || el.videoHeight || 0];
 function stamp(ext) {
   const t = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
   return `${cam ? cam.device + '-' + cam.camera : 'camera'}-${t}.${ext}`;
 }
+function grab(href, filename) {
+  const a = Object.assign(document.createElement('a'), { href, download: filename });
+  document.body.append(a); a.click(); a.remove();
+}
 function download(blob, filename) {
   const u = URL.createObjectURL(blob);
-  const a = Object.assign(document.createElement('a'), { href: u, download: filename });
-  document.body.append(a); a.click(); a.remove();
+  grab(u, filename);
   setTimeout(() => URL.revokeObjectURL(u), 10000);
 }
-
-// ---- Save picture ----
 $('snap').onclick = () => {
-  const el = shown(), [w, h] = frameSize(el);
-  if (!w) return say('Nothing to save yet — start the live view or play a clip first.');
+  const el = shown(), [w, h] = size(el);
+  if (!w) return say('Nothing to save yet.');
   const c = Object.assign(document.createElement('canvas'), { width: w, height: h });
   c.getContext('2d').drawImage(el, 0, 0, w, h);
   c.toBlob((b) => { if (b) { download(b, stamp('jpg')); say('Saved a picture.'); } }, 'image/jpeg', 0.92);
 };
-
-// ---- Record what is showing (no sound) ----
 let rec = null, recStop = 0;
-$('record').onclick = () => {
+$('rec').onclick = () => {
   if (rec) { rec.stop(); return; }
-  const el = shown(), [w, h] = frameSize(el);
-  if (!w) return say('Start the live view or a clip first, then record.');
-  if (typeof MediaRecorder === 'undefined') return say('This browser can’t record. Use Save picture, or Save clip for a recorded clip.');
+  const el = shown(), [w, h] = size(el);
+  if (!w) return say('Start the live view or a clip first.');
+  if (typeof MediaRecorder === 'undefined') return say('This browser can’t record. Try Save picture, or Download clip.');
   const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h });
   const ctx = canvas.getContext('2d');
-  const draw = () => { try { ctx.drawImage(shown(), 0, 0, w, h); } catch (e) {} };
-  draw();
-  const paint = setInterval(draw, 100);
+  const paint = setInterval(() => { try { ctx.drawImage(shown(), 0, 0, w, h); } catch (e) {} }, 100);
   const chunks = [];
   try { rec = new MediaRecorder(canvas.captureStream(10), { mimeType: 'video/webm' }); }
   catch (e) { clearInterval(paint); return say('This browser can’t record video.'); }
@@ -280,41 +418,26 @@ $('record').onclick = () => {
   rec.onstop = () => {
     clearInterval(paint); clearTimeout(recStop);
     download(new Blob(chunks, { type: 'video/webm' }), stamp('webm'));
-    rec = null; $('record').textContent = '● Record'; $('record').className = '';
-    say('Saved the recording.');
+    rec = null; $('rec').classList.remove('active'); say('Saved the recording.');
   };
   rec.start();
-  $('record').textContent = '■ Stop'; $('record').className = 'on';
-  say('Recording… press Stop to save.');
-  recStop = setTimeout(() => { if (rec) rec.stop(); }, 10 * 60 * 1000); // a safety limit
+  $('rec').classList.add('active'); say('Recording… press ⏺ again to stop.');
+  recStop = setTimeout(() => { if (rec) rec.stop(); }, 10 * 60 * 1000);
 };
 
-// ---- Full screen ----
-$('full').onclick = () => {
-  if (document.fullscreenElement) return document.exitFullscreen();
-  const s = $('stage');
-  (s.requestFullscreen ? s.requestFullscreen() : Promise.reject()).catch(() => say('Full screen isn’t available here.'));
-};
-
-// ---- Save or delete the clip that is playing ----
-$('saveclip').onclick = () => {
-  if (!clips[at]) return say('Pick a clip first.');
-  download_href(`/video/${cam.device}/${cam.camera}/${clips[at]}.mp4`, stamp('mp4'));
-};
-function download_href(href, filename) {
-  const a = Object.assign(document.createElement('a'), { href, download: filename });
-  document.body.append(a); a.click(); a.remove();
-}
-$('delclip').onclick = guard(async () => {
-  if (!clips[at]) return say('Pick a clip first.');
-  if (!confirm('Delete this clip for good? This can’t be undone.')) return;
-  const ms = clips[at];
-  const r = await fetch(`/video/${cam.device}/${cam.camera}/${ms}.mp4`, { method: 'DELETE' });
-  if (!r.ok) throw new Error('Could not delete that clip.');
-  const want = at;
-  if (!await loadClips()) return;
-  if (clips.length) play(Math.min(want, clips.length - 1));
-  else { $('video').removeAttribute('src'); $('video').load(); say('That was the last clip for this day.'); }
+/* ---------- settings ---------- */
+$('which').onchange = guard(async () => {
+  const v = $('which').value; await set(cam.device, { which: v });
+  cams.forEach((c) => { if (c.device === cam.device) c.which = v; });
+  if (!$('live').hidden) goLive();
+  say(v === 'off' ? cam.device + '’s camera is off.' : cam.device + ' now watches with its ' + v + ' camera.');
+});
+$('rename').onclick = guard(async () => {
+  const name = (prompt('New name for ' + cam.device + ' (letters, numbers, - and _)', cam.device) || '').trim();
+  if (!name || name === cam.device) return;
+  await set(cam.device, { name, which: cam.which });
+  cam = { ...cam, device: name };
+  await start();
 });
 
 $('login').onsubmit = guard(async (e) => {
@@ -324,6 +447,7 @@ $('login').onsubmit = guard(async (e) => {
   $('password').value = ''; say('');
   await start();
 });
+applyZoom();
 start();
 </script>
 </html>
