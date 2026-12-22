@@ -73,6 +73,13 @@ try {
   const files = fs.readdirSync(root, { recursive: true }).filter((f) => /\.(mp4|part)/.test(f));
   assert.equal(files.length, 2, files.join());
 
+  // A clip can be deleted, signed in only; a throwaway one, so the checks below still see `now`
+  const delMs = now + 2;
+  assert.equal((await put(`front/${delMs}.mp4`)).status, 201);
+  assert.equal((await fetch(`${base}/video/kitchen/front/${delMs}.mp4`, { method: 'DELETE' })).status, 401);
+  assert.equal((await fetch(`${base}/video/kitchen/front/${delMs}.mp4`, { method: 'DELETE', headers: { Cookie } })).status, 200);
+  assert.equal((await get(`/video/kitchen/front/${delMs}.mp4`)).status, 404);
+
   // Watching needs the password
   for (const u of ['/api/cameras', `/video/kitchen/front/${now}.mp4`]) assert.equal((await fetch(base + u)).status, 401);
   assert.equal((await fetch(base + '/login', { method: 'POST', body: 'wrong' })).status, 403);

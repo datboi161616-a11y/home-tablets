@@ -11,7 +11,12 @@
   button,select,input{font:inherit;color:inherit;background:#232932;border:1px solid #3a434f;border-radius:8px;padding:10px 14px}
   button{cursor:pointer}
   button.on{background:#2f6fed;border-color:#2f6fed}
-  video,#live{width:100%;object-fit:contain;aspect-ratio:16/9;background:#000;border-radius:10px;display:block}
+  button:disabled{opacity:.45;cursor:default}
+  #stage{position:relative;overflow:hidden;border-radius:10px;background:#000;touch-action:none;--z:1;--x:0px;--y:0px}
+  video,#live{width:100%;object-fit:contain;aspect-ratio:16/9;background:#000;display:block;transform-origin:0 0;transform:translate(var(--x),var(--y)) scale(var(--z))}
+  #stage.zoomed{cursor:grab}
+  #stage:fullscreen{display:flex;align-items:center;justify-content:center}
+  #stage:fullscreen video,#stage:fullscreen #live{max-height:100vh}
   #clips{display:flex;flex-wrap:wrap;gap:6px;max-height:260px;overflow:auto}
   #clips button{padding:6px 10px;font-size:14px;font-variant-numeric:tabular-nums}
   #said{color:#a9b4c2;min-height:1.4em}
@@ -26,14 +31,26 @@
   <div id="app" hidden>
     <div id="waiting"></div>
     <div id="cams" class="row"></div>
-    <video id="video" controls muted playsinline></video>
-    <img id="live" alt="Live picture" hidden>
+    <div id="stage">
+      <video id="video" controls muted playsinline></video>
+      <img id="live" alt="Live picture" hidden>
+    </div>
+    <div class="row">
+      <button id="zoomout" title="Zoom out">–</button>
+      <button id="zoomin" title="Zoom in">Zoom +</button>
+      <button id="zoomreset" title="Reset zoom" hidden>Reset</button>
+      <button id="snap">Save picture</button>
+      <button id="record">● Record</button>
+      <button id="full">⛶ Full screen</button>
+    </div>
     <div class="row">
       <button id="golive">● Live</button>
       <select id="day" aria-label="Day"></select>
       <button id="prev">‹ Earlier</button>
       <button id="next">Later ›</button>
       <button id="newest">Newest</button>
+      <button id="saveclip">⤓ Save clip</button>
+      <button id="delclip">Delete clip</button>
       <select id="which" aria-label="What this tablet uses">
         <option value="front">Watches with the front camera</option>
         <option value="back">Watches with the back camera</option>
@@ -115,6 +132,7 @@ const NOTHING = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAA
 let liveWait = 0;
 function goLive() {
   if (!cam) return;
+  resetZoom();
   $('video').pause();
   $('video').hidden = true; $('live').hidden = false; $('golive').className = 'on';
   if (cam.which === 'off') return say(`${cam.device}’s camera is switched off.`);
@@ -153,6 +171,7 @@ async function pickDay() { if (await loadClips()) play(clips.length - 1); }
 
 function play(i) {
   stopLive();
+  resetZoom();
   if (!clips[i]) return say(cam.days.length ? 'No clips that day.' : 'No clips yet. One is saved when something moves.');
   at = i;
   [...$('clips').children].forEach((b, n) => { b.className = n === i ? 'on' : ''; });
@@ -187,6 +206,117 @@ $('rename').onclick = guard(async () => {
 });
 $('newest').onclick = () => { stopLive(); start(); };
 $('golive').onclick = () => { if ($('live').hidden) goLive(); else { stopLive(); say(''); } };
+
+// ---- Zoom and pan (digital, on whichever picture is showing) ----
+let z = 1, zx = 0, zy = 0, drag = null;
+function applyZoom() {
+  const r = $('stage').getBoundingClientRect();
+  zx = Math.min(0, Math.max(r.width * (1 - z), zx));
+  zy = Math.min(0, Math.max(r.height * (1 - z), zy));
+  const s = $('stage').style;
+  s.setProperty('--z', z); s.setProperty('--x', zx + 'px'); s.setProperty('--y', zy + 'px');
+  $('stage').classList.toggle('zoomed', z > 1);
+  $('zoomreset').hidden = z === 1;
+}
+function resetZoom() { z = 1; zx = 0; zy = 0; applyZoom(); }
+function zoomBy(factor, clientX, clientY) {
+  const r = $('stage').getBoundingClientRect();
+  const ox = clientX == null ? r.width / 2 : clientX - r.left;
+  const oy = clientY == null ? r.height / 2 : clientY - r.top;
+  const nz = Math.min(8, Math.max(1, z * factor));
+  zx = ox - (ox - zx) * (nz / z);
+  zy = oy - (oy - zy) * (nz / z);
+  z = nz;
+  applyZoom();
+}
+$('zoomin').onclick = () => zoomBy(1.4);
+$('zoomout').onclick = () => zoomBy(1 / 1.4);
+$('zoomreset').onclick = resetZoom;
+$('stage').addEventListener('wheel', (e) => { e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.clientX, e.clientY); }, { passive: false });
+$('stage').addEventListener('pointerdown', (e) => { if (z <= 1) return; drag = { x: e.clientX, y: e.clientY }; $('stage').setPointerCapture(e.pointerId); });
+$('stage').addEventListener('pointermove', (e) => { if (!drag) return; zx += e.clientX - drag.x; zy += e.clientY - drag.y; drag = { x: e.clientX, y: e.clientY }; applyZoom(); });
+$('stage').addEventListener('pointerup', () => { drag = null; });
+$('stage').addEventListener('dblclick', () => { if (z > 1) resetZoom(); });
+
+// ---- The picture that is showing, at its real size ----
+function shown() { return $('live').hidden ? $('video') : $('live'); }
+function frameSize(el) { return [el.naturalWidth || el.videoWidth || 0, el.naturalHeight || el.videoHeight || 0]; }
+function stamp(ext) {
+  const t = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  return `${cam ? cam.device + '-' + cam.camera : 'camera'}-${t}.${ext}`;
+}
+function download(blob, filename) {
+  const u = URL.createObjectURL(blob);
+  const a = Object.assign(document.createElement('a'), { href: u, download: filename });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 10000);
+}
+
+// ---- Save picture ----
+$('snap').onclick = () => {
+  const el = shown(), [w, h] = frameSize(el);
+  if (!w) return say('Nothing to save yet — start the live view or play a clip first.');
+  const c = Object.assign(document.createElement('canvas'), { width: w, height: h });
+  c.getContext('2d').drawImage(el, 0, 0, w, h);
+  c.toBlob((b) => { if (b) { download(b, stamp('jpg')); say('Saved a picture.'); } }, 'image/jpeg', 0.92);
+};
+
+// ---- Record what is showing (no sound) ----
+let rec = null, recStop = 0;
+$('record').onclick = () => {
+  if (rec) { rec.stop(); return; }
+  const el = shown(), [w, h] = frameSize(el);
+  if (!w) return say('Start the live view or a clip first, then record.');
+  if (typeof MediaRecorder === 'undefined') return say('This browser can’t record. Use Save picture, or Save clip for a recorded clip.');
+  const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h });
+  const ctx = canvas.getContext('2d');
+  const draw = () => { try { ctx.drawImage(shown(), 0, 0, w, h); } catch (e) {} };
+  draw();
+  const paint = setInterval(draw, 100);
+  const chunks = [];
+  try { rec = new MediaRecorder(canvas.captureStream(10), { mimeType: 'video/webm' }); }
+  catch (e) { clearInterval(paint); return say('This browser can’t record video.'); }
+  rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+  rec.onstop = () => {
+    clearInterval(paint); clearTimeout(recStop);
+    download(new Blob(chunks, { type: 'video/webm' }), stamp('webm'));
+    rec = null; $('record').textContent = '● Record'; $('record').className = '';
+    say('Saved the recording.');
+  };
+  rec.start();
+  $('record').textContent = '■ Stop'; $('record').className = 'on';
+  say('Recording… press Stop to save.');
+  recStop = setTimeout(() => { if (rec) rec.stop(); }, 10 * 60 * 1000); // a safety limit
+};
+
+// ---- Full screen ----
+$('full').onclick = () => {
+  if (document.fullscreenElement) return document.exitFullscreen();
+  const s = $('stage');
+  (s.requestFullscreen ? s.requestFullscreen() : Promise.reject()).catch(() => say('Full screen isn’t available here.'));
+};
+
+// ---- Save or delete the clip that is playing ----
+$('saveclip').onclick = () => {
+  if (!clips[at]) return say('Pick a clip first.');
+  download_href(`/video/${cam.device}/${cam.camera}/${clips[at]}.mp4`, stamp('mp4'));
+};
+function download_href(href, filename) {
+  const a = Object.assign(document.createElement('a'), { href, download: filename });
+  document.body.append(a); a.click(); a.remove();
+}
+$('delclip').onclick = guard(async () => {
+  if (!clips[at]) return say('Pick a clip first.');
+  if (!confirm('Delete this clip for good? This can’t be undone.')) return;
+  const ms = clips[at];
+  const r = await fetch(`/video/${cam.device}/${cam.camera}/${ms}.mp4`, { method: 'DELETE' });
+  if (!r.ok) throw new Error('Could not delete that clip.');
+  const want = at;
+  if (!await loadClips()) return;
+  if (clips.length) play(Math.min(want, clips.length - 1));
+  else { $('video').removeAttribute('src'); $('video').load(); say('That was the last clip for this day.'); }
+});
+
 $('login').onsubmit = guard(async (e) => {
   e.preventDefault();
   const r = await fetch('/login', { method: 'POST', body: $('password').value });

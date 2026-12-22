@@ -136,6 +136,15 @@ async function upload(req, res, [camera, file]) {
   send(res, 201, 'ok');
 }
 
+/** DELETE /video/<device>/<camera>/<ms>.mp4: remove one clip (signed in only). */
+async function removeClip(req, res, [device, camera, file]) {
+  if (!DEVICE.test(device) || !CAMERA.test(camera) || !CLIP.test(file)) return send(res, 400, 'bad name');
+  const dir = path.join(ROOT, device, camera, dayOf(parseInt(file, 10)));
+  await fsp.rm(path.join(dir, file), { force: true });
+  await fsp.rmdir(dir).catch(() => {}); // gone if that was the day's last clip
+  send(res, 200, 'ok');
+}
+
 async function video(req, res, [device, camera, file]) {
   if (!DEVICE.test(device) || !CAMERA.test(camera) || !CLIP.test(file)) return send(res, 400, 'bad name');
   const full = path.join(ROOT, device, camera, dayOf(parseInt(file, 10)), file);
@@ -261,6 +270,7 @@ const answer = async (req, res) => {
     const cookie = /(?:^|;\s*)homecam=([^;]*)/.exec(req.headers.cookie || '');
     if (!cookie || !same(cookie[1], session)) return send(res, 401, 'sign in');
     if (req.method === 'POST' && what === 'api' && rest[0] === 'tablet' && rest.length === 2) return await setTablet(req, res, rest[1]);
+    if (req.method === 'DELETE' && what === 'video' && rest.length === 3) return await removeClip(req, res, rest);
     if (req.method !== 'GET') return send(res, 405, 'no');
     if (url.pathname === '/api/cameras') return send(res, 200, await overview());
     if (url.pathname === '/api/waiting') return send(res, 200, waitingHere(req));
