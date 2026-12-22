@@ -55,8 +55,9 @@ function send(res, status, body, headers = {}) {
 
 // ---- Which tablets may send ----
 // Every tablet makes its own id and key and shows up by itself (X-Tablet, X-Key). It can do
-// nothing until somebody signed in allows it, and only from the same internet connection:
-// that way only tablets at home are ever offered, not whoever finds this address.
+// nothing until somebody signed in allows it. The signed-in page shows every tablet that is
+// waiting (so tablets on mobile data, not just the home Wi-Fi, can be added) — allow only
+// those whose id you recognise.
 const tabletsFile = path.join(ROOT, 'tablets.json');
 const allowed = fs.existsSync(tabletsFile) ? JSON.parse(fs.readFileSync(tabletsFile, 'utf8')) : {}; // id -> { name, key (hashed), which }
 const pending = new Map(); // id -> { key (hashed), from, seen }
@@ -82,7 +83,7 @@ function sender(req) {
   return { id };
 }
 
-const waitingHere = (req) => [...pending].filter(([, p]) => p.from === from(req) && Date.now() - p.seen < 60000).map(([id]) => id);
+const waitingNow = () => [...pending].filter(([, p]) => Date.now() - p.seen < 60000).map(([id]) => id);
 
 /** POST /api/tablet/<id or name> { name, which }: allow a waiting tablet, or change an allowed one's name or camera. */
 async function setTablet(req, res, who) {
@@ -103,7 +104,7 @@ async function setTablet(req, res, who) {
     known.which = which;
     if (quality !== undefined) known.quality = quality;
   } else {
-    if (!waitingHere(req).includes(who)) return send(res, 404, 'That tablet isn’t waiting any more.');
+    if (!waitingNow().includes(who)) return send(res, 404, 'That tablet isn’t waiting any more.');
     if (!DEVICE.test(name)) return send(res, 400, 'Use letters, numbers, - and _ for the name.');
     if (Object.values(allowed).some((t) => t.name === name)) return send(res, 409, 'There is already a camera with that name.');
     allowed[who] = { name, key: pending.get(who).key, which, quality: quality || 'low' };
@@ -282,7 +283,7 @@ const answer = async (req, res) => {
     if (req.method === 'DELETE' && what === 'video' && rest.length === 3) return await removeClip(req, res, rest);
     if (req.method !== 'GET') return send(res, 405, 'no');
     if (url.pathname === '/api/cameras') return send(res, 200, await overview());
-    if (url.pathname === '/api/waiting') return send(res, 200, waitingHere(req));
+    if (url.pathname === '/api/waiting') return send(res, 200, waitingNow());
     if (what === 'api' && rest[0] === 'clips' && rest.length === 4) {
       const [, device, camera, day] = rest;
       if (!DEVICE.test(device) || !CAMERA.test(camera) || !DAY.test(day)) return send(res, 400, 'bad name');
