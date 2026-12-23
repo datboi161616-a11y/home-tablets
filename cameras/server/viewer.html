@@ -145,6 +145,7 @@
           </select>
         </label>
         <button id="rename">Rename this camera</button>
+        <button id="delcam">Delete this camera</button>
       </div>
     </details>
   </div>
@@ -493,6 +494,14 @@ $('rename').onclick = guard(async () => {
   if (!name || name === cam.device) return;
   await set(cam.device, { name, which: cam.which });
   cam = { ...cam, device: name };
+  await start();
+});
+$('delcam').onclick = guard(async () => {
+  if (!confirm('Delete ' + cam.device + ' and all its footage for good? This can’t be undone. If it’s a real tablet, it will come back as a new one waiting to be allowed.')) return;
+  const r = await fetch('/api/tablet/' + encodeURIComponent(cam.device), { method: 'DELETE' });
+  if (!r.ok) throw new Error((await r.text()) || 'Could not delete that camera.');
+  say(cam.device + ' deleted.');
+  cam = null;
   await start();
 });
 

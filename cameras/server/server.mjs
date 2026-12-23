@@ -140,6 +140,18 @@ async function upload(req, res, [camera, file]) {
   send(res, 201, 'ok');
 }
 
+/** DELETE /api/tablet/<name>: forget a camera and delete its footage (signed in only). */
+async function removeTablet(req, res, who) {
+  if (!DEVICE.test(who)) return send(res, 400, 'bad name');
+  const ids = Object.entries(allowed).filter(([, t]) => t.name === who).map(([id]) => id);
+  if (!ids.length && !fs.existsSync(path.join(ROOT, who))) return send(res, 404, 'no such camera');
+  for (const id of ids) delete allowed[id];
+  keep();
+  await fsp.rm(path.join(ROOT, who), { recursive: true, force: true }); // its footage goes too
+  for (const t of tablets.values()) for (const go of [...t.waiting]) go(); // a real tablet's open /wait now hears "not allowed"
+  send(res, 200, 'ok');
+}
+
 /** DELETE /video/<device>/<camera>/<ms>.mp4: remove one clip (signed in only). */
 async function removeClip(req, res, [device, camera, file]) {
   if (!DEVICE.test(device) || !CAMERA.test(camera) || !CLIP.test(file)) return send(res, 400, 'bad name');
@@ -280,6 +292,7 @@ const answer = async (req, res) => {
     const cookie = /(?:^|;\s*)homecam=([^;]*)/.exec(req.headers.cookie || '');
     if (!cookie || !same(cookie[1], session)) return send(res, 401, 'sign in');
     if (req.method === 'POST' && what === 'api' && rest[0] === 'tablet' && rest.length === 2) return await setTablet(req, res, rest[1]);
+    if (req.method === 'DELETE' && what === 'api' && rest[0] === 'tablet' && rest.length === 2) return await removeTablet(req, res, rest[1]);
     if (req.method === 'DELETE' && what === 'video' && rest.length === 3) return await removeClip(req, res, rest);
     if (req.method !== 'GET') return send(res, 405, 'no');
     if (url.pathname === '/api/cameras') return send(res, 200, await overview());

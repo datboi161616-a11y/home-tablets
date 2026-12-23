@@ -152,6 +152,16 @@ try {
   assert.ok(fs.existsSync(path.join(root, 'keep-me.txt')));
   assert.equal(await ask(2), 'off,', 'allowed tablets are kept across a restart');
   assert.equal(await ask2(1), 'front,,high', 'the chosen resolution is kept across a restart');
+
+  // Deleting a camera forgets it and takes its footage; only signed in; a bad name is refused; a real tablet comes back as new
+  assert.equal((await fetch(`${base}/api/tablet/kitchen`, { method: 'DELETE' })).status, 401);
+  assert.equal((await fetch(`${base}/api/tablet/a.b`, { method: 'DELETE', headers: { Cookie } })).status, 400);
+  assert.equal((await fetch(`${base}/api/tablet/nope`, { method: 'DELETE', headers: { Cookie } })).status, 404);
+  assert.ok(fs.existsSync(path.join(root, 'kitchen')));
+  assert.equal((await fetch(`${base}/api/tablet/kitchen`, { method: 'DELETE', headers: { Cookie } })).status, 200);
+  assert.ok(!fs.existsSync(path.join(root, 'kitchen')), 'its footage is gone');
+  assert.deepEqual((await (await get('/api/cameras')).json()).filter((c) => c.device === 'kitchen'), []);
+  assert.equal(await ask(1), 'pending', 'the deleted tablet comes back as a new one waiting');
   console.log('All camera server checks passed.');
 } finally {
   await stop(server);
