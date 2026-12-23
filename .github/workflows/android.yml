@@ -254,7 +254,13 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       # Android 10, tablet-sized screen: closest stock match to the TB-X606F.
-      - uses: reactivecircus/android-emulator-runner@v2
+      # GitHub's emulator boots flakily on a cold runner (adb sometimes never connects) — the
+      # same action and emulator version pass and fail purely by luck. Try twice, so one bad
+      # boot doesn't block a release; a real test failure still fails both tries and the job.
+      - name: Emulator test (try 1)
+        id: emu1
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64
@@ -263,6 +269,26 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-front emulated -camera-back emulated
           script: ./test.sh
+
+      - name: Emulator test (try 2)
+        id: emu2
+        if: steps.emu1.outcome == 'failure'
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: default
+          profile: pixel_c
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-front emulated -camera-back emulated
+          script: ./test.sh
+
+      - name: Emulator result
+        if: steps.emu1.outcome == 'failure' && steps.emu2.outcome == 'failure'
+        run: |
+          echo "The emulator test failed on both attempts."
+          exit 1
 
       - uses: actions/upload-artifact@v4
         if: always()
