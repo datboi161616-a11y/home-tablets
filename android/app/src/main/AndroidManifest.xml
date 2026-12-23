@@ -28,6 +28,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <!-- Keep the security camera running while another app is in front (see CameraService.java) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <!-- Fallback type so the service can always meet Android's foreground deadline and never crash. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <!-- See which apps are installed, to show allowed ones (YouTube, Spotify...) as tiles. -->
     <queries>
@@ -83,11 +85,16 @@
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
 
-        <!-- Keeps the security camera alive while another app is in front (see CameraService.java). -->
+        <!-- Keeps the security camera alive while another app is in front (see CameraService.java).
+             "specialUse" is a no-permission fallback type so startForeground can always succeed. -->
         <service
             android:name=".CameraService"
             android:exported="false"
-            android:foregroundServiceType="camera" />
+            android:foregroundServiceType="camera|specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="home_security_camera" />
+        </service>
 
         <!-- The update safety net: checks for a newer app on Android's own schedule, in a
              process of its own, so a version whose screen crashes can still fetch its fix. -->

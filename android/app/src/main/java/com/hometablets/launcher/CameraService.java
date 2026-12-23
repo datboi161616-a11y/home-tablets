@@ -39,15 +39,20 @@ public class CameraService extends Service {
                 .setContentTitle("Running")
                 .setSmallIcon(R.drawable.ic_house)
                 .build();
-        // startForeground must be called within a few seconds or Android kills the whole app. The
-        // camera type needs the CAMERA permission on Android 14+; if that's missing, fall back to a
-        // plain foreground service so we survive, and give up quietly rather than crash.
+        // startForeground must be called within a few seconds or Android kills the whole app. On
+        // Android 14+ the camera type can be refused (no CAMERA permission, or the camera isn't in
+        // use yet when we're started from the background), so fall back to the "special use" type,
+        // which needs no permission and always succeeds — the deadline is met and nothing crashes.
+        // (Without a camera the background stream just won't run; there was nothing to run anyway.)
         try {
             if (Build.VERSION.SDK_INT >= 29) startForeground(7, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA);
             else startForeground(7, n);
         } catch (RuntimeException e) {
             Log.w("HomeCamera", "camera foreground service: " + e);
-            try { startForeground(7, n); } catch (RuntimeException e2) { stopSelf(); return START_NOT_STICKY; }
+            try {
+                if (Build.VERSION.SDK_INT >= 34) startForeground(7, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+                else startForeground(7, n);
+            } catch (RuntimeException e2) { stopSelf(); return START_NOT_STICKY; }
         }
         return START_STICKY;
     }
