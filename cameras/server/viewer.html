@@ -48,7 +48,7 @@
   #seek{width:100%;margin:0 0 6px;height:5px;-webkit-appearance:none;appearance:none;background:rgba(255,255,255,.25);border:0;border-radius:3px;padding:0;cursor:pointer}
   #seek::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#fff}
   #seek::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:#fff}
-  #player[data-mode=live] #seek,#player[data-mode=live] #play,#player[data-mode=live] #time{display:none}
+  #player[data-mode=live] #seek,#player[data-mode=live] #play,#player[data-mode=live] #time,#player[data-mode=live] #sound{display:none}
   #bar{display:flex;align-items:center;gap:6px}
   #bar .ic{background:rgba(255,255,255,.08);border:0;border-radius:9px;width:40px;height:40px;padding:0;font-size:17px;display:inline-flex;align-items:center;justify-content:center}
   #bar .ic:hover{background:rgba(255,255,255,.2)}
@@ -59,10 +59,12 @@
   /* footage */
   #footage{margin-top:14px}
   .frow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
-  #clips{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px}
-  #clips button{flex:0 0 auto;padding:7px 11px;font-size:13px;font-variant-numeric:tabular-nums;background:#161b21}
-  #clips button.pill{background:#2f6fed}
-  #clips:empty::before{content:'No clips for this day yet.';color:#8c97a4;font-size:14px}
+  #timeline{position:relative;height:58px;background:#11161d;border:1px solid #243247;border-radius:9px;overflow:hidden;cursor:pointer;user-select:none;touch-action:none}
+  #timeline .band{position:absolute;top:17px;height:22px;background:#2f6fed;border-radius:3px}
+  #timeline .tick{position:absolute;top:0;bottom:0;width:1px;background:#243247}
+  #timeline .tick span{position:absolute;bottom:3px;left:3px;font-size:10px;color:#8c97a4;font-variant-numeric:tabular-nums}
+  #timeline #head{position:absolute;top:0;bottom:0;width:2px;background:#ff5a5a;pointer-events:none}
+  #timeline.empty::before{content:'No footage for this day yet.';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#8c97a4;font-size:14px}
 
   /* settings */
   details{margin-top:14px;border:1px solid #232a33;border-radius:11px;background:#121620}
@@ -103,6 +105,7 @@
             <button id="zoomout" class="ic" title="Zoom out" disabled>−</button>
             <span id="zlabel">1.0×</span>
             <button id="zoomin" class="ic" title="Zoom in">+</button>
+            <button id="sound" class="ic" title="Sound on/off">🔇</button>
             <button id="snap" class="ic" title="Save picture">⬇</button>
             <button id="rec" class="ic" title="Record">⏺</button>
             <button id="full" class="ic" title="Full screen">⛶</button>
@@ -115,13 +118,13 @@
       <div class="frow">
         <button id="golive" class="pill">● Live</button>
         <select id="day" aria-label="Day"></select>
-        <button id="prev" title="Earlier clip">‹</button>
-        <button id="next" title="Later clip">›</button>
+        <button id="prev" title="Earlier piece">‹</button>
+        <button id="next" title="Later piece">›</button>
         <span class="spacer"></span>
-        <button id="saveclip">⬇ Download clip</button>
-        <button id="delclip">Delete clip</button>
+        <button id="saveclip">⬇ Download piece</button>
+        <button id="delclip">Delete piece</button>
       </div>
-      <div id="clips"></div>
+      <div id="timeline"><div id="head" hidden></div></div>
     </div>
 
     <details id="settings">
@@ -222,7 +225,7 @@ const NOTHING = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAA
 let liveWait = 0;
 function goLive() {
   if (!cam) return;
-  mode('live'); resetZoom();
+  mode('live'); resetZoom(); $('head').hidden = true;
   $('video').pause(); $('video').hidden = true; $('live').hidden = false; $('golive').classList.add('pill');
   if (cam.which === 'off') return hint(`${cam.device}’s camera is switched off.`);
   if (!cam.on) return hint(`${cam.device} isn’t connected right now, or has another app open.`);
@@ -244,41 +247,76 @@ function stopLive() {
 // back, reconnect so the picture is the current moment, not a frozen one.
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('live').hidden) goLive(); });
 
-/* ---------- footage ---------- */
+/* ---------- footage: a scrubbable timeline of the day ---------- */
+const DAY_MS = 86400000, SEG_MS = 30000;
+function dayStart() {
+  const d = $('day').value; if (!d) return 0;
+  const [y, m, day] = d.split('-').map(Number);
+  return new Date(y, m - 1, day).getTime();
+}
+const pct = (t) => (t - dayStart()) / DAY_MS * 100;
+
 async function loadClips() {
   const from = cam, day = $('day').value;
   const list = day ? await get(`/api/clips/${from.device}/${from.camera}/${day}`) : [];
   if (cam !== from || $('day').value !== day) return false;
   clips = list;
-  $('clips').replaceChildren(...clips.map((ms, i) => {
-    const b = document.createElement('button');
-    b.textContent = new Date(ms).toLocaleTimeString();
-    b.onclick = () => play(i);
-    return b;
-  }));
+  drawTimeline();
   return true;
 }
 async function pickDay() { if (await loadClips()) play(clips.length - 1); }
 
-function play(i) {
+function drawTimeline() {
+  const tl = $('timeline');
+  tl.querySelectorAll('.band,.tick').forEach((e) => e.remove());
+  tl.classList.toggle('empty', !clips.length);
+  for (let h = 0; h <= 24; h += 3) {
+    const tick = document.createElement('div'); tick.className = 'tick'; tick.style.left = (h / 24 * 100) + '%';
+    if (h && h < 24) { const s = document.createElement('span'); s.textContent = ((h % 12) || 12) + (h < 12 ? 'a' : 'p'); tick.append(s); }
+    tl.append(tick);
+  }
+  for (let i = 0; i < clips.length; ) {          // one bar per run of back-to-back pieces
+    let j = i; while (j + 1 < clips.length && clips[j + 1] - clips[j] <= SEG_MS + 5000) j++;
+    const band = document.createElement('div'); band.className = 'band';
+    const L = pct(clips[i]); band.style.left = L + '%'; band.style.width = Math.max(0.3, pct(clips[j] + SEG_MS) - L) + '%';
+    tl.append(band); i = j + 1;
+  }
+  tl.append($('head'));
+}
+
+function play(i, offset) {
   stopLive(); resetZoom();
-  if (!clips[i]) { mode('live'); return hint(cam.days.length ? 'No clips that day.' : 'No clips yet. One is saved when something moves.'); }
+  if (!clips[i]) { mode('live'); $('head').hidden = true; return hint(cam.days.length ? 'No footage that day.' : 'No footage yet. Recording starts once a tablet is set up as a camera.'); }
   mode('clip'); hint('');
   at = i;
-  [...$('clips').children].forEach((b, n) => b.classList.toggle('pill', n === i));
-  $('clips').children[i].scrollIntoView({ block: 'nearest', inline: 'center' });
-  $('video').src = `/video/${cam.device}/${cam.camera}/${clips[i]}.mp4`;
-  $('video').play().catch(() => {});
+  const v = $('video');
+  v.src = `/video/${cam.device}/${cam.camera}/${clips[i]}.mp4`;
+  if (offset) v.onloadedmetadata = () => { try { v.currentTime = Math.min(offset, v.duration || offset); } catch (e) {} v.onloadedmetadata = null; };
+  v.play().catch(() => {});
+  $('head').hidden = false;
   say(`${cam.device}, ${cam.camera} camera · ${new Date(clips[i]).toLocaleString()}`);
 }
+
+// Jump to a moment: the piece covering it, else the nearest one.
+function seekTo(t) {
+  if (!clips.length) return;
+  let i = -1; for (const ms of clips) { if (ms <= t) i++; else break; }
+  if (i >= 0 && t < clips[i] + SEG_MS) return play(i, (t - clips[i]) / 1000);
+  const after = clips.find((ms) => ms >= t);
+  play(after != null ? clips.indexOf(after) : clips.length - 1);
+}
+const timeAt = (x) => { const r = $('timeline').getBoundingClientRect(); return dayStart() + Math.min(1, Math.max(0, (x - r.left) / r.width)) * DAY_MS; };
+let scrub = false, scrubT = 0;
+$('timeline').addEventListener('pointerdown', (e) => { if (!clips.length) return; scrub = true; $('timeline').setPointerCapture(e.pointerId); scrubT = timeAt(e.clientX); $('head').hidden = false; $('head').style.left = pct(scrubT) + '%'; });
+$('timeline').addEventListener('pointermove', (e) => { if (scrub) { scrubT = timeAt(e.clientX); $('head').style.left = pct(scrubT) + '%'; } });
+$('timeline').addEventListener('pointerup', () => { if (scrub) { scrub = false; seekTo(scrubT); } });
 
 let waiting = 0;
 const later = guard(async () => {
   clearTimeout(waiting);
   if (!clips[at + 1]) { const ms = clips[at]; if (!await loadClips()) return; at = clips.indexOf(ms); }
   if (clips[at + 1]) return play(at + 1);
-  if (clips[at]) $('clips').children[at].classList.add('pill');
-  say('Newest clip so far. The next one starts by itself.');
+  say('Caught up to the newest footage. The next piece starts by itself.');
   waiting = setTimeout(() => { if ($('video').ended && $('live').hidden) later(); }, 10000);
 });
 $('next').onclick = later;
@@ -286,18 +324,18 @@ $('prev').onclick = () => { if (at > 0) play(at - 1); };
 $('day').onchange = guard(pickDay);
 $('golive').onclick = () => goLive();
 $('saveclip').onclick = () => {
-  if (!clips[at]) return say('Pick a clip first.');
+  if (!clips[at]) return say('Pick a moment on the timeline first.');
   grab(`/video/${cam.device}/${cam.camera}/${clips[at]}.mp4`, stamp('mp4'));
 };
 $('delclip').onclick = guard(async () => {
-  if (!clips[at]) return say('Pick a clip first.');
-  if (!confirm('Delete this clip for good? This can’t be undone.')) return;
+  if (!clips[at]) return say('Pick a moment on the timeline first.');
+  if (!confirm('Delete this 30-second piece for good? This can’t be undone.')) return;
   const want = at;
   const r = await fetch(`/video/${cam.device}/${cam.camera}/${clips[at]}.mp4`, { method: 'DELETE' });
-  if (!r.ok) throw new Error('Could not delete that clip.');
+  if (!r.ok) throw new Error('Could not delete that piece.');
   if (!await loadClips()) return;
   if (clips.length) play(Math.min(want, clips.length - 1));
-  else { $('video').removeAttribute('src'); $('video').load(); mode('live'); hint('That was the last clip for this day.'); }
+  else { $('video').removeAttribute('src'); $('video').load(); mode('live'); hint('No footage left for this day.'); }
 });
 
 /* ---------- custom player controls ---------- */
@@ -309,10 +347,12 @@ video.addEventListener('pause', () => { $('play').textContent = '▶'; $('player
 video.addEventListener('timeupdate', () => {
   if (!seeking && video.duration) $('seek').value = Math.round(video.currentTime / video.duration * 1000);
   $('time').textContent = fmt(video.currentTime) + ' / ' + fmt(video.duration);
+  if ($('player').dataset.mode === 'clip' && clips[at] != null) $('head').style.left = pct(clips[at] + video.currentTime * 1000) + '%';
 });
 video.addEventListener('ended', later);
 video.onerror = () => { if (video.getAttribute('src')) hint('That clip can’t be played.'); };
 $('play').onclick = () => { video.paused ? video.play() : video.pause(); };
+$('sound').onclick = () => { video.muted = !video.muted; $('sound').textContent = video.muted ? '🔇' : '🔊'; };
 let seeking = false;
 $('seek').addEventListener('input', () => { seeking = true; if (video.duration) video.currentTime = $('seek').value / 1000 * video.duration; });
 $('seek').addEventListener('change', () => { seeking = false; });
