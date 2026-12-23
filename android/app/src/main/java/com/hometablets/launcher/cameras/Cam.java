@@ -72,6 +72,11 @@ class Cam {
     private int track;
     private long clipFrom, clipStartedMs;
 
+    private Mic mic;
+    private MediaFormat audioFormat;    // set once the mic's encoder is going
+    private int audioTrack = -1;        // this piece's audio track, or -1 for a piece with no sound
+    private long audioFrom = -1, lastAudioAt;
+
     Cam(Context context, String name, File working, File ready, Handler handler) {
         this.context = context;
         this.name = name;
@@ -172,6 +177,14 @@ class Cam {
         encoderInput = encoder.createInputSurface();
         encoder.start();
 
+        // Sound, alongside the video. Best-effort: ignored if the mic won't start, and stale
+        // callbacks from an earlier open are dropped (mine != attempt).
+        mic = new Mic(handler, new Mic.Sink() {
+            @Override public void audioFormat(MediaFormat fmt) { if (mine == attempt) audioFormat = fmt; }
+            @Override public void audio(ByteBuffer data, MediaCodec.BufferInfo info) { if (mine == attempt) muxAudio(data, info); }
+        });
+        mic.start();
+
         small = ImageReader.newInstance(look.getWidth(), look.getHeight(), ImageFormat.YUV_420_888, 2);
         small.setOnImageAvailableListener(r -> {
             if (mine != attempt) return;
@@ -235,6 +248,10 @@ class Cam {
         clip = new MediaMuxer(clipFile.getPath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
         clip.setOrientationHint(turn);
         track = clip.addTrack(format);
+        // Add a sound track only when sound is actually flowing, so a piece never ends up with an
+        // empty audio track (which would make it unsaveable); otherwise this piece is silent.
+        audioTrack = audioFormat != null && System.currentTimeMillis() - lastAudioAt < 2_000 ? clip.addTrack(audioFormat) : -1;
+        audioFrom = -1;
         clip.start();
         clipFrom = startTime;
         clipStartedMs = System.currentTimeMillis();
@@ -244,6 +261,21 @@ class Cam {
         MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
         info.set(0, f.data.length, f.time - clipFrom, f.key ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0);
         clip.writeSampleData(track, ByteBuffer.wrap(f.data), info);
+    }
+
+    /** One encoded sound frame (on the camera thread, from Mic), muxed into the current piece. */
+    private void muxAudio(ByteBuffer data, MediaCodec.BufferInfo info) {
+        lastAudioAt = System.currentTimeMillis();
+        if (clip == null || audioTrack < 0) return;
+        if (audioFrom < 0) audioFrom = info.presentationTimeUs;
+        info.presentationTimeUs -= audioFrom; // same zero as the video: the two line up within the piece
+        if (info.presentationTimeUs < 0) return;
+        try {
+            clip.writeSampleData(audioTrack, data, info);
+        } catch (RuntimeException e) {
+            Log.w(TAG, name + ": sound dropped: " + e); // keep the video going without it
+            audioTrack = -1;
+        }
     }
 
     private void endClip() {
@@ -311,11 +343,14 @@ class Cam {
         if (!open) return;
         attempt++;
         open = false;
+        if (mic != null) { mic.finish(); mic = null; }
         endClip();
         if (device != null) { device.close(); device = null; }
         if (encoder != null) { encoder.release(); encoder = null; }
         if (encoderInput != null) { encoderInput.release(); encoderInput = null; }
         if (small != null) { small.close(); small = null; }
         format = null;
+        audioFormat = null;
+        audioTrack = -1;
     }
 }
