@@ -240,7 +240,9 @@ function stopLive() {
   $('live').src = NOTHING; $('live').hidden = true;
   $('video').hidden = false; $('golive').classList.remove('pill');
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden && !$('live').hidden) { stopLive(); hint('Live stopped while the page was hidden. Press Live.'); } });
+// Live keeps running while the tab is hidden (the camera stays watched); when the tab comes
+// back, reconnect so the picture is the current moment, not a frozen one.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('live').hidden) goLive(); });
 
 /* ---------- footage ---------- */
 async function loadClips() {
