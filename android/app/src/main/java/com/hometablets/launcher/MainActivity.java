@@ -232,12 +232,13 @@ public class MainActivity extends Activity {
      * The security camera. It keeps going even when another app is in front (so the house stays
      * watched), with a foreground service to make that legal; it steps aside only for our own
      * Camera screen, which needs the hardware itself. The service runs only while we're in the
-     * back — in front, the activity is enough.
+     * back AND a camera is actually on — in front the activity is enough, and a tablet that isn't
+     * set up as a camera never starts it.
      */
     private void runCameras() {
         boolean ownCamera = resumed && "camera".equals(currentScreen);
         cameras.run(!ownCamera);
-        if (resumed) CameraService.stop(this); else CameraService.start(this);
+        if (!resumed && cameras.capturing()) CameraService.start(this); else CameraService.stop(this);
     }
 
     /** Sends the hub's requests to whichever copy of this screen is current. */

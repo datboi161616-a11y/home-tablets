@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
+import android.util.Log;
 
 /**
  * Keeps the security camera running while another app is in front. Android won't let an app use
@@ -38,8 +39,16 @@ public class CameraService extends Service {
                 .setContentTitle("Running")
                 .setSmallIcon(R.drawable.ic_house)
                 .build();
-        if (Build.VERSION.SDK_INT >= 29) startForeground(7, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA);
-        else startForeground(7, n);
+        // startForeground must be called within a few seconds or Android kills the whole app. The
+        // camera type needs the CAMERA permission on Android 14+; if that's missing, fall back to a
+        // plain foreground service so we survive, and give up quietly rather than crash.
+        try {
+            if (Build.VERSION.SDK_INT >= 29) startForeground(7, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA);
+            else startForeground(7, n);
+        } catch (RuntimeException e) {
+            Log.w("HomeCamera", "camera foreground service: " + e);
+            try { startForeground(7, n); } catch (RuntimeException e2) { stopSelf(); return START_NOT_STICKY; }
+        }
         return START_STICKY;
     }
 

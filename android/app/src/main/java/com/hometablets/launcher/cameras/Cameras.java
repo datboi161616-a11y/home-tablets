@@ -43,6 +43,7 @@ public final class Cameras {
     private Uploader uploader;
     private String which, watched = "", quality;
     private boolean hot;
+    private volatile boolean capturing; // a camera is actually on; read by MainActivity to run the background service
 
     public Cameras(Context app) {
         context = app;
@@ -72,6 +73,9 @@ public final class Cameras {
     public void run(boolean on) {
         if (!BuildConfig.CAMERA_SERVER.isEmpty()) handler.post(() -> { if (on) start(); else stop(); });
     }
+
+    /** Whether a camera is on right now, so MainActivity runs the background service only when needed. */
+    public boolean capturing() { return capturing; }
 
     private void start() {
         if (link != null) return;
@@ -123,6 +127,7 @@ public final class Cameras {
     private void arrange() {
         boolean may = link != null && !hot && !which.equals("off")
                 && context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
+        capturing = may;
         String on = !may ? "" : watched.isEmpty() ? which : watched;
         for (Cam c : cams) {
             c.record = c.name.equals(which);
