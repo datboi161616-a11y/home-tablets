@@ -48,7 +48,7 @@
   #seek{width:100%;margin:0 0 6px;height:5px;-webkit-appearance:none;appearance:none;background:rgba(255,255,255,.25);border:0;border-radius:3px;padding:0;cursor:pointer}
   #seek::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#fff}
   #seek::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:#fff}
-  #player[data-mode=live] #seek,#player[data-mode=live] #play,#player[data-mode=live] #time,#player[data-mode=live] #sound{display:none}
+  #player[data-mode=live] #seek,#player[data-mode=live] #play,#player[data-mode=live] #time{display:none}
   #bar{display:flex;align-items:center;gap:6px}
   #bar .ic{background:rgba(255,255,255,.08);border:0;border-radius:9px;width:40px;height:40px;padding:0;font-size:17px;display:inline-flex;align-items:center;justify-content:center}
   #bar .ic:hover{background:rgba(255,255,255,.2)}
@@ -226,7 +226,7 @@ const NOTHING = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAA
 let liveWait = 0;
 function goLive() {
   if (!cam) return;
-  mode('live'); resetZoom(); $('head').hidden = true;
+  mode('live'); resetZoom(); $('head').hidden = true; unlisten();
   $('video').pause(); $('video').hidden = true; $('live').hidden = false; $('golive').classList.add('pill');
   if (cam.which === 'off') return hint(`${cam.device}’s camera is switched off.`);
   if (!cam.on) return hint(`${cam.device} isn’t connected right now, or has another app open.`);
@@ -237,9 +237,10 @@ function goLive() {
   img.src = `/live/${cam.device}/${cam.camera}?${Date.now()}`;
   clearInterval(liveWait);
   liveWait = setInterval(() => { if (img.naturalWidth > 1) img.onload(); }, 500);
+  listen();
 }
 function stopLive() {
-  clearInterval(liveWait);
+  clearInterval(liveWait); unlisten();
   $('live').onload = $('live').onerror = null;
   $('live').src = NOTHING; $('live').hidden = true;
   $('video').hidden = false; $('golive').classList.remove('pill');
@@ -353,7 +354,51 @@ video.addEventListener('timeupdate', () => {
 video.addEventListener('ended', later);
 video.onerror = () => { if (video.getAttribute('src')) hint('That clip can’t be played.'); };
 $('play').onclick = () => { video.paused ? video.play() : video.pause(); };
-$('sound').onclick = () => { video.muted = !video.muted; $('sound').textContent = video.muted ? '🔇' : '🔊'; };
+// Sound: one button for both the recorded clip (video.muted) and the live stream (its own PCM
+// connection, played through Web Audio). Off by default; the click is the gesture the browser
+// needs before it will make sound.
+const LIVE_RATE = 11025; // the tablet sends live sound decimated to this
+let soundOn = false, actx = null, hear = null; // hear: the AbortController for the live-audio fetch
+$('sound').onclick = () => {
+  if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+  actx.resume();
+  soundOn = !soundOn;
+  $('sound').textContent = soundOn ? '🔊' : '🔇';
+  video.muted = !soundOn;
+  if (!$('live').hidden) soundOn ? listen() : unlisten();
+};
+function unlisten() { if (hear) { hear.abort(); hear = null; } }
+async function listen() {
+  unlisten();
+  if (!soundOn || !actx || $('live').hidden || !cam || cam.which === 'off' || !cam.on) return;
+  const me = new AbortController(); hear = me;
+  const device = cam.device, camera = cam.camera;
+  let next = 0, rem = new Uint8Array(0);
+  try {
+    const res = await fetch(`/live-audio/${device}/${camera}`, { signal: me.signal });
+    const reader = res.body.getReader();
+    while (hear === me) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      let buf = value;
+      if (rem.length) { const j = new Uint8Array(rem.length + value.length); j.set(rem); j.set(value, rem.length); buf = j; }
+      const even = buf.length - (buf.length % 2);
+      rem = buf.slice(even);
+      const n = even / 2;
+      if (!n) continue;
+      const dv = new DataView(buf.buffer, buf.byteOffset, even);
+      const ab = actx.createBuffer(1, n, LIVE_RATE);
+      const ch = ab.getChannelData(0);
+      for (let i = 0; i < n; i++) ch[i] = dv.getInt16(i * 2, true) / 32768;
+      const src = actx.createBufferSource();
+      src.buffer = ab; src.connect(actx.destination);
+      const now = actx.currentTime;
+      if (next < now + 0.08) next = now + 0.08; // a little lead; catch up after any gap
+      src.start(next);
+      next += ab.duration;
+    }
+  } catch (e) { /* aborted, muted, or the stream ended: just stop */ }
+}
 let seeking = false;
 $('seek').addEventListener('input', () => { seeking = true; if (video.duration) video.currentTime = $('seek').value / 1000 * video.duration; });
 $('seek').addEventListener('change', () => { seeking = false; });

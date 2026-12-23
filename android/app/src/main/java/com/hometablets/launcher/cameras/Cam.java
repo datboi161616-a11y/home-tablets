@@ -53,7 +53,7 @@ class Cam {
     final String name; // "front" or "back"
     boolean record;    // save clips when something moves
     String quality = "low"; // live-picture resolution: low / medium / high (set before open())
-    Link live;         // not null: somebody is watching this camera
+    volatile Link live; // not null: somebody is watching this camera (read from the mic thread too)
     private final Context context;
     private final Handler handler;
     private final File working, ready;
@@ -182,6 +182,10 @@ class Cam {
         mic = new Mic(handler, new Mic.Sink() {
             @Override public void audioFormat(MediaFormat fmt) { if (mine == attempt) audioFormat = fmt; }
             @Override public void audio(ByteBuffer data, MediaCodec.BufferInfo info) { if (mine == attempt) muxAudio(data, info); }
+            @Override public void pcm(byte[] data, int length) { // mic thread: hand live sound to whoever is watching
+                Link l = live;
+                if (mine == attempt && l != null && l.wantsAudio()) l.offerAudio(data, length);
+            }
         });
         mic.start();
 

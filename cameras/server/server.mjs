@@ -196,20 +196,27 @@ async function login(req, res) {
 // does anybody want to watch?" The answer "front,back" means: use the front one, somebody
 // watches the back one. When somebody does, it sends pictures (PUT /live/<camera>), which are
 // passed on to the viewers; every reply is that same answer, so it stops when nobody looks.
-const tablets = new Map(); // name, or the id of one not allowed yet -> { seen, viewers: [{ camera, res }], waiting: Set of functions }
+const tablets = new Map(); // name, or the id of one not allowed yet -> { seen, viewers, listeners, waiting }
 const tablet = (name) => {
-  if (!tablets.has(name)) tablets.set(name, { seen: 0, viewers: [], waiting: new Set() });
+  if (!tablets.has(name)) tablets.set(name, { seen: 0, viewers: [], listeners: [], waiting: new Set() });
   return tablets.get(name);
 };
-// v2 apps (X-Cam-Proto: 2) also hear the resolution; older ones get the original two fields.
-const orders = (by, v2) => {
-  const cam = by.which === 'off' ? '' : tablet(by.name).viewers.at(-1)?.camera || ''; // the latest viewer chooses
-  return v2 ? `${by.which},${cam},${by.quality || 'low'}` : `${by.which},${cam}`;
+// The answer grows with the app's protocol (X-Cam-Proto): 1 -> "which,watch"; 2 -> adds the
+// resolution; 3 -> adds "1"/"0" for whether a viewer is listening, so the tablet sends live sound
+// only when somebody will hear it.
+const orders = (by, proto) => {
+  const t = tablet(by.name);
+  const cam = by.which === 'off' ? '' : t.viewers.at(-1)?.camera || ''; // the latest viewer chooses
+  if (proto < 2) return `${by.which},${cam}`;
+  const base = `${by.which},${cam},${by.quality || 'low'}`;
+  if (proto < 3) return base;
+  return `${base},${cam && t.listeners.some((l) => l.camera === cam) ? '1' : '0'}`;
 };
+const protoOf = (req) => parseInt(req.headers['x-cam-proto'], 10) || 1;
 
 async function wait(req, res, have) {
-  const v2 = req.headers['x-cam-proto'] === '2';
-  const now = () => { const s = sender(req); return s.bad ? '' : s.tablet ? orders(s.tablet, v2) : 'pending'; };
+  const proto = protoOf(req);
+  const now = () => { const s = sender(req); return s.bad ? '' : s.tablet ? orders(s.tablet, proto) : 'pending'; };
   const s = sender(req);
   if (s.bad) return send(res, 403, 'not allowed');
   const name = s.tablet?.name || s.id, t = tablet(name);
@@ -240,7 +247,7 @@ async function picture(req, res, camera) {
     if (v.camera !== camera || v.res.writableNeedDrain) continue; // (a slow viewer skips pictures)
     v.res.write(Buffer.concat([Buffer.from(`Content-Type: image/jpeg\r\nContent-Length: ${size}\r\n\r\n`), ...parts, Buffer.from('\r\n--next\r\n')]));
   }
-  send(res, 200, orders(by, req.headers['x-cam-proto'] === '2'));
+  send(res, 200, orders(by, protoOf(req)));
 }
 
 function watch(res, [device, camera]) {
@@ -251,6 +258,33 @@ function watch(res, [device, camera]) {
   t.viewers.push(viewer);
   res.on('close', () => { t.viewers.splice(t.viewers.indexOf(viewer), 1); });
   for (const go of [...t.waiting]) go();
+}
+
+/** PUT /live-audio/<camera>: a batch of the tablet's live sound, passed on to anyone listening. */
+async function liveAudio(req, res, camera) {
+  const { tablet: by } = sender(req);
+  if (!by) return send(res, 403, 'not allowed');
+  if (!CAMERA.test(camera)) return send(res, 400, 'bad name');
+  const parts = [];
+  let size = 0;
+  for await (const c of req) { size += c.length; if (size > 1e6) return send(res, 413, 'too big'); parts.push(c); }
+  const t = tablet(by.name);
+  t.seen = Date.now();
+  const sound = Buffer.concat(parts);
+  for (const l of t.listeners) if (l.camera === camera && !l.res.writableNeedDrain) l.res.write(sound);
+  send(res, 200, 'ok');
+}
+
+/** GET /live-audio/<device>/<camera>: the raw PCM stream to a listening viewer (signed in only). */
+function watchAudio(res, [device, camera]) {
+  if (!DEVICE.test(device) || !CAMERA.test(camera)) return send(res, 400, 'bad name');
+  const t = tablet(device), listener = { camera, res };
+  res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' });
+  res.flushHeaders(); // start the response now, before any sound, so the viewer connects right away
+  t.listeners.push(listener);
+  const leave = () => { const i = t.listeners.indexOf(listener); if (i >= 0) t.listeners.splice(i, 1); for (const go of [...t.waiting]) go(); };
+  res.on('close', leave);
+  for (const go of [...t.waiting]) go(); // wake the tablet so it starts (or, on close, stops) sending sound
 }
 
 async function cameras() {
@@ -284,6 +318,7 @@ const answer = async (req, res) => {
     const [, what, ...rest] = url.pathname.split('/').map(decodeURIComponent);
     if (req.method === 'PUT' && what === 'upload' && rest.length === 2) return await upload(req, res, rest);
     if (req.method === 'PUT' && what === 'live' && rest.length === 1) return await picture(req, res, rest[0]);
+    if (req.method === 'PUT' && what === 'live-audio' && rest.length === 1) return await liveAudio(req, res, rest[0]);
     if (req.method === 'GET' && url.pathname === '/wait') return await wait(req, res, url.searchParams.get('have') || '');
     if (req.method === 'POST' && what === 'login') return await login(req, res);
     if (req.method === 'GET' && url.pathname === '/') return send(res, 200, await fsp.readFile(PAGE, 'utf8'), { 'Content-Type': 'text/html; charset=utf-8' });
@@ -303,6 +338,7 @@ const answer = async (req, res) => {
       return send(res, 200, (await list(path.join(ROOT, device, camera, day), CLIP)).map((n) => parseInt(n, 10)));
     }
     if (what === 'live' && rest.length === 2) return watch(res, rest);
+    if (what === 'live-audio' && rest.length === 2) return watchAudio(res, rest);
     if (what === 'video' && rest.length === 3) return await video(req, res, rest);
     send(res, 404, 'not found');
   } catch (err) {

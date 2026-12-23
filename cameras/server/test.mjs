@@ -116,6 +116,28 @@ try {
   await new Promise((r) => setTimeout(r, 300));
   assert.equal(await show('back', 'LATE'), 'front,');
 
+  // Live sound: a proto-3 tablet is told when somebody is listening (and only then), and the PCM
+  // it sends reaches that listener. Needs a watcher first, so the orders name a camera.
+  const V3 = { 'X-Cam-Proto': '3' };
+  const ask3 = (n, have = '') => fetch(`${base}/wait?have=${have}`, { headers: { ...Tablet(n), ...V3 } }).then((r) => r.text());
+  assert.equal((await fetch(`${base}/live-audio/hall/back`)).status, 401);
+  const look = new AbortController();
+  (await fetch(`${base}/live/hall/back`, { headers: { Cookie }, signal: look.signal })).body.getReader();
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(await ask3(2), 'front,back,low,0', 'watched, but nobody listening');
+  const ear = new AbortController();
+  const sound = (await fetch(`${base}/live-audio/hall/back`, { headers: { Cookie }, signal: ear.signal })).body.getReader();
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(await ask3(2), 'front,back,low,1', 'now a listener wants sound');
+  const pcm = Buffer.from([1, 2, 3, 4]);
+  assert.equal((await fetch(`${base}/live-audio/back`, { method: 'PUT', headers: Tablet(2), body: pcm })).status, 200);
+  assert.deepEqual(Buffer.from((await sound.read()).value), pcm, 'the sound reaches the listener');
+  ear.abort();
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(await ask3(2), 'front,back,low,0', 'the listener left');
+  look.abort();
+  await new Promise((r) => setTimeout(r, 100));
+
   // Switched off on the page: the tablet hears it at once
   const off = ask(2, 'front,');
   await new Promise((r) => setTimeout(r, 200));

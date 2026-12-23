@@ -21,6 +21,7 @@ final class Mic extends Thread {
     interface Sink {
         void audioFormat(MediaFormat format);                     // once, on the camera thread
         void audio(ByteBuffer data, MediaCodec.BufferInfo info);  // per frame, on the camera thread
+        void pcm(byte[] data, int length);                        // raw PCM, on the mic thread; valid only during the call
     }
 
     private static final int RATE = 44_100, BITS = 64_000;
@@ -60,6 +61,7 @@ final class Mic extends Thread {
             while (!stop) {
                 int n = record.read(pcm, 0, pcm.length);
                 if (n <= 0) continue;
+                sink.pcm(pcm, n); // for the live stream; recording continues below
                 int in = encoder.dequeueInputBuffer(10_000);
                 if (in >= 0) {
                     ByteBuffer ib = encoder.getInputBuffer(in);

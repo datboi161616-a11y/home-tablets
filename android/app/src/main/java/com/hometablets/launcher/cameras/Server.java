@@ -47,7 +47,7 @@ class Server {
         c.setHostnameVerifier((host, session) -> true); // (the exact certificate was checked instead)
         c.setRequestProperty("X-Tablet", id);
         c.setRequestProperty("X-Key", key);
-        c.setRequestProperty("X-Cam-Proto", "2"); // this app understands the resolution field in the answer
+        c.setRequestProperty("X-Cam-Proto", "3"); // this app understands the resolution and live-sound fields
         c.setConnectTimeout(10_000);
         c.setReadTimeout(40_000); // (the Link's question stays open for 25 s)
         return c;
