@@ -1,0 +1,18 @@
+[
+    {
+        "merged": "com.hometablets.launcher.app-debug-4:/xml_network_security_config.xml.flat",
+        "source": "com.hometablets.launcher.app-main-6:/xml/network_security_config.xml"
+    },
+    {
+        "merged": "com.hometablets.launcher.app-debug-4:/drawable_ic_launcher.xml.flat",
+        "source": "com.hometablets.launcher.app-main-6:/drawable/ic_launcher.xml"
+    },
+    {
+        "merged": "com.hometablets.launcher.app-debug-4:/xml_device_admin.xml.flat",
+        "source": "com.hometablets.launcher.app-main-6:/xml/device_admin.xml"
+    },
+    {
+        "merged": "com.hometablets.launcher.app-debug-4:/drawable_ic_house.xml.flat",
+        "source": "com.hometablets.launcher.app-main-6:/drawable/ic_house.xml"
+    }
+]

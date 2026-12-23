@@ -31,23 +31,19 @@ import android.view.WindowManager;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.nio.ByteBuffer;
-import java.util.ArrayDeque;
 import java.util.Arrays;
 
 /**
- * One camera. While it is open, the last seconds of video are kept in memory; when something
- * moves they go into a clip together with the minute that follows. A finished clip moves to
- * the "ready" folder, where the Uploader finds it. No sound is recorded.
+ * One camera. While it records, it writes continuous video to disk in back-to-back 30-second
+ * pieces; each finished piece moves to the "ready" folder, where the Uploader finds it. The
+ * server keeps the last 12 hours, so you can rewind. (Audio is added alongside the video.)
  * Everything here runs on the camera thread (see Cameras).
  */
 class Cam {
     private static final String TAG = "HomeCamera";
-    private static final int BITS_PER_SECOND = 1_500_000;
-    private static final long BEFORE_US = 5_000_000;             // kept from before the movement
-    private static final long CLIP_US = 60_000_000;              // a clip's length...
-    private static final long QUIET_US = 10_000_000;             // ...or longer: until this long after the last movement
-    private static final long LONGEST_US = 5 * 60_000_000L;      // then a new clip follows
-    private static final long LOOK_MS = 400, LIVE_MS = 200, STALL_MS = 60_000;
+    private static final int BITS_PER_SECOND = 800_000;          // ~8 GB a day of continuous video
+    private static final long SEGMENT_US = 30_000_000;           // record in back-to-back 30-second pieces
+    private static final long LIVE_MS = 200, STALL_MS = 60_000;
 
     private static class Frame {
         final byte[] data; final long time; final boolean key;
@@ -68,15 +64,13 @@ class Cam {
     private ImageReader small;
     private boolean open;
     private int turn, attempt; // callbacks of an earlier attempt are ignored
-    private long lastFrameAt, lastLook, lastLive;
+    private long lastFrameAt, lastLive;
 
-    private Motion motion;
     private MediaFormat format;
-    private final ArrayDeque<Frame> recent = new ArrayDeque<>();
     private MediaMuxer clip;
     private File clipFile;
     private int track;
-    private long clipFrom, clipStartedMs, lastMoved;
+    private long clipFrom, clipStartedMs;
 
     Cam(Context context, String name, File working, File ready, Handler handler) {
         this.context = context;
@@ -148,13 +142,12 @@ class Cam {
         Size look = pick(sizes.getOutputSizes(ImageFormat.YUV_420_888), liveSizes(quality));
         Range<Integer> rate = slowRate(about.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES));
         turn = turn(about);
-        motion = new Motion();
 
         MediaFormat f = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, size.getWidth(), size.getHeight());
         f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
         f.setInteger(MediaFormat.KEY_BIT_RATE, BITS_PER_SECOND);
         f.setInteger(MediaFormat.KEY_FRAME_RATE, rate.getUpper());
-        f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1); // a clip can begin only at one of these
+        f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2); // a piece can begin only at one of these
         encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
         encoder.setCallback(new MediaCodec.Callback() {
             @Override public void onInputBufferAvailable(MediaCodec c, int index) { }
@@ -226,46 +219,25 @@ class Cam {
         return name.equals("front") ? (sensor + screen) % 360 : (sensor - screen + 360) % 360;
     }
 
-    // ---- video: the last seconds in memory, and the clip being written ----
+    // ---- video: continuous recording, one 30-second piece after another ----
 
     private void frame(Frame f) throws Exception {
         lastFrameAt = System.currentTimeMillis();
-        recent.add(f);
-        dropOld();
-        if (clip == null) return;
+        if (!record) { endClip(); return; }
+        if (clip != null && f.key && f.time - clipFrom >= SEGMENT_US) endClip(); // a piece ends at a key frame
+        if (clip == null) { if (!f.key) return; startClip(f.time); }             // the next begins at a key frame
         write(f);
-        long length = f.time - clipFrom;
-        boolean quiet = f.time - lastMoved > QUIET_US;
-        if ((length > CLIP_US && quiet) || length > LONGEST_US) endClip();
     }
 
-    /** Drops whole groups (a key frame and what builds on it) while the rest still reaches back far enough. */
-    private void dropOld() {
-        long newest = recent.getLast().time;
-        while (true) {
-            int count = 0;
-            long nextKey = -1;
-            for (Frame f : recent) {
-                if (count > 0 && f.key) { nextKey = f.time; break; }
-                count++;
-            }
-            if (nextKey < 0 || newest - nextKey < BEFORE_US) return;
-            for (int i = 0; i < count; i++) recent.remove();
-        }
-    }
-
-    private void startClip() throws Exception {
-        while (!recent.isEmpty() && !recent.getFirst().key) recent.remove();
-        if (format == null || recent.isEmpty()) return;
+    private void startClip(long startTime) throws Exception {
+        if (format == null) return;
         clipFile = new File(working, name + "-" + System.nanoTime() + ".mp4");
         clip = new MediaMuxer(clipFile.getPath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
         clip.setOrientationHint(turn);
         track = clip.addTrack(format);
         clip.start();
-        clipFrom = recent.getFirst().time;
-        clipStartedMs = System.currentTimeMillis() - (recent.getLast().time - clipFrom) / 1000;
-        for (Frame f : recent) write(f);
-        Log.i(TAG, name + ": something moved, saving");
+        clipFrom = startTime;
+        clipStartedMs = System.currentTimeMillis();
     }
 
     private void write(Frame f) {
@@ -288,38 +260,14 @@ class Cam {
         clipFile.delete(); // (already moved if it was good)
     }
 
-    // ---- small pictures: has something moved, and live view ----
+    // ---- small pictures: live view ----
 
     private void look(Image image) {
         long now = System.currentTimeMillis();
-        if (record && now - lastLook >= LOOK_MS) {
-            lastLook = now;
-            if (motion.moved(squares(image)) && !recent.isEmpty()) {
-                lastMoved = recent.getLast().time;
-                if (clip == null) try { startClip(); } catch (Exception e) { fail("no clip: " + e); return; }
-            }
-        }
         if (live != null && now - lastLive >= LIVE_MS) {
             lastLive = now;
             live.offer(name, jpeg(image));
         }
-    }
-
-    private static float[] squares(Image image) {
-        Image.Plane plane = image.getPlanes()[0]; // brightness only
-        ByteBuffer buf = plane.getBuffer();
-        int row = plane.getRowStride(), w = image.getWidth(), h = image.getHeight();
-        float[] sum = new float[Motion.SQUARES];
-        int[] count = new int[Motion.SQUARES];
-        for (int y = 0; y < h; y += 4) {
-            for (int x = 0; x < w; x += 4) {
-                int i = y * Motion.DOWN / h * Motion.ACROSS + x * Motion.ACROSS / w;
-                sum[i] += buf.get(y * row + x) & 255;
-                count[i]++;
-            }
-        }
-        for (int i = 0; i < sum.length; i++) sum[i] /= count[i];
-        return sum;
     }
 
     private byte[] jpeg(Image image) {
@@ -368,7 +316,6 @@ class Cam {
         if (encoder != null) { encoder.release(); encoder = null; }
         if (encoderInput != null) { encoderInput.release(); encoderInput = null; }
         if (small != null) { small.close(); small = null; }
-        recent.clear();
         format = null;
     }
 }

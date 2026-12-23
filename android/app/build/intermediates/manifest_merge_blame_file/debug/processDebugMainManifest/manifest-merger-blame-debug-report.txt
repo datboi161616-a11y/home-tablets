@@ -1,0 +1,234 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="com.hometablets.launcher"
+4    android:versionCode="99999"
+5    android:versionName="1.99999" >
+6
+7    <uses-sdk
+8        android:minSdkVersion="28"
+9        android:targetSdkVersion="34" />
+10
+11    <uses-permission android:name="android.permission.INTERNET" />
+11-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:4:5-67
+11-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:4:22-64
+12    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+12-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:5:5-79
+12-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:5:22-76
+13    <!-- Town / weather / sky / planes overhead -->
+14    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+14-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:7:5-81
+14-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:7:22-78
+15    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+15-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:8:5-79
+15-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:8:22-76
+16    <!-- Voice dictation on the message board -->
+17    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+17-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:10:5-71
+17-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:10:22-68
+18    <!-- Android's web engine also needs this to open the microphone (video sound) -->
+19    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+19-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:12:5-80
+19-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:12:22-77
+20    <!-- Camera screen (viewfinder + group photo/video) -->
+21    <uses-permission android:name="android.permission.CAMERA" />
+21-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:14:5-65
+21-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:14:22-62
+22
+23    <uses-feature
+23-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:15:5-85
+24        android:name="android.hardware.camera"
+24-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:15:19-57
+25        android:required="false" />
+25-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:15:58-82
+26    <!-- Self-updates from GitHub Releases -->
+27    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+27-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:17:5-83
+27-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:17:22-80
+28    <uses-permission android:name="android.permission.WAKE_LOCK" />
+28-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:18:5-68
+28-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:18:22-65
+29    <!-- The update safety net (UpdateJob) stays asked for after the tablet restarts -->
+30    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+30-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:20:5-81
+30-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:20:22-78
+31    <!-- Closing real apps (YouTube, the Play Store...) left running behind the screens, to free memory -->
+32    <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
+32-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:22:5-84
+32-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:22:22-81
+33    <!-- The Car screen: see which Bluetooth speaker (the car's stereo) is connected -->
+34    <uses-permission
+34-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:24:5-95
+35        android:name="android.permission.BLUETOOTH"
+35-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:24:22-65
+36        android:maxSdkVersion="30" />
+36-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:24:66-92
+37    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+37-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:25:5-76
+37-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:25:22-73
+38    <!-- Whole-screen view for remote help (allowed once over USB, never prompts) -->
+39    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+39-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:27:5-77
+39-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:27:22-74
+40    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+40-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:28:5-94
+40-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:28:22-91
+41    <!-- Keep the security camera running while another app is in front (see CameraService.java) -->
+42    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+42-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:30:5-84
+42-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:30:22-81
+43
+44    <!-- See which apps are installed, to show allowed ones (YouTube, Spotify...) as tiles. -->
+45    <queries>
+45-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:33:5-38:15
+46        <intent>
+46-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:34:9-37:18
+47            <action android:name="android.intent.action.MAIN" />
+47-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:35:13-65
+47-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:35:21-62
+48
+49            <category android:name="android.intent.category.LAUNCHER" />
+49-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:36:13-73
+49-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:36:23-70
+50        </intent>
+51    </queries>
+52
+53    <application
+53-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:40:5-109:19
+54        android:name="com.hometablets.launcher.App"
+54-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:41:9-28
+55        android:allowBackup="false"
+55-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:44:9-36
+56        android:debuggable="true"
+57        android:extractNativeLibs="false"
+58        android:hardwareAccelerated="true"
+58-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:45:9-43
+59        android:icon="@drawable/ic_launcher"
+59-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:43:9-45
+60        android:label="Home Tablet"
+60-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:42:9-36
+61        android:networkSecurityConfig="@xml/network_security_config"
+61-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:46:9-69
+62        android:theme="@style/AppTheme" >
+62-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:47:9-40
+63
+64        <!-- The home screen. HOME + DEFAULT makes Android offer it as the launcher. -->
+65        <activity
+65-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:50:9-65:20
+66            android:name="com.hometablets.launcher.MainActivity"
+66-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:51:13-41
+67            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|density|uiMode"
+67-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:55:13-111
+68            android:exported="true"
+68-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:52:13-36
+69            android:launchMode="singleTask"
+69-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:53:13-44
+70            android:lockTaskMode="if_whitelisted"
+70-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:57:13-50
+71            android:resizeableActivity="false"
+71-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:56:13-47
+72            android:screenOrientation="sensorLandscape"
+72-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:54:13-56
+73            android:stateNotNeeded="true" >
+73-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:58:13-42
+74            <intent-filter>
+74-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:59:13-64:29
+75                <action android:name="android.intent.action.MAIN" />
+75-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:35:13-65
+75-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:35:21-62
+76
+77                <category android:name="android.intent.category.LAUNCHER" />
+77-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:36:13-73
+77-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:36:23-70
+78                <category android:name="android.intent.category.HOME" />
+78-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:62:17-73
+78-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:62:27-70
+79                <category android:name="android.intent.category.DEFAULT" />
+79-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:63:17-76
+79-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:63:27-73
+80            </intent-filter>
+81        </activity>
+82
+83        <!-- Lets the app become "device owner" for kiosk mode (one-time adb command). -->
+84        <receiver
+84-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:68:9-78:20
+85            android:name="com.hometablets.launcher.AdminReceiver"
+85-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:69:13-42
+86            android:exported="true"
+86-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:70:13-36
+87            android:permission="android.permission.BIND_DEVICE_ADMIN" >
+87-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:71:13-70
+88            <meta-data
+88-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:72:13-74:56
+89                android:name="android.app.device_admin"
+89-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:73:17-56
+90                android:resource="@xml/device_admin" />
+90-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:74:17-53
+91
+92            <intent-filter>
+92-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:75:13-77:29
+93                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+93-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:76:17-82
+93-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:76:25-79
+94            </intent-filter>
+95        </receiver>
+96
+97        <!-- Whole-screen pictures for your dashboard (see ScreenCapture.java). -->
+98        <service
+98-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:81:9-84:63
+99            android:name="com.hometablets.launcher.ScreenCapture"
+99-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:82:13-42
+100            android:exported="false"
+100-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:83:13-37
+101            android:foregroundServiceType="mediaProjection" />
+101-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:84:13-60
+102
+103        <!-- Keeps the security camera alive while another app is in front (see CameraService.java). -->
+104        <service
+104-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:87:9-90:54
+105            android:name="com.hometablets.launcher.CameraService"
+105-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:88:13-42
+106            android:exported="false"
+106-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:89:13-37
+107            android:foregroundServiceType="camera" />
+107-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:90:13-51
+108
+109        <!--
+110             The update safety net: checks for a newer app on Android's own schedule, in a
+111             process of its own, so a version whose screen crashes can still fetch its fix.
+112        -->
+113        <service
+113-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:94:9-98:41
+114            android:name="com.hometablets.launcher.UpdateJob"
+114-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:95:13-38
+115            android:exported="true"
+115-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:96:13-36
+116            android:permission="android.permission.BIND_JOB_SERVICE"
+116-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:97:13-69
+117            android:process=":update" />
+117-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:98:13-38
+118
+119        <!-- Result of a self-update install. -->
+120        <receiver
+120-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:101:9-78
+121            android:name="com.hometablets.launcher.InstallReceiver"
+121-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:101:19-50
+122            android:exported="false" />
+122-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:101:51-75
+123
+124        <!-- Relaunch right after an update replaces the app. -->
+125        <receiver
+125-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:104:9-108:20
+126            android:name="com.hometablets.launcher.UpdatedReceiver"
+126-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:104:19-50
+127            android:exported="false" >
+127-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:104:51-75
+128            <intent-filter>
+128-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:105:13-107:29
+129                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+129-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:106:17-84
+129-->C:\Users\Cameron\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\scratch-workspaces\0cc85c37-754c-4b8b-8b00-035c7bc81047\ac3c7b7e-8a5f-40d2-998a-d43c54fee8a4\scratch-2026-12-22-f50b00\ht\android\app\src\main\AndroidManifest.xml:106:25-81
+130            </intent-filter>
+131        </receiver>
+132    </application>
+133
+134</manifest>

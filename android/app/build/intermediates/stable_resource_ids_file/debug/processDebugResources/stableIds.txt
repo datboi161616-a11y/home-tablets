@@ -1,0 +1,5 @@
+com.hometablets.launcher:xml/device_admin = 0x7f030000
+com.hometablets.launcher:style/AppTheme = 0x7f020000
+com.hometablets.launcher:xml/network_security_config = 0x7f030001
+com.hometablets.launcher:drawable/ic_launcher = 0x7f010001
+com.hometablets.launcher:drawable/ic_house = 0x7f010000

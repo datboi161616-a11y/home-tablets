@@ -318,7 +318,23 @@ async function makeRoom() {
     if (clips.length) console.log(`Disk nearly full: deleted ${Math.min(100, clips.length)} of the oldest clips (${oldest}).`);
   }
 }
-const tidy = () => makeRoom().catch((err) => console.error('Making room failed:', err.message));
+// Keeps the last 12 hours you can rewind to; older footage goes. (makeRoom is the disk safety net.)
+const KEEP_MS = 12 * 60 * 60 * 1000;
+async function dropOld() {
+  const cutoff = Date.now() - KEEP_MS;
+  for (const c of await cameras()) {
+    for (const day of c.days) {
+      const dir = path.join(ROOT, c.device, c.camera, day);
+      let left = 0;
+      for (const name of await list(dir, CLIP)) {
+        if (parseInt(name, 10) < cutoff) await fsp.rm(path.join(dir, name), { force: true });
+        else left++;
+      }
+      if (!left) await fsp.rmdir(dir).catch(() => {}); // the day's last piece is gone
+    }
+  }
+}
+const tidy = () => dropOld().then(makeRoom).catch((err) => console.error('Tidy failed:', err.message));
 await tidy();
 setInterval(tidy, 10 * 60 * 1000);
 
