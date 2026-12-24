@@ -25,6 +25,10 @@ const KITCHEN = [
       ['A quicker screen', 'Apps nobody uses are put away, and YouTube or the Play Store close by themselves once you’re back here.', 'home'],
       ['Make it faster still', 'Settings → Extra apps → Real apps: switch off YouTube, Maps, Spotify and the Play Store, and the whole screen gets quicker. Switch them on again any time.', 'settings'],
     ] },
+  { id: '2026-12-tour',
+    items: [
+      ['Make it yours in two minutes', 'Put up a photo you love, pick tonight’s dinner, choose the apps you’d use. Have your phone handy.', 'welcome'],
+    ] },
 ];
 const TOM = [
   { id: '2026-11',
@@ -38,6 +42,10 @@ const TOM = [
       ['Choose your airport', 'The departures board can switch between the airports near you.', 'departures'],
       ['Alerts worth getting up for', 'Only when the sky is dark and clear enough to see it. Seen it? Put it away.', 'alert'],
       ['Set it up your way', 'Your town, the clock, how bright the deck is, when the starfield takes over.', 'settings'],
+    ] },
+  { id: '2026-12-tour',
+    items: [
+      ['See what’s up there', 'A one-minute flight through the deck: the plane nearest you, your sky, the next launch.', 'welcome'],
     ] },
 ];
 

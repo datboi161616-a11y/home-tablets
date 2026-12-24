@@ -9,6 +9,7 @@
 import { feature } from './features.js';
 
 const KEY = 'extras.v1'; // { off: [id] }
+const PICKED_KEY = 'extras.picked.v1'; // [id]: chosen in the first-start tour
 
 export const EXTRAS = [
   { id: 'bills', name: 'Bills', bg: '#1F4D3A', ink: '#FFFFFF', soft: '#CDE8D8', load: () => import('./bills-data.js') },
@@ -34,6 +35,13 @@ export function setExtra(id, on) {
   if (!on) off.push(id);
   try { localStorage.setItem(KEY, JSON.stringify({ off })); } catch (e) { /* storage off */ }
   window.dispatchEvent(new Event('extras-changed'));
+}
+export const picked = () => { try { const p = JSON.parse(localStorage.getItem(PICKED_KEY) || '[]'); return Array.isArray(p) ? p : []; } catch (e) { return []; } };
+/** Chosen in the tour: switched on, first in a Menu nobody has arranged yet, and Home offers to start them (topHomeLine). */
+export function pickExtras(ids) {
+  if (!ids.length) return;
+  try { localStorage.setItem(PICKED_KEY, JSON.stringify(picked().filter((x) => ids.indexOf(x) < 0).concat(ids))); } catch (e) { /* storage off */ }
+  ids.forEach((id) => setExtra(id, true));
 }
 // Has this household started using it? (Then it gets its own card in the Menu; until then it
 // waits on the one "More apps" card, so a new screen's Menu isn't twenty cards long.)
@@ -71,5 +79,9 @@ export async function topHomeLine() {
     return l && l.text ? Object.assign({ id: x.id }, l) : null;
   }).catch(() => null)));
   const have = lines.filter(Boolean).sort((a, b) => (TONE[a.tone] == null ? 3 : TONE[a.tone]) - (TONE[b.tone] == null ? 3 : TONE[b.tone]));
-  return have[0] || null;
+  if (have[0]) return have[0];
+  // Nothing due: one of the apps chosen in the tour and not begun yet, a different one each day.
+  const waiting = extrasOn().filter((x) => picked().indexOf(x.id) >= 0 && !extraUsed(x.id));
+  const x = waiting[new Date().getDate() % (waiting.length || 1)];
+  return x ? { id: x.id, text: `Ready when you are: ${x.name}`, href: `#/${x.id}`, tone: 'info' } : null;
 }
