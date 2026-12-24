@@ -1,5 +1,6 @@
 import { installCompat, flushCompat } from './compat.js';
 import { profile } from './config.js';
+import { VIEWS } from './services/deckframe.js';
 import * as placeholder from './screens/placeholder.js';
 import { welcomeDone } from './services/welcome-state.js';
 import { tutorialRunning } from './services/tutorial.js';
@@ -168,14 +169,17 @@ const FAMILY = {
 };
 // Tom · Space & Flight
 const TOM = {
-  bridge: 'Flight deck', flights: 'Planes overhead', departures: 'Departures', trivia: 'Trivia',
-  alert: 'Sky alert', missions: 'Space missions', sky: "Tonight's sky",
+  bridge: 'Flight deck', departures: 'Departures', trivia: 'Trivia',
+  alert: 'Sky alert', missions: 'Space missions',
   deepimage: 'Space image', viewscreen: 'Starfield', settings: 'Settings',
+  overhead: 'Overhead now', dome: 'Sky now',
 };
 // Both (Tom's only when its extras are switched on)
 const BOTH = { photos: 'Gallery', apps: 'Apps', camera: 'Camera', addphotos: 'Add photos', welcome: 'Welcome', whatsnew: 'What’s new' };
 const SCREENS = { ...FAMILY, ...TOM, ...BOTH };
 // The screens this tablet can get to, most used first (see "Keep every screen on the device").
+// Tom's deck: the views a sideways swipe moves through, in order (kitchen displays: none).
+const TOM_VIEWS = profile === 'tom' ? VIEWS.map((v) => v[0]) : [];
 const OWN_SCREENS = Object.keys({ ...(profile === 'tom' ? TOM : FAMILY), ...BOTH });
 
 export const homeRoute = profile === 'tom' ? 'bridge' : 'home';
@@ -206,6 +210,9 @@ async function navigate() {
   // "#/recipes/chinese/noodles" -> screen "recipes", args ['chinese', 'noodles']
   const parts = location.hash.replace(/^#\/?/, '').split('/').map((x) => { try { return decodeURIComponent(x); } catch (e) { return x; } });
   let name = parts[0] || homeRoute;
+  // Tom's old Planes and Tonight's sky pages are gone: their addresses open the views that replaced them.
+  const moved = profile === 'tom' && { flights: 'overhead', sky: 'dome' }[name];
+  if (moved) { location.replace(`#/${[moved].concat(parts.slice(1)).join('/')}`); return; }
   // A brand-new tablet opens the welcome tour instead of Home until it's finished or skipped
   // (never in the hidden admin copy).
   const ghost = (() => { try { return !!(window.TabletNative && window.TabletNative.isGhost && window.TabletNative.isGhost()); } catch (e) { return false; } })();
@@ -606,7 +613,8 @@ setInterval(() => {
     location.hash = `#/${nightRoute}`;
   } else if (!night && here === nightRoute && idleFor(5 * 60 * 1000)) {
     // Morning: the photo frame again if that is what the night interrupted, otherwise Home.
-    location.hash = `#/${homeRoute}`;
+    // (Tom's deck: the view the night interrupted. It stays where he left it.)
+    location.hash = `#/${TOM_VIEWS.includes(beforeNight) ? beforeNight : homeRoute}`;
     rememberBeforeNight(null);
   } else {
     const rest = restingScreen();
@@ -616,6 +624,55 @@ setInterval(() => {
     if (after > 0 && wandered && here !== rest && idleFor(after) && !tutorialRunning() && !typing() && !midForm()) location.hash = `#/${rest}`;
   }
 }, 30 * 1000);
+
+// ---- Tom's deck is a display piece: swipe sideways for the next view ----
+// It sits on a nightstand and shows one view until he swipes: the deck, the planes overhead,
+// the sky above, the space picture, the missions, the starfield, and round again. A row of
+// dots at the top says which one is up, for a few seconds after each change.
+function watchViewSwipes() {
+  const dots = document.createElement('div');
+  dots.style.cssText = 'position:absolute;top:9px;left:0;right:0;z-index:40;display:flex;justify-content:center;pointer-events:none;opacity:0;transition:opacity .6s';
+  dots.innerHTML = TOM_VIEWS.map(() => '<i style="width:7px;height:7px;margin:0 5px;border-radius:50%;background:#7FA6B8;opacity:.35"></i>').join('');
+  screenEl.appendChild(dots);
+  let hide = 0;
+  const showDots = () => {
+    const at = TOM_VIEWS.indexOf(screenName());
+    clearTimeout(hide);
+    if (at < 0) { dots.style.opacity = '0'; return; }
+    [].forEach.call(dots.children, (d, i) => { d.style.opacity = i === at ? '1' : '.35'; d.style.background = i === at ? '#5FE3E8' : '#7FA6B8'; });
+    dots.style.opacity = '1';
+    hide = setTimeout(() => { dots.style.opacity = '0'; }, 4000);
+  };
+  addEventListener('hashchange', showDots);
+
+  // Something that scrolls sideways under the finger keeps its own swipe.
+  const scrollsSideways = (el) => {
+    for (let n = el; n && n !== screenEl && n instanceof Element; n = n.parentElement) {
+      if (n.scrollWidth > n.clientWidth + 4 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return true;
+    }
+    return false;
+  };
+  let from = null;
+  addEventListener('touchstart', (e) => {
+    const t = e.touches[0];
+    const el = e.target;
+    from = e.touches.length === 1 && el instanceof Element && !el.closest('input, textarea') && !scrollsSideways(el)
+      ? { x: t.clientX, y: t.clientY, at: performance.now() } : null;
+  }, QUIET);
+  addEventListener('touchend', (e) => {
+    const f = from;
+    from = null;
+    if (!f || e.touches.length) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - f.x, dy = t.clientY - f.y;
+    // A quick, mostly sideways stroke of a good length (a sixteenth of the screen is a tap gone astray).
+    if (performance.now() - f.at > 800 || Math.abs(dx) < innerWidth / 8 || Math.abs(dx) < 2.2 * Math.abs(dy)) return;
+    const at = TOM_VIEWS.indexOf(screenName());
+    if (at < 0 || shownName === 'welcome' || tutorialRunning() || wiping()) return;
+    location.hash = `#/${TOM_VIEWS[(at + (dx < 0 ? 1 : -1) + TOM_VIEWS.length) % TOM_VIEWS.length]}`;
+  }, QUIET);
+}
+if (profile === 'tom' && !isGhost) watchViewSwipes();
 
 // ---- How sharp the screen is drawn ----
 // These tablets paint every pixel with the processor. Drawn at 1280x800 and enlarged by the

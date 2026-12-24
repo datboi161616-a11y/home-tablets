@@ -304,10 +304,10 @@ function orbitsArt(date) {
 // Thin line pictures for the dock.
 const ICON = (d) => `<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const ICONS = {
-  flights: ICON('<path d="M12 3c.8 0 1.4.9 1.4 2v4.2l7.1 4.3v1.8l-7.1-2.1v4.3l2.2 1.6V21L12 20l-3.6 1v-1.900l2.2-1.600v-4.300l-7.1 2.100v-1.800l7.1-4.300V5c0-1.1.6-2 1.4-2z"/>'),
+  overhead: ICON('<path d="M12 3c.8 0 1.4.9 1.4 2v4.2l7.1 4.3v1.8l-7.1-2.1v4.3l2.2 1.6V21L12 20l-3.6 1v-1.900l2.2-1.600v-4.300l-7.1 2.100v-1.800l7.1-4.300V5c0-1.1.6-2 1.4-2z"/>'),
   departures: ICON('<path d="M3 20h18"/><path d="M4 13l3 2.5 12.5-5c1-.4 1.4-1.3 1-2-.4-.8-1.5-1-2.5-.6L14 10 8.5 6.5 7 7l3.5 4.500L7 13l-2-1z"/>'),
   missions: ICON('<path d="M12 2.500c3 2.5 4.5 6 4.5 9.5 0 2-.5 3.8-1.2 5H8.700c-.7-1.2-1.2-3-1.2-5 0-3.5 1.5-7 4.5-9.500z"/><circle cx="12" cy="10" r="1.8"/><path d="M7.6 13.500L5 16.500v3l3.3-2M16.4 13.500l2.6 3v3l-3.3-2M10.5 20v1.500M13.5 20v1.5"/>'),
-  sky: ICON('<path d="M19.5 14.500A8 8 0 0 1 9.5 4.500a8 8 0 1 0 10 10z"/><path d="M16.5 4v3M15 5.500h3"/>'),
+  dome: ICON('<path d="M19.5 14.500A8 8 0 0 1 9.5 4.500a8 8 0 1 0 10 10z"/><path d="M16.5 4v3M15 5.500h3"/>'),
   deepimage: ICON('<circle cx="12" cy="12" r="8.5"/><ellipse cx="12" cy="12" rx="8.5" ry="3.2" transform="rotate(-28 12 12)"/><circle cx="12" cy="12" r="1.6"/>'),
   trivia: ICON('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.500a2.5 2.5 0 1 1 3.6 2.300c-.7.4-1.1.9-1.1 1.700v.5"/><path d="M12 17v.2"/>'),
   viewscreen: ICON('<path d="M12 3.500l1.6 5 5 1.6-5 1.6-1.6 5-1.6-5-5-1.6 5-1.600z"/><path d="M18.5 15.500v4M16.5 17.500h4M5 16.500v3M3.5 18h3"/>'),
@@ -333,7 +333,7 @@ export function mount(el) {
   } catch (e) { /* storage off */ }
   const v = vals();
   const dock = [
-    ['flights', 'Planes'], ['departures', 'Departures'], ['missions', 'Missions'], ['sky', 'Tonight’s sky', 'Night sky'],
+    ['overhead', 'Planes'], ['departures', 'Departures'], ['missions', 'Missions'], ['dome', 'Sky'],
     ['deepimage', 'Space image'], ['trivia', 'Trivia'], ['viewscreen', 'Starfield'],
     feature('apps') && ['apps', 'Apps'],
     feature('camera') && ['camera', 'Camera'],

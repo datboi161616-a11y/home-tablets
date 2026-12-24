@@ -151,7 +151,7 @@ const CASES = [
     steps: 'await sleep(1500);',
   },
   {
-    name: 'aircraft', route: 'flights', tom: true, seen: [SEEN.toUpperCase(), SEEN],
+    name: 'aircraft', route: 'overhead', tom: true, seen: [SEEN.toUpperCase(), SEEN],
     stub: NY + fetchStub([
       ['adsb\\.lol|adsb\\.fi', { ac: [{ hex: 'abc123', flight: 'BAW123', r: H50, t: 'B738', desc: H, ownOp: H, alt_baro: 12000, gs: 300, track: 90, lat: 40.75, lon: -74.0 }] }],
       ['adsbdb\\.com/v0/callsign', { response: { flightroute: { callsign_iata: 'BA123', airline: { name: H }, origin: { iata_code: 'JFK', name: H, municipality: H }, destination: { iata_code: 'LHR', name: H, municipality: H } } } }],

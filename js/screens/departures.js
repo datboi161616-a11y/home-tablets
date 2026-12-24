@@ -4,10 +4,11 @@
 import { getLocation } from '../services/location.js';
 import { getBoard, setBoardAirport, boardAirportPin, exampleBoard } from '../services/departures.js';
 import { typeName, feedStatus } from '../services/aircraft.js';
-import { clockTime, clockAmPm, timeText } from '../services/display.js';
+import { timeText } from '../services/display.js';
+import { FRAME_CSS, frame, tickFrame } from '../services/deckframe.js';
 
-const ROWS = 8;
-const COLS = 'grid-template-columns: 150px 180px minmax(0, 1fr) 140px 310px';
+const ROWS = 6;
+const COLS = 'grid-template-columns: 190px 180px minmax(0, 1fr) 110px 300px';
 const FLIP_MS = 30000;
 
 // "BOEING 737-800" -> "737-800", "EMBRAER 175" -> "E175"; falls back to the code if long.
@@ -31,34 +32,33 @@ export function mount(el) {
 
   el.innerHTML = `
   <link rel="stylesheet" crossorigin href="https://fonts.googleapis.com/css2?family=Oxanium:wght@300;500;700&family=JetBrains+Mono:wght@400;600&display=swap">
-  <style>
+  <style>${FRAME_CSS}
     .tbd a{color:#5CE1E6}
     .tbd button{font-family:inherit;cursor:pointer}
     @keyframes tbd-blink{50%{opacity:.3}}
     .tbd .blink{animation:tbd-blink 1.4s steps(2) infinite}
-    .tbd-row{display:grid;${COLS};gap:8px;align-items:center;background:#111214;border-top:1px solid #26272B;padding:0 12px;height:56px;box-sizing:border-box;font-size:24px;letter-spacing:2px}
+    .tbd-row{display:grid;${COLS};gap:8px;align-items:center;background:#0E1218;border-radius:36px 0 0 36px;padding:0 12px 0 26px;height:72px;box-sizing:border-box;font-size:28px;letter-spacing:2px}
     .tbd-row[data-hex]{cursor:pointer}
-    .tbd-tab{min-height:56px;padding:0 18px;box-sizing:border-box;border:1px solid #3A3628;background:#111214;color:#8A8270;font-size:15px;letter-spacing:3px}
-    .tbd-tab.on{border-color:#FFD25A;color:#FFD25A;background:#1B1C1F}
+    .tbd-tab{min-height:56px;padding:0 24px;box-sizing:border-box;border:0;border-radius:28px;background:#1B2433;color:#8FB0C0;font-size:15px;font-weight:600;letter-spacing:3px}
+    .tbd-tab.on{color:#000;background:#FFB547}
     .tbd-tab[disabled]{opacity:.35}
-    .tbd-row > span{background:#1B1C1F;padding:3px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:1.4em;box-sizing:border-box}
+    .tbd-row > span{padding:3px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:1.4em;box-sizing:border-box}
     .tbd-sub{display:block;font-size:12px;letter-spacing:2px;color:#8A8270;line-height:14px;overflow:hidden;text-overflow:ellipsis}
   </style>
-  <div class="tbd" style="width: 1280px; height: 800px; box-sizing: border-box; padding: 24px 40px 20px; background: #05070D; color: #F4E9C8; font-family: 'JetBrains Mono', monospace; display: flex; flex-direction: column; gap: 12px">
+  <div class="dk">${frame('departures', 'DEPARTURES')}
+  <div class="tbd" style="position: absolute; left: 104px; top: 62px; width: 1150px; height: 676px; box-sizing: border-box; color: #F4E9C8; font-family: 'JetBrains Mono', monospace; display: flex; flex-direction: column; gap: 9px">
     <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px">
       <div style="display: flex; align-items: center; gap: 16px; min-width: 0">
-        <a href="#/bridge" style="min-height: 56px; padding: 0 22px; box-sizing: border-box; border: 1px solid #1E3A4A; text-decoration: none; font-size: 16px; letter-spacing: 3px; display: flex; align-items: center; flex-shrink: 0">◂ DECK</a>
-        <div data-title style="font-family: Oxanium, sans-serif; font-size: 24px; font-weight: 700; letter-spacing: 5px; color: #FFD25A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">DEPARTURES · LOADING…</div>
+        <div data-title style="font-family: Oxanium, sans-serif; font-size: 34px; font-weight: 700; letter-spacing: 4px; color: #FFB547; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">DEPARTURES · LOADING…</div>
       </div>
       <div style="display: flex; align-items: center; gap: 16px; flex-shrink: 0">
         <div style="display: flex; gap: 8px">
           <button data-mode="departures" class="tbd-tab">DEPARTURES</button>
           <button data-mode="arrivals" class="tbd-tab">ARRIVALS</button>
         </div>
-        <div style="font-family: Oxanium, sans-serif; color: #FFD25A; white-space: nowrap"><span data-time style="font-size: 30px"></span><span data-ampm style="font-size: 16px; margin-left: 4px"></span></div>
       </div>
     </div>
-    <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; border-top: 1px solid #1E3A4A; border-bottom: 1px solid #1E3A4A; padding: 6px 0; min-height: 56px">
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 40px">
       <div data-why style="font-size: 15px; letter-spacing: 2px; color: #C9BE9C; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0">&nbsp;</div>
       <div data-airports style="display: flex; gap: 8px; flex-shrink: 0"></div>
     </div>
@@ -72,6 +72,7 @@ export function mount(el) {
         <button data-next class="tbd-tab" aria-label="Next page">▸</button>
       </div>
     </div>
+  </div>
   </div>`;
 
   const $ = (s) => el.querySelector(s);
@@ -83,19 +84,13 @@ export function mount(el) {
   let mode = 'departures';
   let page = 0;
   let gen = 0;
-  let nextLook = 0;    // when the board looks again (for "LOOKING AGAIN AT …")
 
   const setBoard = () => { board = example || real; };
   // A live board with no airport near enough: say so usefully instead of showing empty rows.
   const quiet = () => !!(board && board.live && !board.sample && !board.airport);
   const rowsFor = (m) => (!board ? [] : m === 'departures' ? [...(board.taxiing || []), ...board.departures] : board.arrivals);
 
-  function drawClock() {
-    const now = new Date();
-    const t = clockTime(now), ap = clockAmPm(now);
-    if ($('[data-time]').textContent !== t) $('[data-time]').textContent = t;
-    if ($('[data-ampm]').textContent !== ap) $('[data-ampm]').textContent = ap;
-  }
+  const drawClock = () => tickFrame(el);
 
   function drawAirportLine() {
     const why = $('[data-why]');
@@ -130,15 +125,14 @@ export function mount(el) {
     const h = new Date().getHours();
     const near = (b.nearby || []).map((a) => `<div>${esc((a.city || a.name || a.iata).toUpperCase())} (${esc(a.iata)}) · ${a.mi} MI ${esc(a.side)}</div>`).join('');
     const up = b.overhead || 0;
-    $('[data-board]').innerHTML = `<div data-quiet style="background:#111214;border-top:1px solid #26272B;padding:22px 26px;display:flex;flex-direction:column;gap:14px;cursor:default;min-height:483px;box-sizing:border-box">
-      <div style="font-family:Oxanium,sans-serif;font-size:30px;letter-spacing:3px;color:#FFD25A">NO FLIGHTS TO SHOW RIGHT NOW</div>
+    $('[data-board]').innerHTML = `<div data-quiet style="background:#0E1218;border-radius:36px 0 0 36px;padding:30px 36px;display:flex;flex-direction:column;gap:14px;cursor:default;min-height:470px;box-sizing:border-box">
+      <div style="font-family:Oxanium,sans-serif;font-size:56px;font-weight:700;letter-spacing:2px;color:#FFB547">ALL QUIET</div>
       <div style="font-size:19px;line-height:1.45;color:#F4E9C8">${up ? `NONE OF THE ${up} PLANE${up === 1 ? '' : 'S'} IN THE AIR AROUND YOU ${up === 1 ? 'IS' : 'ARE'} FLYING TO OR FROM AN AIRPORT WITHIN 30 MILES.` : 'NO PLANES ARE IN THE AIR AROUND YOU RIGHT NOW.'}</div>
       ${near ? `<div style="font-size:19px;line-height:1.5;color:#C9BE9C"><div style="font-size:14px;letter-spacing:3px;color:#8A8270">AIRPORTS THE PLANES NEAR YOU ARE USING</div>${near}</div>` : ''}
       ${h >= 19 || h < 6 ? '<div style="font-size:19px;line-height:1.45;color:#C9BE9C">SMALL AIRPORTS GO QUIET IN THE EVENING. FLIGHTS USUALLY PICK UP AGAIN IN THE MORNING.</div>' : ''}
-      <div style="font-size:17px;letter-spacing:2px;color:#8A8270">THE BOARD LOOKS AGAIN EVERY MINUTE${nextLook ? ` · NEXT AT ${esc(timeText(new Date(nextLook)))}` : ''}</div>
       <div style="margin-top:auto;display:flex;gap:14px">
         <button class="tbd-tab" data-example style="min-height:64px;font-size:17px">SEE AN EXAMPLE BOARD</button>
-        <a href="#/flights" class="tbd-tab" style="min-height:64px;font-size:17px;display:flex;align-items:center;text-decoration:none;color:#5CE1E6;border-color:#1E3A4A">PLANES OVERHEAD ▸</a>
+        <a href="#/overhead" class="tbd-tab on" style="min-height:64px;font-size:17px;display:flex;align-items:center;text-decoration:none;background:#5CE1E6">PLANES ON THE MAP ▸</a>
       </div>
     </div>`;
     $('[data-pager]').style.visibility = 'hidden';
@@ -200,7 +194,7 @@ export function mount(el) {
     const fs = feedStatus();
     foot.textContent = !board ? (fs.offline ? 'NO INTERNET RIGHT NOW · THE BOARD WILL FILL IN WHEN IT’S BACK' : 'CHECKING THE PLANES IN THE AIR…')
       : board.sample ? `${example ? 'EXAMPLE BOARD · NOT REAL FLIGHTS' : 'SAMPLE BOARD'} · TAP THE BOARD TO SWITCH DEPARTURES / ARRIVALS`
-      : `LIVE · TIMES ARE ESTIMATES · ${old ? `AS OF ${timeText(new Date(board.at))}${fs.offline ? ' · NO INTERNET' : ''}` : `UPDATED ${timeText(new Date(board.at))}`} · TAP A FLIGHT TO SEE IT ON THE RADAR`;
+      : `LIVE · TIMES ARE ESTIMATES · ${old ? `AS OF ${timeText(new Date(board.at))}${fs.offline ? ' · NO INTERNET' : ''}` : `UPDATED ${timeText(new Date(board.at))}`} · TAP A FLIGHT TO SEE IT ON THE MAP`;
     foot.style.color = old ? '#FFB547' : '#8A8270';
   }
 
@@ -214,7 +208,6 @@ export function mount(el) {
       if (example && (b.airport || b.sample)) { example = null; page = 0; }
       setBoard();
       failed = false;
-      nextLook = Date.now() + 60 * 1000;
       render();
     } catch (e) {
       console.error(e);
@@ -241,7 +234,7 @@ export function mount(el) {
     if (e.target.closest('[data-example]')) { example = exampleBoard(); setBoard(); page = 0; render(); restartFlip(); return; }
     if (e.target.closest('[data-quiet]')) return; // the words, or the link to the radar
     const row = e.target.closest('[data-hex]');
-    if (row) { location.hash = `#/flights/${encodeURIComponent(row.dataset.hex)}`; return; }
+    if (row) { location.hash = `#/overhead/${encodeURIComponent(row.dataset.hex)}`; return; }
     show(mode === 'departures' ? 'arrivals' : 'departures');
   });
   el.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => show(b.dataset.mode)));

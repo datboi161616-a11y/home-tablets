@@ -4,6 +4,7 @@
 // whole bank (or the whole chosen kind of question) has been through. One question a day
 // is the "question of the day": it comes first, and the deck shows when it is waiting.
 import { QUESTIONS, CATEGORIES, seeded, shuffle } from '../services/space-trivia.js';
+import { FRAME_CSS, frame, tickFrame } from '../services/deckframe.js';
 
 const PER_ROUND = 5;
 // Rank grows with all the wings Tom has ever earned (4+ right in a round).
@@ -25,6 +26,7 @@ const SKIPPED = -1;                  // "SHOW ANSWER" pressed instead of picking
 
 let state;
 let root;
+let clockTimer = 0;
 
 const dayKey = (d = new Date()) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 const dayNum = (d = new Date()) => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
@@ -122,29 +124,20 @@ function render() {
   const answered = s.chosen !== null;
   const letter = (k) => String.fromCharCode(65 + k);
   const opts = cur.o.map((label, k) => {
-    let bg = '#0A1220', bd = '#1E3A4A', fg = '#D7E6F0', mark = '';
+    let cls = '', mark = '';
     // A tick or cross as well as the colour, so it reads at a glance.
-    if (answered && k === cur.a) { bg = '#0F2A1C'; bd = '#7CF29A'; fg = '#7CF29A'; mark = '✓'; }
-    else if (s.chosen === k) { bg = '#2A0F0F'; bd = '#FF6B57'; fg = '#FF6B57'; mark = '✗'; }
-    return `<button data-pick="${k}" class="tv-opt" style="background:${bg};border-color:${bd};color:${fg}">
+    if (answered && k === cur.a) { cls = ' tv-right'; mark = '✓'; }
+    else if (s.chosen === k) { cls = ' tv-wrong'; mark = '✗'; }
+    else if (answered) cls = ' tv-dim';
+    return `<button data-pick="${k}" class="tv-opt${cls}">
       <span class="tv-letter">${letter(k)}</span><span>${esc(label)}</span>${mark ? `<span class="tv-mark">${mark}</span>` : ''}</button>`;
   }).join('');
-
-  let feedback = 'NEW QUESTIONS EVERY ROUND · GET 4 RIGHT TO EARN YOUR ASTRONAUT WINGS';
-  let feedColor = '#9FBFCF';
-  if (answered) {
-    const answer = `${letter(cur.a)}: ${cur.o[cur.a].toUpperCase()}. `;
-    if (right) feedback = 'CORRECT. ' + cur.why;
-    else if (s.chosen === SKIPPED) feedback = `THE ANSWER IS ${answer}${cur.why}`;
-    else feedback = `NOT QUITE, IT'S ${answer}${cur.why}`;
-    feedColor = right ? '#7CF29A' : s.chosen === SKIPPED ? '#D7E6F0' : '#FF9A8C';
-  }
 
   // Progress pips for this round: green right, red wrong, grey shown, amber = now.
   root.querySelector('[data-pips]').innerHTML = s.qs.map((_, k) => {
     const m = k < s.i || (k === s.i && answered) ? s.marks[k] : k === s.i ? 'now' : '';
-    const st = { r: 'background:#7CF29A;border-color:#7CF29A', w: 'background:#FF6B57;border-color:#FF6B57', s: 'background:#3A5566;border-color:#3A5566', now: 'border-color:#FFB547' }[m] || '';
-    return `<span class="tv-pip" style="${st}"></span>`;
+    const bg = { r: '#7CF29A', w: '#FF6B57', s: '#6F8FA0', now: '#FFB547' }[m];
+    return `<span class="tv-pip"${bg ? ` style="background:${bg}"` : ''}></span>`;
   }).join('');
 
   // The kind of question: the chosen one lit up.
@@ -152,50 +145,47 @@ function render() {
 
   const st = stats();
 
-  // End of round: a summary in the free space under the answers.
+  // End of round: a short summary above the question.
   const sum = root.querySelector('[data-summary]');
-  if (last && answered) {
+  const done = last && answered;
+  if (done) {
     const got = s.score >= 4;
     const up = nextRank(st.wings);
     const toRank = up ? `${up.more} MORE WING${up.more > 1 ? 'S' : ''} TO MAKE ${up.name}` : 'TOP RANK REACHED';
     const pct = st.asked ? Math.round((100 * st.right) / st.asked) : 0;
     const t = s.tally;
     const seen = seenCount(s.cat);
-    const bank = seen.n >= seen.all ? `YOU’VE MET ALL ${seen.all} ${s.cat === 'all' ? '' : catOf(s.cat).label + ' '}QUESTIONS: THE OLDEST COME BACK NOW`
-      : `${seen.n} OF ${seen.all} ${s.cat === 'all' ? '' : catOf(s.cat).label + ' '}QUESTIONS MET SO FAR`;
     sum.innerHTML = `
-      <div class="tv-ox" style="font-size:30px;font-weight:700;letter-spacing:3px;color:${got ? '#FFB547' : '#D7E6F0'}">
-        ${got ? '★ ASTRONAUT WINGS EARNED' : 'ROUND COMPLETE'} · ${s.score} OF ${s.qs.length} RIGHT</div>
-      <div style="font-size:18px;letter-spacing:1px;color:#B9CBD6">
-        ${got ? `YOU NOW HAVE ${st.wings} WINGS` : 'GET 4 RIGHT NEXT ROUND TO EARN WINGS'} · ${toRank}</div>
-      <div style="font-size:18px;letter-spacing:1px;color:#B9CBD6">
-        TODAY ${t.right} OF ${t.asked} RIGHT IN ${t.rounds} ROUND${t.rounds === 1 ? '' : 'S'} · BEST EVER ${st.bestRun} RIGHT IN A ROW · ALL-TIME ${pct}%</div>
-      <div style="font-size:16px;letter-spacing:1px;color:#9FBFCF">${bank}</div>`;
-    sum.style.display = 'flex';
+      <div class="tv-sum-big" style="color:${got ? '#FFB547' : '#D7E6F0'}">${got ? '★ WINGS EARNED' : 'ROUND COMPLETE'} <b>${s.score}/${s.qs.length}</b></div>
+      <div class="tv-sum-small">${toRank} · TODAY ${t.right}/${t.asked} · BEST RUN ${st.bestRun} · ALL-TIME ${pct}% · ${Math.min(seen.n, seen.all)}/${seen.all} MET</div>`;
+    sum.style.display = 'block';
   } else {
     sum.style.display = 'none';
   }
-  root.querySelector('[data-score]').textContent = `${s.score}/${s.qs.length}`;
-  root.querySelector('[data-wings]').textContent = st.wings;
-  const alive = st.lastWingsDay === dayKey() || st.lastWingsDay === dayKey(new Date(Date.now() - 86400000));
-  root.querySelector('[data-streak]').textContent = alive && st.streak ? `${st.streak} DAY${st.streak > 1 ? 'S' : ''}` : '0 DAYS';
-  root.querySelector('[data-run]').textContent = st.run;
-  root.querySelector('[data-rank]').textContent = rankFor(st.wings);
   const qotd = read(QOTD_KEY, {});
   const isQotd = qotd.day === dayKey() && qotd.idx === cur.idx && s.i === 0;
   const num = root.querySelector('[data-num]');
-  num.textContent = isQotd ? `★ QUESTION OF THE DAY · 1 OF ${s.qs.length}` : `QUESTION ${s.i + 1} OF ${s.qs.length}`;
-  num.style.color = isQotd ? '#FFB547' : '#9FBFCF';
+  num.textContent = isQotd ? '★ QUESTION OF THE DAY' : `QUESTION ${s.i + 1} OF ${s.qs.length}`;
+  num.style.color = isQotd ? '#FFB547' : '#5CE1E6';
   const qEl = root.querySelector('[data-q]');
   qEl.textContent = cur.q;
-  qEl.style.fontSize = cur.q.length > 80 ? '44px' : '52px';
+  qEl.style.fontSize = done ? '38px' : cur.q.length > 60 ? '54px' : '62px';
   root.querySelector('[data-opts]').innerHTML = opts;
+
+  // Under the answers: the "why" once answered; before that, just his rank, quietly.
   const fb = root.querySelector('[data-feedback]');
-  fb.textContent = feedback;
-  fb.style.color = feedColor;
+  if (answered) {
+    const head = right ? 'CORRECT' : s.chosen === SKIPPED ? `THE ANSWER IS ${letter(cur.a)}` : `NOT QUITE · IT’S ${letter(cur.a)}`;
+    const color = right ? '#7CF29A' : s.chosen === SKIPPED ? '#5CE1E6' : '#FF9A8C';
+    fb.innerHTML = `<b style="color:${color}">${head}</b><span>${esc(cur.why)}</span>`;
+  } else {
+    const alive = st.lastWingsDay === dayKey() || st.lastWingsDay === dayKey(new Date(Date.now() - 86400000));
+    const streak = alive && st.streak > 1 ? ` · ${st.streak} DAYS RUNNING` : '';
+    fb.innerHTML = `<i>${rankFor(st.wings)} · ★ ${st.wings}${streak}</i>`;
+  }
   // Before answering, the button only reveals the answer (no skipping past by accident).
   const next = root.querySelector('[data-next]');
-  next.textContent = !answered ? 'SHOW ANSWER' : last ? 'NEXT ROUND' : 'NEXT QUESTION';
+  next.textContent = !answered ? 'SHOW ANSWER' : last ? 'NEXT ROUND' : 'NEXT';
   next.classList.toggle('tv-reveal', !answered);
 }
 
@@ -268,59 +258,71 @@ export function mount(el) {
   }
   el.innerHTML = `
   <link rel="stylesheet" crossorigin href="https://fonts.googleapis.com/css2?family=Oxanium:wght@300;500;700&family=JetBrains+Mono:wght@400;600&display=swap">
-  <style>
-    .tv-root{width:1280px;height:800px;box-sizing:border-box;padding:24px 40px 26px;background:#05070D;color:#D7E6F0;font-family:'JetBrains Mono',monospace;display:flex;flex-direction:column;gap:18px}
-    .tv-root a{color:#5CE1E6}
-    .tv-root a:active{color:#A8F2F4}
-    .tv-ox{font-family:Oxanium,sans-serif}
-    .tv-opt{min-height:92px;padding:10px 28px;text-align:left;font-family:Oxanium,sans-serif;font-size:28px;line-height:1.2;cursor:pointer;border:2px solid;display:flex;align-items:center;border-radius:0}
-    .tv-letter{margin-right:22px;flex:none}
-    .tv-next{min-height:64px;padding:0 30px;border:none;background:#FFB547;color:#05070D;font-family:Oxanium,sans-serif;font-size:18px;font-weight:700;letter-spacing:3px;cursor:pointer;flex:none}
+  <style>${FRAME_CSS}
+    .tv-root{position:absolute;left:112px;top:64px;width:1126px;height:672px;display:flex;flex-direction:column}
+    .tv-root button{cursor:pointer;border:none;font-family:Oxanium,system-ui,sans-serif}
+    .tv-top{flex:none;height:44px;display:flex;align-items:center}
+    .tv-num{font-size:17px;letter-spacing:5px;white-space:nowrap;margin-right:10px}
+    .tv-pip{width:26px;height:10px;border-radius:5px;background:#1C2A35;margin-left:8px}
+    .tv-cats{margin-left:auto;display:flex}
+    .tv-cat{height:44px;padding:0 18px;margin-left:8px;border-radius:22px;background:#131C24;color:#8FB0C0;font-size:14px;font-weight:700;letter-spacing:2px;white-space:nowrap}
+    .tv-cat.tv-on{background:#5CE1E6;color:#000}
+    .tv-mid{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;padding:0 6px}
+    .tv-q{font-weight:500;line-height:1.08;color:#fff}
+    .tv-sum{margin-bottom:18px}
+    .tv-sum-big{font-size:50px;line-height:1;font-weight:700;letter-spacing:2px}
+    .tv-sum-big b{color:#fff;margin-left:14px}
+    .tv-sum-small{margin-top:10px;font-size:15px;letter-spacing:3px;color:#6F8FA0}
+    .tv-opts{flex:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-gap:12px}
+    .tv-opt{min-height:112px;padding:8px 30px;text-align:left;font-size:30px;font-weight:700;line-height:1.1;color:#000;display:flex;align-items:center}
+    .tv-opt:nth-child(odd){border-radius:56px 0 0 56px;padding-left:46px}
+    .tv-opt:nth-child(even){border-radius:0 56px 56px 0;padding-right:46px}
+    .tv-opt:nth-child(1){background:#FFB547}
+    .tv-opt:nth-child(2){background:#B8A1FF}
+    .tv-opt:nth-child(3){background:#6FA8FF}
+    .tv-opt:nth-child(4){background:#F2A07B}
+    .tv-opt:active{opacity:.8}
+    .tv-opt.tv-right{background:#7CF29A}
+    .tv-opt.tv-wrong{background:#FF6B57}
+    .tv-root .tv-opt.tv-dim{background:#131C24;color:#6F8FA0}
+    .tv-letter{flex:none;margin-right:20px;font-size:20px;letter-spacing:2px;opacity:.55}
+    .tv-mark{flex:none;margin-left:auto;padding-left:16px;font-size:44px;line-height:1}
+    .tv-foot{flex:none;height:104px;margin-top:8px;display:flex;align-items:center}
+    .tv-fb{flex:1;min-width:0;margin-right:28px;padding-left:6px}
+    .tv-fb b{display:block;margin-bottom:6px;font-size:17px;letter-spacing:5px}
+    .tv-fb span{font-size:27px;line-height:1.2;color:#D7E6F0}
+    .tv-fb i{font-style:normal;font-size:17px;letter-spacing:5px;color:#6F8FA0}
+    .tv-next{flex:none;height:72px;padding:0 42px 0 30px;border-radius:0 36px 36px 0;background:#FFB547;color:#000;font-size:22px;font-weight:700;letter-spacing:4px}
     .tv-next:active{background:#FFD08A}
-    .tv-next.tv-reveal{background:none;border:1px solid #1E3A4A;color:#9FBFCF}
-    .tv-next.tv-reveal:active{border-color:#5CE1E6;color:#5CE1E6}
-    .tv-mark{margin-left:auto;padding-left:16px;font-size:30px;flex:none}
-    .tv-pip{display:inline-block;width:16px;height:16px;box-sizing:border-box;border:2px solid #1E3A4A;margin-left:8px}
-    .tv-stat{color:#9FBFCF}
-    .tv-stat b{color:#FFB547;font-weight:400}
-    .tv-cat{min-height:52px;padding:0 16px;border:1px solid #1E3A4A;background:none;color:#9FBFCF;font-family:'JetBrains Mono',monospace;font-size:15px;letter-spacing:2px;cursor:pointer;white-space:nowrap}
-    .tv-cat.tv-on{border-color:#5CE1E6;color:#05070D;background:#5CE1E6}
+    .tv-next.tv-reveal{height:56px;padding:0 26px;border-radius:28px;background:#131C24;color:#8FB0C0;font-size:15px;letter-spacing:3px}
   </style>
-  <div class="tv-root">
-    <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #1E3A4A;padding-bottom:12px">
-      <div style="display:flex;align-items:center;gap:16px">
-        <a href="#/bridge" style="min-height:56px;padding:0 22px;box-sizing:border-box;border:1px solid #1E3A4A;font-size:16px;letter-spacing:3px;display:flex;align-items:center">◂ DECK</a>
-        <div class="tv-ox" style="font-size:24px;font-weight:700;letter-spacing:5px;color:#5CE1E6;white-space:nowrap">SPACE &amp; FLIGHT TRIVIA</div>
+  <div class="dk">
+    ${frame('trivia', 'TRIVIA')}
+    <div class="tv-root">
+      <div class="tv-top">
+        <div class="tv-num" data-num></div>
+        <div data-pips style="display:flex;align-items:center"></div>
+        <div class="tv-cats">${CATEGORIES.map((c) => `<button class="tv-cat" data-cat="${c.id}">${c.label}</button>`).join('')}</div>
       </div>
-      <div style="display:flex;gap:12px;font-size:16px;letter-spacing:1px;white-space:nowrap">
-        <span class="tv-stat">ROUND <b data-score>0</b></span>
-        <span class="tv-stat">IN A ROW <b data-run>0</b></span>
-        <span class="tv-stat">WINGS ★ <b data-wings>0</b></span>
-        <span class="tv-stat">STREAK <b data-streak>0 DAYS</b></span>
-        <span class="tv-stat">RANK <b data-rank>CADET</b></span>
+      <div class="tv-mid">
+        <div class="tv-sum" data-summary style="display:none"></div>
+        <div class="tv-q" data-q></div>
       </div>
-    </div>
-    <div style="display:flex;align-items:center;gap:10px">
-      <div data-num style="font-size:16px;letter-spacing:3px;color:#9FBFCF"></div>
-      <div data-pips style="display:flex;align-items:center"></div>
-      <div style="margin-left:auto;display:flex;gap:8px">
-        ${CATEGORIES.map((c) => `<button class="tv-cat" data-cat="${c.id}">${c.label}</button>`).join('')}
+      <div class="tv-opts" data-opts></div>
+      <div class="tv-foot">
+        <div class="tv-fb" data-feedback></div>
+        <button data-next class="tv-next">NEXT</button>
       </div>
-    </div>
-    <div data-q class="tv-ox" style="font-size:52px;font-weight:500;line-height:1.15;max-width:1100px"></div>
-    <div data-opts style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px"></div>
-    <div data-summary style="display:none;border:1px solid #1E3A4A;background:#0A1220;padding:14px 24px;flex-direction:column;gap:6px"></div>
-    <div style="margin-top:auto;display:flex;justify-content:space-between;align-items:center;gap:32px;border-top:1px solid #1E3A4A;padding-top:16px">
-      <div data-feedback style="font-size:20px;line-height:1.4;color:#9FBFCF"></div>
-      <button data-next class="tv-next">NEXT QUESTION</button>
     </div>
   </div>`;
   root = el.querySelector('.tv-root');
   root.addEventListener('click', onClick);
   render();
+  clockTimer = setInterval(() => tickFrame(el), 30 * 1000);
 }
 
 export function unmount() {
+  clearInterval(clockTimer);
   root?.removeEventListener('click', onClick);
   root = null;
 }

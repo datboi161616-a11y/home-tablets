@@ -2,7 +2,7 @@
 // does it cost while it just sits there? Run with a CPU slowdown (4) to stand
 // in for a slow processor. ROUTES env overrides the list.
 const FAMILY = 'home,launcher,photos,recipes,recipes/dinner,plan,shopping,timers,calendar,forecast,messages,night,apps,addphotos,camera,home';
-const TOM = 'bridge,flights,departures,trivia,alert,missions,sky,deepimage,viewscreen,bridge';
+const TOM = 'bridge,overhead,departures,trivia,alert,missions,dome,deepimage,viewscreen,bridge';
 const IDLE_S = Number(process.env.IDLE_S || 4);
 
 const INPAGE = `

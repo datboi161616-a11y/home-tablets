@@ -169,7 +169,7 @@ try {
     // The Wi-Fi goes before the app has had time to keep the other screens.
     await sleep(4000);
     out.sessionsCut = await network(true);
-    const route = PROFILE === 'tom' ? 'sky' : 'forecast';
+    const route = PROFILE === 'tom' ? 'dome' : 'forecast';
     out.whileDown = await go(route, 2500);
     await shot(`${label}-1-while-down`);
     const before = requests.length;
@@ -204,14 +204,14 @@ try {
     out.afterStart = await look();
     await shot(`${label}-0-start-offline`);
     const routes = PROFILE === 'tom'
-      ? ['bridge', 'flights', 'departures', 'trivia', 'alert', 'missions', 'sky', 'deepimage', 'viewscreen']
+      ? ['bridge', 'overhead', 'departures', 'trivia', 'alert', 'missions', 'dome', 'deepimage', 'viewscreen']
       : ['home', 'launcher', 'photos', 'recipes', 'plan', 'shopping', 'timers', 'myrecipe', 'addphotos', 'apps', 'camera', 'calendar', 'forecast', 'messages', 'night'];
     out.screens = [];
     if (out.startedOffline) {
       for (const r of routes) {
         const l = await go(r);
         out.screens.push(l);
-        if (['launcher', 'forecast', 'calendar', 'apps', 'flights', 'sky'].includes(r)) await shot(`${label}-${r}`);
+        if (['launcher', 'forecast', 'calendar', 'apps', 'overhead', 'dome'].includes(r)) await shot(`${label}-${r}`);
       }
       if (PROFILE !== 'tom') {
         // A recipe, the way someone would get to it offline: Recipes (the recipes kept on the
