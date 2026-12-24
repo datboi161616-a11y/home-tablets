@@ -172,7 +172,7 @@ const TOM = {
   bridge: 'Flight deck', departures: 'Departures', trivia: 'Trivia',
   alert: 'Sky alert', missions: 'Space missions',
   deepimage: 'Space image', viewscreen: 'Starfield', settings: 'Settings',
-  overhead: 'Overhead now', dome: 'Sky now',
+  overhead: 'Overhead now', spotlog: 'Spotter’s log', dome: 'Sky now',
 };
 // Both (Tom's only when its extras are switched on)
 const BOTH = { photos: 'Gallery', apps: 'Apps', camera: 'Camera', addphotos: 'Add photos', welcome: 'Welcome' };
@@ -189,6 +189,7 @@ function isGhostCopy() { try { return !!(window.TabletNative && window.TabletNat
 let current = null;
 let shownName = null; // the screen that is up now
 let navId = 0;
+let spotSvc = null; // Tom's spotter's log: "new in your log" on every view
 let timerSvc = null; // kitchen timers (family tablets): the countdown chip on every screen
 let lastBrightness = null; // what the backlight was last asked for
 
@@ -251,6 +252,7 @@ async function navigate() {
   host.style.cssText = 'position:absolute;top:0;right:0;bottom:0;left:0';
   screenEl.appendChild(host);
   if (timerSvc && timerSvc.chip) { timerSvc.setRoute(name); screenEl.appendChild(timerSvc.chip); }
+  if (spotSvc) { spotSvc.setRoute(name); screenEl.appendChild(spotSvc.card); }
   if (notices.bar) { notices.setRoute(name); screenEl.appendChild(notices.bar); }
   current = mod;
   try {
@@ -331,6 +333,11 @@ if (!isGhostCopy()) {
   notices.startNotices({ settingsRoute: 'settings' });
   notices.setRoute(location.hash.replace(/^#\/?/, '').split('/')[0] || homeRoute);
   screenEl.appendChild(notices.bar);
+}
+
+// Tom's spotter's log keeps count of the planes whichever view is up.
+if (profile === 'tom' && !isGhostCopy()) {
+  import('./services/spotlog.js').then((m) => { m.startSpotting(); spotSvc = m; m.setRoute(shownName); screenEl.appendChild(m.card); }).catch((e) => console.error(e));
 }
 
 // A note arrived from a phone: two soft notes, so somebody in the kitchen looks up
@@ -626,7 +633,7 @@ setInterval(() => {
 }, 30 * 1000);
 
 // ---- Tom's deck is a display piece: swipe sideways for the next view ----
-// It sits on a nightstand and shows one view until he swipes: the deck, the planes overhead,
+// It sits on a nightstand and shows one view until he swipes: the deck, the planes overhead, his log of them,
 // the sky above, the space picture, the missions, the starfield, and round again. A row of
 // dots at the top says which one is up, for a few seconds after each change.
 function watchViewSwipes() {

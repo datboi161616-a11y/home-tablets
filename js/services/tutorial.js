@@ -155,7 +155,7 @@ const TOM = [
       const flight = textOf('[data-flight]'), far = textOf('[data-dist]'), route = textOf('[data-route]');
       const live = /\d/.test(flight) && far && !/^SAMPLE/.test(textOf('[data-count]'));
       return { eye: 'Right now, over your house', title: live ? `${esc(flight)} is ${esc(far.replace(/ MI .*$/i, ''))} miles from you` : 'Every plane above you, live',
-        line: `${live && /→/.test(route) ? `${esc(route)}. ` : ''}Hear one go over? Look here: who it is, where it’s headed, and a photo of that very plane.` };
+        line: `${live && /→/.test(route) ? `${esc(route)}. ` : ''}Hear one go over? Look here: who it is, where it’s headed, and a photo of that very plane. Every new kind goes in your log.` };
     } },
   { route: /^dome/, go: 'dome', next: 'Keep going',
     say: () => {

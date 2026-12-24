@@ -458,6 +458,7 @@ function noteSightings(list) {
   }
   log.seen = [...seen].slice(-3000);
   save(DAY_KEY, log);
+  dispatchEvent(new CustomEvent('planes-seen', { detail: air })); // for Tom's spotter's log (spotlog.js)
   const c = air[0];
   save(LAST_KEY, { at: Date.now(), label: flightLabel(c), type: typeName(c) });
 }
