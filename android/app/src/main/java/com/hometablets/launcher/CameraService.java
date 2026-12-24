@@ -22,13 +22,23 @@ import android.util.Log;
  * Started when our screen goes to the back (MainActivity.onPause), stopped when it returns.
  */
 public class CameraService extends Service {
+    private static boolean wanted; // asked to run and not yet asked to stop
+
     static void start(Context c) {
+        wanted = true;
         Intent i = new Intent(c, CameraService.class);
         if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
     }
 
+    // Not stopService(): Home pressed a few times quickly starts and stops this within a moment,
+    // and Android kills the whole app when a service it was promised as a foreground one is
+    // stopped before it got to say so (then whatever was underneath, Settings even, showed).
+    // So the stop goes through onStartCommand too, which keeps the promise first.
     static void stop(Context c) {
-        c.stopService(new Intent(c, CameraService.class));
+        if (!wanted) return;
+        wanted = false;
+        try { c.startService(new Intent(c, CameraService.class).putExtra("stop", true)); }
+        catch (RuntimeException e) { c.stopService(new Intent(c, CameraService.class)); } // (refused from the back)
     }
 
     @Override
@@ -53,6 +63,11 @@ public class CameraService extends Service {
                 if (Build.VERSION.SDK_INT >= 34) startForeground(7, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
                 else startForeground(7, n);
             } catch (RuntimeException e2) { stopSelf(); return START_NOT_STICKY; }
+        }
+        if (!wanted || (intent != null && intent.getBooleanExtra("stop", false))) {
+            stopForeground(true);
+            stopSelf();
+            return START_NOT_STICKY;
         }
         return START_STICKY;
     }
