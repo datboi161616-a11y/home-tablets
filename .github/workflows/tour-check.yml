@@ -1,0 +1,42 @@
+# TEMPORARY, for the tour-fix branch only: plays the first-start tour in the tablets' own
+# engine (Chromium 81) on the site built the way the publish builds it. Publishes nothing.
+name: Tour check (not a publish)
+
+on:
+  push:
+    branches: [tour-fix]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build as the publish does
+        run: |
+          echo '{ "version": "check", "deployed": "check" }' > version.json
+          mkdir _site
+          cp -r index.html css data guide version.json remote.json .nojekyll _site/
+          npx -y esbuild@0.24.2 $(find js -name '*.js') sw.js --outdir=_site --outbase=. --target=chrome64 --log-level=warning
+      - name: Every screen, then the tour, in Chromium 81
+        run: |
+          python3 tools/sim/serve.py 5173 _site > /dev/null 2>&1 &
+          sleep 2
+          curl -sSfL -o chromium81.zip "https://commondatastorage.googleapis.com/chromium-browser-snapshots/Linux_x64/737027/chrome-linux.zip"
+          unzip -q chromium81.zip -d chromium81
+          chromium81/chrome-linux/chrome --version
+          export BROWSER="$PWD/chromium81/chrome-linux/chrome" HEADLESS_FLAG="--headless"
+          node tools/sim/smoke.mjs
+          ROUTES= TOUR_SHOTS=1 node tools/sim/site-drive.mjs http://localhost:5173/ tools/sim/tap-test.mjs > tour81.json || { cat tour81.json; exit 1; }
+          cat tour81.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tour-chromium81
+          path: tools/sim/shots/tour-*.jpg

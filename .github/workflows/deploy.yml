@@ -110,7 +110,11 @@ jobs:
             echo "::warning::Chromium 81 didn't start, so the site was NOT tested in the tablets' own engine this time."
             exit 0
           fi
-          exit $rc
+          [ "$rc" = 0 ] || exit $rc
+          # ...and the first-start tour played to its end in that engine, on both kinds of screen:
+          # its words must show and its buttons must be whole, uncovered and apart.
+          ROUTES= BROWSER="$PWD/chromium81/chrome-linux/chrome" HEADLESS_FLAG="--headless" node tools/sim/site-drive.mjs http://localhost:5173/ tools/sim/tap-test.mjs > tour81.json || { cat tour81.json; exit 1; }
+          cat tour81.json
 
       - uses: actions/configure-pages@v5
 

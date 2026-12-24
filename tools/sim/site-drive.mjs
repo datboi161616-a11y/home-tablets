@@ -163,6 +163,11 @@ try {
     await send('Emulation.setHardwareConcurrencyOverride', { hardwareConcurrency: 8 });
   }
   await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  // The tablets play animations. A PC with Windows' "animation effects" switched off tells the
+  // page to skip them, and then nothing here shows what an animation does on a real screen:
+  // the first-start tour's words faded in from invisible, the kitchen screens hold every
+  // animation at its first frame, and for a month no test saw that the words never appeared.
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   await send('Page.enable');
   await send('Runtime.enable');
   await send('Network.enable');

@@ -9,6 +9,10 @@
 //       the panel under the real screen, which is shown smaller, in a frame, so that what can be
 //       tapped (one big coloured button) is never mixed up with what is being shown. Asked again five times a second, so they can be live.
 //   { stage: () => html, ready: fn }   a full-screen page of the tour's own (data-tu buttons).
+// Nothing here fades or slides in. The kitchen screens hold every animation at its first frame
+// (app.js, "Nothing moves while nobody is looking"), so what faded in from invisible stayed
+// invisible on a real screen: the words and whole pages of this tour, with only its buttons
+// left floating over the screens (December 2026). tools/sim/tap-test.mjs plays the tour for that.
 // and may have: go (the screen to be on), next: 'button text' (null = no button), wait: fn ->
 // true when done by itself, quiet: the button is only a way past (the thing to do is on the
 // screen: `spot` [left, top, width, height] draws a frame around it), skipIf: fn -> true to leave the beat out, leave: fn.
@@ -198,18 +202,16 @@ function styles() {
   const t = tom();
   const head = t ? 'Oxanium,sans-serif' : 'Outfit,sans-serif';
   const hot = t ? '#FFB547' : '#FF9466';
+  const quiet = t ? '#16233D' : '#2B3154'; // the smaller buttons: solid, so they show on a photo as on the dark
   return `
   .tu{position:absolute;top:0;left:0;width:1280px;height:800px;z-index:50;overflow:hidden;color:#fff;font-family:${t ? 'Oxanium,sans-serif' : 'Inter,sans-serif'}}
   .tu>div{position:absolute;top:0;left:0;width:1280px;height:800px}
   .tu-veil,.tu-solid{position:absolute;top:0;left:0;width:1280px;height:800px;background:${t ? '#04060C' : 'linear-gradient(150deg,#1B2036,#2E1D26)'}}
-  .tu-photo{position:absolute;top:0;left:0;width:1280px;height:608px;background:#0B0E18 center/cover no-repeat;animation:tu-photo 9s ease-out both}
-  @keyframes tu-photo{0%{opacity:0;transform:scale(1.08)}12%{opacity:1}100%{opacity:1;transform:scale(1)}}
+  .tu-photo{position:absolute;top:0;left:0;width:1280px;height:608px;background:#0B0E18 center/cover no-repeat}
   .tu-panel{position:absolute;left:0;top:608px;width:1280px;height:192px;background:${t ? '#0B1322' : '#232842'}}
   .tu-frame{position:absolute;left:${SHOW.left - 4}px;top:${SHOW.top - 4}px;width:${1280 * SHOW.k}px;height:${800 * SHOW.k}px;border:4px solid rgba(255,255,255,.30);border-radius:18px;box-sizing:content-box}
   .tu-spot{position:absolute;border:7px solid ${hot};border-radius:26px;box-sizing:border-box}
   .tu-words{position:absolute;left:64px;top:622px;width:760px}
-  .tu-in{animation:tu-in .45s ease-out both}
-  @keyframes tu-in{0%{opacity:0;transform:translate3d(0,20px,0)}100%{opacity:1;transform:translate3d(0,0,0)}}
   .tu-eye{font-size:18px;font-weight:600;letter-spacing:${t ? '3px' : '.5px'};${t ? 'text-transform:uppercase;' : ''}color:${hot}}
   .tu-title{font:500 38px/1.12 ${head};margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .tu-line{font-size:21px;line-height:1.35;margin-top:7px;color:rgba(255,255,255,.88)}
@@ -233,16 +235,16 @@ function styles() {
   .tu .tu-acts{top:auto;left:auto;right:64px;bottom:58px;width:auto;height:auto;display:flex;flex-direction:row-reverse;align-items:center}
   .tu .tu-acts.page{right:auto;left:120px;bottom:150px;flex-direction:row}
   .tu-btn{min-width:240px;min-height:88px;padding:0 38px;border:0;border-radius:${t ? '8px' : '44px'};font:700 26px ${t ? head : 'Inter,sans-serif'};cursor:pointer;background:${hot};color:#1D1420;white-space:nowrap}
-  .tu-btn.quiet{min-width:0;min-height:68px;background:none;box-shadow:inset 0 0 0 2px rgba(255,255,255,.55);color:#fff;font-size:20px;font-weight:600;padding:0 30px;margin:0 16px}
-  .tu-end{position:absolute;top:24px;width:132px;min-height:60px;border:0;border-radius:${t ? '8px' : '30px'};background:rgba(255,255,255,.13);color:#fff;font:600 18px ${t ? head : 'Inter,sans-serif'};cursor:pointer}
+  .tu-btn.quiet{min-width:0;min-height:68px;background:${quiet};box-shadow:inset 0 0 0 2px rgba(255,255,255,.6);color:#fff;font-size:20px;font-weight:600;padding:0 30px;margin:0 16px}
+  .tu-end{position:absolute;top:24px;width:140px;min-height:64px;border:0;border-radius:${t ? '8px' : '32px'};background:${quiet};box-shadow:inset 0 0 0 2px rgba(255,255,255,.6);color:#fff;font:600 19px ${t ? head : 'Inter,sans-serif'};cursor:pointer}
   .tu .tu-sides{height:0}
   .tu .tu-bars{left:64px;top:782px;width:1152px;height:5px;display:flex}
   .tu-bars span{flex:1;height:5px;border-radius:3px;margin-right:8px;background:rgba(160,165,180,.42)}
   .tu-bars span.on{background:${t ? '#FFB547' : '#E2674A'}}
   .tu-swipe{position:absolute;left:431px;top:-300px;width:290px;height:44px}
   .tu-swipe i{position:absolute;right:0;width:44px;height:44px;border-radius:22px;background:rgba(255,181,71,.9);animation:tu-swipe 2.2s ease-in-out infinite}
-  @keyframes tu-swipe{0%{opacity:0;transform:translate3d(0,0,0)}20%{opacity:1}70%{opacity:1;transform:translate3d(-230px,0,0)}100%{opacity:0;transform:translate3d(-230px,0,0)}}
-  @media (prefers-reduced-motion:reduce){.tu-in,.tu-photo,.tu-swipe i{animation:none}}`;
+  @keyframes tu-swipe{0%{opacity:.4;transform:translate3d(0,0,0)}20%{opacity:1}70%{opacity:1;transform:translate3d(-230px,0,0)}100%{opacity:.4;transform:translate3d(-230px,0,0)}}
+  @media (prefers-reduced-motion:reduce){.tu-swipe i{animation:none}}`;
 }
 
 let drawnBody = '', drawnWords = '', drawnActs = '';
@@ -283,14 +285,13 @@ function draw(step) {
   if (step.stage) {
     const html = step.stage();
     if (drawnWords !== key + html) {
-      const fresh = drawnBody !== key; // (a tick on a tile is not a new page: no slide-in again)
-      part('body').innerHTML = `<div class="${fresh ? 'tu-in' : ''}">${html}</div>`;
+      part('body').innerHTML = `<div>${html}</div>`;
       drawnBody = key; drawnWords = key + html;
     }
   } else {
     const html = words(step.say());
     if (drawnBody !== key) { const p = step.spot;
-      part('body').innerHTML = `<div class="tu-frame"></div>${p ? `<div class="tu-spot" style="left:${SHOW.left + p[0] * SHOW.k - 8}px;top:${SHOW.top + p[1] * SHOW.k - 8}px;width:${p[2] * SHOW.k + 16}px;height:${p[3] * SHOW.k + 8}px"></div>` : ''}<div class="tu-panel"></div><div class="tu-in" data-tu-words></div>`; drawnBody = key; drawnWords = ''; }
+      part('body').innerHTML = `<div class="tu-frame"></div>${p ? `<div class="tu-spot" style="left:${SHOW.left + p[0] * SHOW.k - 8}px;top:${SHOW.top + p[1] * SHOW.k - 8}px;width:${p[2] * SHOW.k + 16}px;height:${p[3] * SHOW.k + 8}px"></div>` : ''}<div class="tu-panel"></div><div data-tu-words></div>`; drawnBody = key; drawnWords = ''; }
     if (drawnWords !== html) { part('words').innerHTML = html; drawnWords = html; }
   }
   const next = typeof step.next === 'function' ? step.next() : step.next;
