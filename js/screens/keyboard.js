@@ -37,9 +37,9 @@ function chipMoves(up, panel) {
   if (!up || !chip) return;
   const top = () => {
     // (The screen went away with its keys up: the chip is left to find its corner.)
-    if (!panel.isConnected) { if (watch) { watch.disconnect(); watch = null; } chip.style.marginLeft = ''; return; }
+    if (!panel.isConnected) { if (watch) { watch.disconnect(); watch = null; } return; } // (timers.js clears the margin when it places the chip)
     if (!chip.isConnected) return;
-    if (chip.style.top !== '16px' || chip.style.left !== '50%') Object.assign(chip.style, { top: '16px', bottom: 'auto', left: '50%', right: 'auto' });
+    if (chip.style.top !== '16px' || chip.style.left !== '50%') Object.assign(chip.style, { top: '16px', bottom: 'auto', left: '50%', right: 'auto', maxWidth: '440px' });
     const m = `${-Math.round(chip.offsetWidth / 2)}px`;
     if (chip.style.marginLeft !== m) chip.style.marginLeft = m;
   };
@@ -156,7 +156,6 @@ export function openKeyboard(host, opts = {}) {
       if (panel.parentNode) panel.parentNode.removeChild(panel);
       delete host.__kb;
       chipMoves(false);
-      if (chip) chip.style.marginLeft = '';
       o.onClose(kb.text);
     },
   };

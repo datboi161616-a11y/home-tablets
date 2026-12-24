@@ -190,6 +190,7 @@ let current = null;
 let shownName = null; // the screen that is up now
 let navId = 0;
 let spotSvc = null; // Tom's spotter's log: "new in your log" on every view
+let viewDots = null; // Tom's deck: the row of dots that says which view is up (see watchViewSwipes)
 let timerSvc = null; // kitchen timers (family tablets): the countdown chip on every screen
 let lastBrightness = null; // what the backlight was last asked for
 
@@ -212,7 +213,8 @@ async function navigate() {
   const parts = location.hash.replace(/^#\/?/, '').split('/').map((x) => { try { return decodeURIComponent(x); } catch (e) { return x; } });
   let name = parts[0] || homeRoute;
   // Tom's old Planes and Tonight's sky pages are gone: their addresses open the views that replaced them.
-  const moved = profile === 'tom' && { flights: 'overhead', sky: 'dome' }[name];
+  // ("What's new" is gone from both: a screen that restarts on its address goes Home.)
+  const moved = (profile === 'tom' && { flights: 'overhead', sky: 'dome' }[name]) || (name === 'whatsnew' && homeRoute);
   if (moved) { location.replace(`#/${[moved].concat(parts.slice(1)).join('/')}`); return; }
   // A brand-new tablet opens the welcome tour instead of Home until it's finished or skipped
   // (never in the hidden admin copy).
@@ -225,7 +227,7 @@ async function navigate() {
   if (Object.prototype.hasOwnProperty.call(SCREENS, name)) {
     try { mod = await import(`./screens/${name}.js`); }
     catch (err) { console.error(`Screen "${name}" failed to load`, err); failed = true; noteTrouble(`The ${SCREENS[name]} screen couldn’t be fetched`, name); }
-  }
+  } else await null; // (a name that is no screen, at start-up: let the rest of this file run first, or the screen stays blank)
   // A tap brought us here: let its pressed look reach the screen before the next screen is
   // built (building one keeps the tablet busy, and nothing is drawn meanwhile).
   if (performance.now() - pressedAt < 50) {
@@ -254,6 +256,7 @@ async function navigate() {
   if (timerSvc && timerSvc.chip) { timerSvc.setRoute(name); screenEl.appendChild(timerSvc.chip); }
   if (spotSvc) { spotSvc.setRoute(name); screenEl.appendChild(spotSvc.card); }
   if (notices.bar) { notices.setRoute(name); screenEl.appendChild(notices.bar); }
+  if (viewDots) screenEl.appendChild(viewDots);
   current = mod;
   try {
     mod.mount(host, { name, args, title: SCREENS[name], homeRoute, failed });
@@ -641,11 +644,12 @@ function watchViewSwipes() {
   dots.style.cssText = 'position:absolute;top:9px;left:0;right:0;z-index:40;display:flex;justify-content:center;pointer-events:none;opacity:0;transition:opacity .6s';
   dots.innerHTML = TOM_VIEWS.map(() => '<i style="width:7px;height:7px;margin:0 5px;border-radius:50%;background:#7FA6B8;opacity:.35"></i>').join('');
   screenEl.appendChild(dots);
+  viewDots = dots; // (every change of screen empties #screen: navigate puts them back)
   let hide = 0;
   const showDots = () => {
     const at = TOM_VIEWS.indexOf(screenName());
     clearTimeout(hide);
-    if (at < 0) { dots.style.opacity = '0'; return; }
+    if (at < 0 || tutorialRunning()) { dots.style.opacity = '0'; return; }
     [].forEach.call(dots.children, (d, i) => { d.style.opacity = i === at ? '1' : '.35'; d.style.background = i === at ? '#5FE3E8' : '#7FA6B8'; });
     dots.style.opacity = '1';
     hide = setTimeout(() => { dots.style.opacity = '0'; }, 4000);

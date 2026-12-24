@@ -430,6 +430,10 @@ const STYLE = `
       padding:6px 6px 6px 26px; display:flex; align-items:center; gap:16px; font:500 19px Inter,sans-serif; box-shadow:0 12px 36px rgba(0,0,0,.45); max-width:900px; }
     .kc-undo span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     @media (prefers-reduced-motion: reduce) { .kc-ring, .kc-sheet.kc-in { animation:none; } .kc-ring { opacity:.6; } }
+    /* A screen holding still: the ring round today whole (paused, it stayed at its faintest), and
+       no snow (flakes that cannot fall are dots; one sat in a button like a light). */
+    #screen.x-still .kc-ring { animation:none; }
+    #screen.x-still .kc .x-season { display:none; }
   </style>`;
 
 // ---------- The month ----------

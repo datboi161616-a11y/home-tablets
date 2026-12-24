@@ -83,6 +83,7 @@ a { color: inherit; text-decoration: none; }
 #screen.x-still .tp-row.pop > i,
 #screen.x-still .cam-flash.go,
 #screen.x-still .cg-stream,
+#screen.x-still .bd-find .run,
 #screen.x-still .wx-bar, #screen.x-still .wx-draw, #screen.x-still .wx-draw > svg,
 #screen.x-still .sh-plane, #screen.x-still .sh-plane i, #screen.x-still .sh-row.landed,
 #screen.x-still .sh-row.pop .sh-tick, #screen.x-still .sh-row.phoned .sh-tick,

@@ -301,8 +301,10 @@ function namesText(names) {
 }
 
 // The chip sits in a bottom corner. Some screens have a button just there, so it moves to the
-// other bottom corner (or the top right) when it would cover one. Checked when a screen opens
-// and when the chip appears, not every tick: measuring is slow on the tablet.
+// other bottom corner (or the top right) when it would cover one. A long name makes it wide
+// enough to cover a button in every corner (a recipe's whole bottom row): then the corners are
+// tried again with the chip narrower, and last the middle of the top edge. Checked when a
+// screen opens and when the chip appears, not every tick: measuring is slow on the tablet.
 const SPOTS = [
   { right: '24px', left: 'auto', bottom: '24px', top: 'auto', maxWidth: '620px' },
   { right: 'auto', left: '24px', bottom: '24px', top: 'auto', maxWidth: '620px' },
@@ -310,16 +312,22 @@ const SPOTS = [
 ];
 // Home has no free corner (every card there is a way in), so it keeps a strip free for the
 // chip under the weather card, as wide as that column (see screens/home.js).
+const NARROW = '440px'; // (its time, a short name and "Tap to stop" still fit)
+const TOP_MIDDLE = { right: 'auto', left: '50%', bottom: 'auto', top: '16px', maxWidth: NARROW };
+// The Gallery is photos to both bottom corners (each one tapped, and ticked when choosing): the
+// gap between its title and its buttons is the free place there.
+const GALLERY_SPOT = { right: 'auto', left: '325px', bottom: 'auto', top: '24px', maxWidth: '390px' };
 const HOME_SPOT = { right: 'auto', left: '40px', bottom: '40px', top: 'auto', maxWidth: '588px' };
-// (`reserved`: a spot the screen keeps free for the chip. The notice bar along the bottom
-// steps up out of the chip's way by itself, so only the screen's own buttons count there.)
-function covers(r, reserved) {
+// (The notice bar along the bottom steps up out of the chip's way by itself, so only the
+// screen's own buttons count. The Menu's clock counts too: it is read, if not tapped.)
+function covers(r) {
   const host = chip && chip.parentNode;
   if (!host) return false;
-  const els = host.querySelectorAll('button,a[href],input,select,textarea,[data-tap],[role="button"]');
+  // ([data-day]: the days of the Calendar's month are tapped too.)
+  const els = host.querySelectorAll('button,a[href],input,select,textarea,[data-tap],[role="button"],[data-day],.lc-clock');
   for (let i = 0; i < els.length; i++) {
     const e = els[i];
-    if (e === chip || chip.contains(e) || (reserved && e.hasAttribute('data-notice'))) continue;
+    if (e === chip || chip.contains(e) || e.hasAttribute('data-notice')) continue;
     const b = e.getBoundingClientRect();
     if (!b.width || !b.height) continue;
     if (b.left < r.right - 4 && b.right > r.left + 4 && b.top < r.bottom - 4 && b.bottom > r.top + 4) return true;
@@ -328,12 +336,25 @@ function covers(r, reserved) {
 }
 function place() {
   if (!chip || chip.style.display === 'none' || !chip.isConnected) return;
+  find();
+  window.dispatchEvent(new Event('timer-chip-changed')); // (the notice bar looks where the chip went)
+}
+function find() {
   // On the Timers screen the list of timers (and their buttons) fills the right-hand side.
-  const order = route === 'timers' ? [SPOTS[1], SPOTS[0], SPOTS[2]] : route === 'home' ? [HOME_SPOT].concat(SPOTS) : SPOTS;
-  for (let i = 0; i < order.length; i++) {
-    Object.assign(chip.style, order[i]);
-    if (!covers(chip.getBoundingClientRect(), order[i] === HOME_SPOT)) return;
+  const order = route === 'timers' ? [SPOTS[1], SPOTS[0], SPOTS[2]] : route === 'home' ? [HOME_SPOT].concat(SPOTS)
+    : route === 'photos' ? [GALLERY_SPOT].concat(SPOTS) : SPOTS;
+  chip.style.marginLeft = '';
+  for (let narrow = 0; narrow < 2; narrow++) {
+    for (let i = 0; i < order.length; i++) {
+      Object.assign(chip.style, order[i]);
+      if (narrow) chip.style.maxWidth = NARROW;
+      if (!covers(chip.getBoundingClientRect())) return;
+    }
   }
+  Object.assign(chip.style, TOP_MIDDLE);
+  chip.style.marginLeft = `${-Math.round(chip.offsetWidth / 2)}px`;
+  if (!covers(chip.getBoundingClientRect())) return;
+  chip.style.marginLeft = '';
   Object.assign(chip.style, order[0]); // covers something everywhere: the usual corner
 }
 function placeSoon(ms) { clearTimeout(placeTimer); placeTimer = setTimeout(place, ms); }
@@ -450,7 +471,7 @@ export function startTimers() {
         .concat(cooks.filter((c) => c.end > now).map((c) => ({ end: c.end, label: c.label }))).sort((a, b) => a.end - b.end);
       const paused = list.filter((t) => state(t) === 'paused');
       const done = list.filter((t) => state(t) === 'done'); // rang out with nobody there
-      const more = (n) => (n > 0 ? small(`· ${n} more`) : '');
+      const more = (n) => (n > 0 ? `<span style="opacity:.85;flex:none">· ${n} more</span>` : ''); // (the name gives way, not the count)
       let html;
       if (ring) {
         // Say which one: with three timers going, "time's up" alone sends people to look.
@@ -463,7 +484,7 @@ export function startTimers() {
       } else if (paused.length) {
         html = `<span>⏸</span>${big(fmt(left(paused[0])))}${small(paused[0].named ? `${paused[0].label} · paused` : 'paused')}${more(count - 1)}`;
       } else if (done.length) {
-        html = `<span>✓</span><span>${esc(done[0].named ? done[0].label : 'Timer')} finished at ${esc(whenText(done[0].end))}</span>${more(count - 1)}`;
+        html = `<span>✓</span>${small(done[0].named ? done[0].label : 'Timer')}<span>finished at ${esc(whenText(done[0].end))}</span>${more(count - 1)}`;
       } else html = '';
       // A countdown changes only its digits each second: those alone are written, not the
       // whole chip made again (on the tablets' old engine that also reruns the spacing fix).

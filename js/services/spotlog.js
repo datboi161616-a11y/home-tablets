@@ -59,6 +59,7 @@ let route = '', found = '', hide = 0;
 function render() {
   const on = !!found && ['bridge', 'overhead', 'dome', 'deepimage', 'missions'].includes(route);
   card.style.display = on ? 'block' : 'none';
+  card.style.top = route === 'bridge' ? '84px' : '60px'; // (on the deck the corner notice sits above it: notices.js)
 }
 function announce(name) {
   found = name;
