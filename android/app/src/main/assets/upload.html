@@ -255,19 +255,19 @@
   </nav>
 
   <section id="tab-photos" role="tabpanel">
-  <div class="hero"><span class="hero-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M4 18l5-5 4 4 3-3 4 4"/></svg></span><div><h1>Photos</h1><p>Send pictures straight to the kitchen screen.</p></div></div>
+  <div class="hero"><span class="hero-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M4 18l5-5 4 4 3-3 4 4"/></svg></span><div><h1>Photos</h1><p>Send photos and videos straight to the kitchen screen.</p></div></div>
   <div class="card">
     <label class="pick drop" id="pick">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V5M7.5 9.5L12 5l4.5 4.5M5 19h14"/></svg>
-      <span id="pickText">Choose photos</span>
-      <small>As many as you like</small>
-      <input id="files" type="file" accept="image/*" multiple>
+      <span id="pickText">Choose photos or videos</span>
+      <small>As many as you like. Keep videos under 3 minutes.</small>
+      <input id="files" type="file" accept="image/*,video/*" multiple>
     </label>
     <div class="row2">
       <div><label for="name">Your name</label><input id="name" type="text" maxlength="40" placeholder="e.g. Alex" autocomplete="given-name"></div>
       <div><label for="caption">Caption <span class="muted">(optional)</span></label><input id="caption" type="text" maxlength="120" placeholder="e.g. Thanksgiving"></div>
     </div>
-    <div class="bar" id="bar" role="progressbar" aria-label="Sending photos" aria-valuemin="0" aria-valuemax="100"><div></div></div>
+    <div class="bar" id="bar" role="progressbar" aria-label="Sending" aria-valuemin="0" aria-valuemax="100"><div></div></div>
     <div class="queue" id="queue" hidden></div>
     <div class="status" id="status" aria-live="polite"></div>
     <button class="btn again" id="again" hidden></button>
@@ -280,7 +280,7 @@
       <button class="tap on" data-mine="0">Everyone’s</button><button class="tap" data-mine="1" id="mineBtn">Mine</button>
     </div>
     <div class="grid" id="grid"></div>
-    <p class="muted" id="empty" style="display:none">No photos yet. The ones you send show up here.</p>
+    <p class="muted" id="empty" style="display:none">Nothing here yet. What you send shows up here.</p>
   </div>
   </section>
 
@@ -577,9 +577,18 @@
     });
   }
 
+  var VIDEO_MAX = 300 * 1024 * 1024; // the same as the app's (PhotoStore)
+  var VIDEO_BIG = 'That video is too long for the kitchen screen. Trim it to under 3 minutes and try again.';
+  function isVideo(f) { return /^video\//.test(f.type) || (!f.type && /\.(mp4|mov|m4v|webm|3gp)$/i.test(f.name || '')); }
+
   // The server's own words, said plainly.
   function plainUploadError(e) {
     e = String(e || '');
+    if (/video too large/i.test(e)) return VIDEO_BIG;
+    if (/not a video/i.test(e)) return 'The kitchen screen couldn’t open that video.';
+    if (/video format/i.test(e)) return 'The kitchen screen can’t play that kind of video. In your phone’s camera settings, choose “Most compatible” (iPhone) or turn off “High efficiency” (Samsung), then film a new one.';
+    if (/4K/.test(e)) return 'That video is in 4K, which the kitchen screen can’t play. Film it in 1080p instead.';
+    if (/no room/i.test(e)) return 'The kitchen screen is out of space. Remove a few videos below first.';
     if (/too large/i.test(e)) return 'It’s too big for the kitchen screen (the most it takes is 15 MB).';
     if (/not a photo/i.test(e)) return 'The kitchen screen didn’t recognise it as a photo.';
     if (/full/i.test(e)) return 'The kitchen screen’s album is full. Remove a few below first.';
@@ -587,13 +596,13 @@
     return e || 'The kitchen screen didn’t take it.';
   }
 
-  // One photo up, with progress (fetch can't report how far an upload has got).
-  function sendPhoto(blob, name, caption, onProgress) {
+  // One photo or video up, with progress (fetch can't report how far an upload has got).
+  function sendPhoto(blob, video, name, caption, onProgress) {
     return new Promise(function (resolve, reject) {
       var x = new XMLHttpRequest();
       x.open('POST', '/api/upload' + q('&name=' + encodeURIComponent(name || '') + '&caption=' + encodeURIComponent(caption || '')));
-      x.setRequestHeader('Content-Type', 'image/jpeg');
-      x.timeout = 120000;
+      x.setRequestHeader('Content-Type', video ? 'video/mp4' : 'image/jpeg');
+      x.timeout = video ? 30 * 60000 : 120000;
       if (x.upload && onProgress) x.upload.onprogress = function (e) { if (e.lengthComputable && e.total) onProgress(e.loaded / e.total); };
       x.onload = function () {
         if (x.status === 403) { setConn('expired'); var e = new Error('This link doesn’t work any more: scan the code on the kitchen screen again.'); e.expired = true; reject(e); return; }
@@ -621,7 +630,7 @@
     box.innerHTML = batch.map(function (it) {
       var mark = it.state === 'send' ? Math.round((it.pct || 0) * 100) + '%' : it.state === 'done' ? '✓' : it.state === 'fail' ? '!' : it.state === 'skip' ? '–' : '';
       var says = { wait: 'waiting', prep: 'getting ready', send: 'sending', done: 'sent', fail: 'didn’t send', skip: 'skipped' }[it.state];
-      return '<div class="qi ' + it.state + '" role="img" aria-label="Photo ' + says + '">' + (it.thumb ? '<img alt="" src="' + it.thumb + '">' : '') + '<span>' + mark + '</span></div>';
+      return '<div class="qi ' + it.state + '" role="img" aria-label="' + (it.video ? 'Video ' : 'Photo ') + says + '">' + (it.thumb ? '<img alt="" src="' + it.thumb + '">' : '') + '<span>' + (mark || (it.video ? '▶' : '')) + '</span></div>';
     }).join('');
     // Overall progress across the whole batch, not just "photo 3 of 8".
     var todo = batch.filter(function (it) { return it.state !== 'skip'; });
@@ -647,8 +656,9 @@
     var sent = sentList(), dupes = 0;
     files.forEach(function (f) {
       var it = { file: f, sig: sig(f), state: 'wait', name: name, caption: caption };
-      if (/^video\//.test(f.type)) { it.state = 'skip'; it.why = 'video'; }
-      else if (f.type && !/^image\//.test(f.type)) { it.state = 'skip'; it.why = 'type'; }
+      it.video = isVideo(f);
+      if (it.video && f.size > VIDEO_MAX) { it.state = 'skip'; it.why = VIDEO_BIG; }
+      else if (!it.video && f.type && !/^image\//.test(f.type)) { it.state = 'skip'; it.why = 'type'; }
       else if (sent.indexOf(it.sig) >= 0) { it.dupe = true; dupes++; }
       batch.push(it);
     });
@@ -672,6 +682,7 @@
       var it = todo[i];
       if (connState === 'expired') { it.state = 'fail'; it.why = 'Not sent'; continue; }
       setStatus('Sending ' + (i + 1) + ' of ' + todo.length + '… keep this page open and your phone awake.');
+      if (it.video) it.blob = it.file; // sent as it is
       if (!it.blob) {
         it.state = 'prep'; drawQueue();
         try {
@@ -683,7 +694,7 @@
       var tries = 0;
       while (true) {
         try {
-          await sendPhoto(it.blob, it.name, it.caption, function (p) { it.pct = p; drawQueue(); });
+          await sendPhoto(it.blob, it.video, it.name, it.caption, function (p) { it.pct = p; drawQueue(); });
           it.state = 'done'; rememberSent(it.sig);
           album.count++;
           break;
@@ -703,7 +714,7 @@
         break;
       }
     }
-    sending = false; $('pick').classList.remove('busy'); $('pickText').textContent = 'Choose photos';
+    sending = false; $('pick').classList.remove('busy'); $('pickText').textContent = 'Choose photos or videos';
     drawQueue();
     finishBatch();
     loadList(true);
@@ -715,11 +726,10 @@
     var n = function (st) { return batch.filter(function (it) { return it.state === st; }).length; };
     var done = n('done'), failed = batch.filter(function (it) { return it.state === 'fail'; });
     var skipped = batch.filter(function (it) { return it.state === 'skip'; });
-    var why = { video: 0, type: 0, dupe: 0, room: 0, other: [] };
+    var why = { type: 0, dupe: 0, room: 0, other: [] };
     skipped.forEach(function (it) { if (why[it.why] !== undefined && it.why !== 'other') why[it.why]++; else why.other.push(it.why); });
     var notes = [];
-    if (why.video) notes.push((why.video === 1 ? '1 video' : why.video + ' videos') + ' left out: only photos can be sent from a phone.');
-    if (why.type) notes.push(why.type + ' left out: not a photo.');
+    if (why.type) notes.push(why.type + ' left out: not a photo or video.');
     if (why.dupe) notes.push(why.dupe + ' left out: already sent before.');
     if (why.room) notes.push(why.room + ' left out: the album is full (it keeps ' + album.max + ').');
     if (why.other.length) notes.push(why.other.length + ' left out: ' + why.other[0]);

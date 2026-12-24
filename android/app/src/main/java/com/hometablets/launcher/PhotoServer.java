@@ -170,11 +170,11 @@ final class PhotoServer {
                 byte[] small = f != null && w >= 64 && w <= 1024 && type.startsWith("image/") ? smaller(f, w) : null;
                 if (f == null) send(out, 404, "text/plain", "Not found".getBytes());
                 else if (small != null) send(out, 200, "image/jpeg", small);
-                else sendFile(out, f, type);
+                else sendFile(out, f, type, headers.get("range"));
             } else if (method.equals("POST") && path.equals("/api/upload")) {
                 long len = Long.parseLong(headers.getOrDefault("content-length", "0"));
                 try {
-                    String id = store.save(in, len, uri.getQueryParameter("name"), uri.getQueryParameter("caption"));
+                    String id = store.save(in, len, headers.getOrDefault("content-type", "").startsWith("video/"), uri.getQueryParameter("name"), uri.getQueryParameter("caption"));
                     sendJson(out, 200, new JSONObject().put("ok", true).put("id", id));
                     listener.onPhotosChanged();
                 } catch (Exception e) {
@@ -332,21 +332,46 @@ final class PhotoServer {
         }
     }
 
-    private static void sendFile(OutputStream out, File f, String type) throws java.io.IOException {
-        out.write(head(200, type, f.length()).getBytes("UTF-8"));
-        try (InputStream in = new FileInputStream(f)) {
+    /**
+     * "bytes=100-199", "bytes=100-" or "bytes=-100" of a file this long: { first, last }.
+     * Null for anything else (the whole file is sent then).
+     */
+    static long[] range(String header, long length) {
+        if (header == null) return null;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("bytes=(\\d{0,15})-(\\d{0,15})").matcher(header.trim());
+        if (!m.matches() || (m.group(1).isEmpty() && m.group(2).isEmpty())) return null;
+        long first, last = length - 1;
+        if (m.group(1).isEmpty()) first = Math.max(0, length - Long.parseLong(m.group(2)));
+        else {
+            first = Long.parseLong(m.group(1));
+            if (!m.group(2).isEmpty()) last = Math.min(last, Long.parseLong(m.group(2)));
+        }
+        return first <= last ? new long[] { first, last } : null;
+    }
+
+    /** The file, or the part of it that was asked for (an iPhone only plays a video it can get in parts). */
+    private static void sendFile(OutputStream out, File f, String type, String wanted) throws java.io.IOException {
+        long[] part = range(wanted, f.length());
+        long left = part == null ? f.length() : part[1] - part[0] + 1;
+        String more = "Accept-Ranges: bytes\r\n" + (part == null ? "" : "Content-Range: bytes " + part[0] + "-" + part[1] + "/" + f.length() + "\r\n");
+        out.write(head(part == null ? 200 : 206, type, left, more).getBytes("UTF-8"));
+        try (FileInputStream in = new FileInputStream(f)) {
+            if (part != null) in.getChannel().position(part[0]);
             byte[] buf = new byte[65536];
             int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            while (left > 0 && (n = in.read(buf, 0, (int) Math.min(buf.length, left))) > 0) { out.write(buf, 0, n); left -= n; }
         }
         out.flush();
     }
 
-    private static String head(int code, String type, long len) {
-        String status = code == 200 ? "OK" : code == 400 ? "Bad Request" : code == 403 ? "Forbidden" : "Not Found";
+    private static String head(int code, String type, long len) { return head(code, type, len, ""); }
+
+    private static String head(int code, String type, long len, String more) {
+        String status = code == 200 ? "OK" : code == 206 ? "Partial Content" : code == 400 ? "Bad Request" : code == 403 ? "Forbidden" : "Not Found";
         return "HTTP/1.1 " + code + " " + status + "\r\n"
                 + "Content-Type: " + type + "\r\n"
                 + "Content-Length: " + len + "\r\n"
+                + more
                 + "Cache-Control: no-store\r\n"
                 + "Connection: close\r\n\r\n";
     }

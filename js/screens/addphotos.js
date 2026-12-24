@@ -143,7 +143,7 @@ export function mount(el, { args = [] } = {}) {
         ${[
           'Join the same Wi-Fi as this screen',
           'Scan the code with the camera',
-          'Type your name, tap <b>Choose photos</b>',
+          'Type your name, tap <b>Choose photos or videos</b>',
         ].map((t, i) => `<div class="ad-step"><div class="ad-num">${i + 1}</div><div>${t}</div></div>`).join('')}
       </div>
     </div>
