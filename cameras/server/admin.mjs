@@ -8,9 +8,11 @@
 // Put dashboard.html next to this file and add "adminPassword" to config.json.
 //
 // Serves GET /admin, POST /admin/login, and the WebSockets /ws/admin and /ws/device.
-// Control must never move what's on a tablet's own screen. It is meant to drive a hidden second
-// screen inside the tablet app, whose pictures arrive marked mode "control". It stays locked until
-// you know the app does that; then use adminHub(ROOT, { backgroundControl: true }).
+// Control never moves what's on a tablet's own screen. It drives the hidden copy inside the tablet
+// app (the "ghost" in MainActivity.java), whose pictures arrive marked mode "control". Commands
+// that would change the real screen are refused. To switch control off altogether, use
+// adminHub(ROOT, { backgroundControl: false }).
+// Tablets find this through remote.json: { "hub": "wss://<this server>:<port>/ws/device" }
 //
 // Approved tablets are kept in devices.json. Pictures of their screens are only ever in memory.
 
@@ -26,21 +28,24 @@ const BIG = 4 << 20, SMALL = 256 << 10; // largest message from an approved tabl
 const SLOW = 1.5 * (1 << 20);         // unsent bytes before a dashboard starts missing pictures
 
 // Health checks, plus the three asked for by name (update, restart, reload).
-// Every other command is refused unless that dashboard is in background control of that tablet.
-const ANYTIME = new Set(['status', 'shot', 'apps', 'update', 'restart', 'reload']);
+const ANYTIME = new Set(['status', 'shot', 'update', 'restart', 'reload']);
+// The ones MainActivity.java runs on the hidden copy. They need that dashboard to be in background
+// control of that tablet. Everything else it knows (home, show, openApp, camera, playStore,
+// profile, ...) acts on the real screen, so it is always refused.
+const HIDDEN = new Set(['tap', 'swipe', 'nav', 'back', 'type']);
 
-// What the hub says to a tablet. These match RemoteLink.java: 'welcome' (so it knows it's
-// approved and may send screen pictures) and 'stream' (which screens to send, if any).
+// What the hub says to a tablet, in the words RemoteLink.java listens for.
 const toTablet = {
+  welcome: (d) => ({ type: 'welcome', approved: d.approved, name: d.name }), // it sends no pictures until approved is true
   cmd: (cmd, args) => ({ type: 'cmd', cmd, args: args ?? {} }),
-  welcome: () => ({ type: 'welcome', approved: true }),
-  watch: (mode) => ({ type: 'stream', mirror: mode === 'mirror' || mode === 'both', control: mode === 'control' || mode === 'both' }),
+  stream: (mode) => ({ type: 'stream', on: !!mode, control: mode === 'control' || mode === 'both', mirror: mode === 'mirror' || mode === 'both' }),
 };
+const GO_AWAY = 4003; // RemoteLink waits 6 hours after this one; after any other it retries within seconds
 
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const same = (a, b) => crypto.timingSafeEqual(Buffer.from(sha(a)), Buffer.from(sha(b)));
 
-export function adminHub(root, { backgroundControl = false } = {}) {
+export function adminHub(root, { backgroundControl = true } = {}) {
   const file = path.join(root, 'devices.json');
   let saved = [];
   try { if (fs.existsSync(file)) saved = JSON.parse(fs.readFileSync(file, 'utf8')); }
@@ -75,7 +80,7 @@ export function adminHub(root, { backgroundControl = false } = {}) {
     const id = q.get('id') || '', secret = q.get('secret') || '', name = clean(q.get('name'));
     if (!/^[\w.:-]{1,80}$/.test(id) || secret.length < 8 || secret.length > 256) return peer.close(1008, 'bad id or secret');
     let d = devices.get(id);
-    if (d && !same(d.secretHash, sha(secret))) return peer.close(1008, 'wrong secret');
+    if (d && !same(d.secretHash, sha(secret))) return peer.close(GO_AWAY, 'wrong secret');
     if (!d) {
       if ([...devices.values()].filter((x) => !x.approved).length >= MAX_WAITING) return peer.close(1013, 'too many tablets waiting');
       d = { id, secretHash: sha(secret), name: name || 'tablet', approved: false, created: Date.now(), status: {}, shot: null, shotAt: null };
@@ -84,7 +89,8 @@ export function adminHub(root, { backgroundControl = false } = {}) {
     const old = d.peer;
     d.peer = peer; d.lastSeen = Date.now(); d.asked = '';
     if (old) old.end();
-    if (d.approved) { peer.limit = BIG; save(); peer.send(toTablet.welcome()); }
+    if (d.approved) { peer.limit = BIG; save(); }
+    peer.send(toTablet.welcome(d));
     tellOne(d); setWatch(d);
 
     peer.onText = (text) => {
@@ -126,7 +132,7 @@ export function adminHub(root, { backgroundControl = false } = {}) {
     const want = modes.size > 1 ? 'both' : [...modes][0] || '';
     if (want === d.asked) return;
     d.asked = want;
-    d.peer.send(toTablet.watch(want));
+    d.peer.send(toTablet.stream(want));
   }
 
   /* ---------- dashboards ---------- */
@@ -150,7 +156,7 @@ export function adminHub(root, { backgroundControl = false } = {}) {
       if (m.type === 'approve') {
         if (!d.peer) return no('That tablet has disconnected. It will ask again by itself.');
         d.approved = true; d.name = clean(m.name) || d.name; d.peer.limit = BIG;
-        d.peer.send(toTablet.welcome());
+        d.peer.send(toTablet.welcome(d));
         save(); tellOne(d); return setWatch(d);
       }
       if (m.type === 'rename') {
@@ -161,14 +167,15 @@ export function adminHub(root, { backgroundControl = false } = {}) {
       }
       if (m.type === 'remove') {
         devices.delete(d.id); save();
-        if (d.peer) d.peer.close(1000, 'removed');
+        if (d.peer) d.peer.close(GO_AWAY, 'removed');
         return tellAll();
       }
       if (m.type === 'cmd') {
         if (typeof m.cmd !== 'string') return no('No command given.');
         if (!d.approved) return no(d.name + ' hasn’t been approved yet.');
         if (!d.peer) return no(d.name + ' is offline.');
-        if (!ANYTIME.has(m.cmd) && !(b.watching === d.id && b.mode !== 'mirror')) return no(backgroundControl ? 'Switch to background control first.' : 'Control is locked, so nothing can move the tablet’s screen.');
+        if (!ANYTIME.has(m.cmd) && !HIDDEN.has(m.cmd)) return no('That would change what’s on the tablet’s own screen, so it isn’t allowed.');
+        if (HIDDEN.has(m.cmd) && !(b.watching === d.id && b.mode !== 'mirror')) return no(backgroundControl ? 'Switch to background control first.' : 'Control is switched off on the server.');
         d.peer.send(toTablet.cmd(m.cmd, m.args));
       }
     };

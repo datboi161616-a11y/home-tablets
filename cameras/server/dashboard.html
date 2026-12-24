@@ -99,7 +99,7 @@
   .bar p{flex:1 1 200px;color:var(--muted);font-size:13.5px}
   #hands{border-top:1px solid var(--line)}
   #typing{display:flex;gap:8px;flex:1 1 240px}
-  #openapp{flex:0 1 190px}
+  #goto{flex:0 1 170px}
   .seg{display:inline-flex;padding:3px;border-radius:var(--r);background:var(--well)}
   .seg button{min-height:34px;padding:0 14px;border:0;border-radius:7px;background:none;color:var(--muted)}
   .seg button:hover{color:var(--text)}
@@ -177,7 +177,7 @@
     </header>
     <div id="waiting"></div>
     <table id="fleet" hidden>
-      <thead><tr><th>Tablet</th><th>Battery</th><th>Temperature</th><th>Network</th><th>App</th><th>Android</th><th></th></tr></thead>
+      <thead><tr><th>Tablet</th><th>Battery</th><th>On its screen</th><th>Network</th><th>App</th><th>Android</th><th></th></tr></thead>
       <tbody id="rows"></tbody>
     </table>
     <div id="none" hidden><b>No tablets yet</b>A tablet shows up here to be approved once it connects.</div>
@@ -199,9 +199,9 @@
           <button id="stop" class="btn">Stop</button>
         </div>
         <div id="hands" class="bar">
-          <button class="btn" data-touch="back">Back</button>
-          <button class="btn" data-touch="home">Home</button>
-          <select id="openapp" class="field" aria-label="Open an app"></select>
+          <button id="goback" class="btn">Back</button>
+          <button id="gohome" class="btn">Home</button>
+          <select id="goto" class="field" aria-label="Go to a screen"></select>
           <form id="typing"><input id="text" class="field" placeholder="Type in the background" aria-label="Type in the background" autocomplete="off"><button class="btn">Send</button></form>
         </div>
         <div id="shotbar" class="bar"><p id="shotsay"></p><button id="shot" class="btn">Get one picture</button></div>
@@ -234,14 +234,12 @@ const el = (tag, props, ...kids) => { const e = Object.assign(document.createEle
 let sayTimer = 0;
 function say(t) { clearTimeout(sayTimer); $('toast').textContent = t; sayTimer = setTimeout(() => { $('toast').textContent = ''; }, 2500 + t.length * 45); }
 
-// What each touch command carries. Positions are fractions of the screen, 0 to 1 from the top left.
-// If RemoteLink.java expects something else, this is the place.
-const TOUCH = {
-  tap: (x, y) => ({ x, y }),
-  swipe: (x1, y1, x2, y2, ms) => ({ x1, y1, x2, y2, ms }),
-  type: (text) => ({ text }),
-  openApp: (app) => ({ package: app }),
+// The app's own screens, by profile. The first is its home.
+const SCREENS = {
+  family: ['home', 'launcher', 'apps', 'photos', 'addphotos', 'recipe', 'calendar', 'forecast', 'messages', 'night'],
+  tom: ['bridge', 'apps', 'flights', 'departures', 'trivia', 'alert', 'missions', 'sky', 'deepimage', 'viewscreen'],
 };
+const screensOf = (d) => SCREENS[d.status?.profile] || SCREENS.family;
 
 const devices = new Map();
 let here = null;                    // the tablet that's open
@@ -290,8 +288,8 @@ $('login').onsubmit = async (e) => {
 };
 
 /* ---------- commands ---------- */
-const DOING = { update: 'Update app', restart: 'Restart app', reload: 'Reload page', status: 'Check health', shot: 'Get a picture', apps: 'List apps', openApp: 'Open an app', type: 'Type', tap: 'Tap', swipe: 'Swipe', back: 'Back', home: 'Home' };
-const QUIET = new Set(['tap', 'swipe', 'back', 'home', 'type', 'openApp', 'status', 'shot', 'apps']); // only worth a mention when they fail
+const DOING = { update: 'Update app', restart: 'Restart app', reload: 'Reload page', status: 'Check health', shot: 'Get a picture', type: 'Type', tap: 'Tap', swipe: 'Swipe', back: 'Back', nav: 'Go to a screen' };
+const QUIET = new Set(['tap', 'swipe', 'back', 'nav', 'type', 'status', 'shot']); // only worth a mention when they fail
 function run(id, cmd, args = {}) {
   if (!send({ type: 'cmd', id, cmd, args })) return;
   if (!QUIET.has(cmd)) note({ id, cmd, text: 'Sent. Waiting for the tablet…', waiting: true });
@@ -309,8 +307,6 @@ function result(m) {
 }
 
 /* ---------- reading a tablet's health ---------- */
-const US = /-US$/.test(navigator.language);
-const warm = (c) => US ? Math.round(c * 9 / 5 + 32) + ' °F' : Math.round(c) + ' °C';
 const has = (v) => v !== undefined && v !== null && v !== '';
 function ago(t) {
   if (!t) return 'never';
@@ -325,9 +321,7 @@ const behind = (d) => has(d.status?.app) && older(d.status.app, newest());
 function troubles(d) {
   const s = d.status || {}, out = [];
   if (!d.online) return [['bad', 'Offline, last seen ' + ago(d.lastSeen)]];
-  if (s.batteryHotC >= 45) out.push(['bad', 'Running hot']);
   if (has(s.battery) && s.battery <= 20 && !s.charging) out.push(['bad', 'Battery low']);
-  if (s.wifi === false) out.push(['warn', 'Not on Wi‑Fi']);
   if (behind(d)) out.push(['warn', 'App out of date']);
   return out;
 }
@@ -337,8 +331,8 @@ function battery(s) {
   const i = el('i'); i.style.width = Math.max(6, Math.min(100, s.battery)) + '%';
   return el('div', { className: 'batt num' }, el('span', { className: 'cell' + (s.battery <= 20 && !s.charging ? ' low' : '') }, i), s.battery + '%');
 }
-const heat = (s) => has(s.batteryHotC) ? warm(s.batteryHotC) : '–';
-const net = (s) => s.wifi === true ? 'Wi‑Fi' : s.wifi === false ? 'No Wi‑Fi' : '–';
+const net = (s) => s.wifi || (s.ip ? 'Wi‑Fi' : '–'); // the network's name, when Android lets the app see it
+const showing = (s) => s.inApp || s.screen || '–';
 
 /* ---------- drawing ---------- */
 let rowSig = '';
@@ -372,9 +366,9 @@ function drawAll() {
     const td = (label, ...kids) => { const c = el('td', {}, ...kids); c.dataset.l = label; return c; };
     const row = el('tr', { className: d.online ? '' : 'off', onclick: (e) => { if (!e.target.closest('a,button')) location.hash = at; } },
       el('td', {}, el('div', { className: 'who' }, el('span', { className: 'dot' + (d.online ? ' on' : '') }), link, sub)),
-      td('Battery', battery(s), el('small', { textContent: s.charging ? 'Charging' : has(s.battery) ? s.batterySaver ? 'Battery saver on' : 'On battery' : '' })),
-      td('Temperature', el('span', { className: 'num' + (s.batteryHotC >= 45 ? ' bad' : s.batteryHotC >= 40 ? ' warn' : ''), textContent: heat(s) })),
-      td('Network', el('span', { className: s.wifi === false ? 'warn' : '', textContent: net(s) }), el('small', { className: 'num', textContent: s.ip || '' })),
+      td('Battery', battery(s), el('small', { textContent: s.charging ? 'Charging' : has(s.battery) ? 'On battery' : '' })),
+      td('On its screen', showing(s)),
+      td('Network', net(s), el('small', { className: 'num', textContent: s.ip || '' })),
       td('App', el('span', { className: 'num' + (behind(d) ? ' warn' : ''), textContent: has(s.app) ? s.app : '–' })),
       td('Android', el('span', { className: 'num', textContent: has(s.android) ? s.android : '–' })),
       el('td', {}, upd));
@@ -388,7 +382,7 @@ function drawWaiting() {
   for (const d of want.filter((x) => !have.some((r) => r.dataset.id === x.id))) {
     const name = el('input', { className: 'field', value: d.name === 'tablet' ? '' : d.name, placeholder: 'Name, e.g. kitchen', required: true, maxLength: 40, autocomplete: 'off' });
     name.setAttribute('aria-label', 'Name for this tablet');
-    const s = d.status || {}, about = [has(s.android) && 'Android ' + s.android, s.ip, 'ID ' + d.id.slice(0, 8)].filter(Boolean).join(', ');
+    const s = d.status || {}, about = [s.model, has(s.android) && 'Android ' + s.android, s.ip, 'ID ' + d.id.slice(0, 8)].filter(Boolean).join(', ');
     const row = el('form', { onsubmit: (e) => { e.preventDefault(); if (send({ type: 'approve', id: d.id, name: name.value.trim() })) say(name.value.trim() + ' is approved.'); } },
       el('div', {}, el('b', { textContent: 'A new tablet wants to join' }), el('p', { textContent: about + '. It can’t do anything until you approve it.' })),
       name, el('button', { className: 'btn main', textContent: 'Approve' }), el('button', { type: 'button', className: 'btn', textContent: 'Turn away', onclick: () => send({ type: 'remove', id: d.id }) }));
@@ -404,10 +398,10 @@ function drawOne(d) {
   document.querySelectorAll('[data-do]').forEach((b) => { b.disabled = !d.online; });
   const facts = [
     ['Battery', has(s.battery) ? s.battery + '%' + (s.charging ? ', charging' : '') : '–'],
-    ['Battery saver', s.batterySaver === undefined ? '–' : s.batterySaver ? 'On' : 'Off'],
-    ['Temperature', heat(s)], ['Network', net(s)], ['IP address', s.ip || '–'],
+    ['On its screen', showing(s)], ['Network', net(s)], ['IP address', s.ip || '–'],
     ['App', (has(s.app) ? s.app : '–') + (behind(d) ? ` (newest is ${newest()})` : '')],
     ['Android', has(s.android) ? s.android : '–'], ['WebView', has(s.webview) ? s.webview : '–'],
+    ['Storage free', has(s.storageFreeMB) ? (s.storageFreeMB / 1024).toFixed(1) + ' GB' : '–'],
     ['Last heard from', ago(d.online ? Math.max(d.lastSeen, 0) : d.lastSeen)],
   ];
   const sig = JSON.stringify(facts);
@@ -415,17 +409,15 @@ function drawOne(d) {
   const list = log.filter((n) => n.id === d.id).slice(0, 8);
   $('logbox').hidden = !list.length;
   $('log').replaceChildren(...list.map((n) => el('li', {}, el('b', { textContent: DOING[n.cmd] || n.cmd }), el('time', { textContent: ago(n.at) }), el('span', { className: n.ok ? '' : 'bad', textContent: n.text }))));
-  drawApps(s);
+  drawGoto(d);
   if (!watching && d.shot) show(d.shot);
   drawScreen();
 }
-// The status carries the installed apps; accept the likely shapes.
-let appSig = '';
-function drawApps(s) {
-  const list = (Array.isArray(s.apps) ? s.apps : []).map((a) => typeof a === 'string' ? { id: a, name: a } : { id: a.package || a.pkg || a.id, name: a.name || a.label || a.package || a.pkg || a.id }).filter((a) => a.id).sort((a, b) => a.name.localeCompare(b.name));
-  const sig = JSON.stringify(list); $('openapp').hidden = !list.length;
-  if (sig === appSig) return;
-  appSig = sig; $('openapp').replaceChildren(new Option('Open an app…', ''), ...list.map((a) => new Option(a.name, a.id)));
+let gotoList = null;
+function drawGoto(d) {
+  const list = screensOf(d);
+  if (list === gotoList) return;
+  gotoList = list; $('goto').replaceChildren(new Option('Go to…', ''), ...list.map((n) => new Option(n, n)));
 }
 
 /* ---------- the tablet's screen ---------- */
@@ -436,19 +428,20 @@ function stopWatching() { if (!watching) return; watching = ''; if (ws?.readySta
 function drawScreen() {
   const d = devices.get(here); if (!d) return;
   if (watching && !d.online) return stopWatching();
-  const got = watching && frameAt, ctl = watching === 'control';
+  const got = watching && frameAt, ctl = watching === 'control', shut = d.status?.mirrorAllowed === false;
   $('glass').className = (ctl && got ? 'touch' : '') + (got ? '' : ' dim');
-  $('veil').hidden = !!got; $('watch').hidden = !!watching || !d.online;
+  $('veil').hidden = !!got; $('watch').hidden = !!watching || !d.online || shut;
   $('watchbar').hidden = !watching; $('hands').hidden = !ctl; $('shotbar').hidden = !!watching;
   $('modeview').setAttribute('aria-pressed', String(watching === 'mirror')); $('modectl').setAttribute('aria-pressed', String(ctl));
   $('veilsay').textContent = !d.online ? d.name + ' is offline, so its screen can’t be shown.'
-    : ctl ? Date.now() - watchFrom > 8000 ? 'The tablet hasn’t opened a background screen. Its app may not support that yet.' : 'Opening a background screen…'
+    : shut ? 'Remote viewing is turned off on this tablet. It has to be turned back on there.'
+    : ctl ? Date.now() - watchFrom > 8000 ? 'The tablet hasn’t opened a background screen yet. It may be short of memory, or its app may be too old.' : 'Opening a background screen…'
     : watching ? Date.now() - watchFrom > 8000 ? 'No picture yet. The tablet may be asleep, or not allowing its screen to be shown.' : 'Asking the tablet for its screen…'
     : 'See what’s on the tablet. Watching never taps or types anything.';
   const quiet = got ? Math.floor((Date.now() - frameAt) / 1000) : 0;
-  $('modesay').textContent = (ctl ? 'You’re using a hidden screen. The tablet’s own screen stays where it is.' : 'Just watching. Clicking the picture does nothing.' + (canControl ? '' : ' Control is locked until the tablet app can do it in the background.')) + (quiet > 8 ? ` Last picture ${quiet} s ago.` : '');
+  $('modesay').textContent = (ctl ? 'You’re using a hidden copy. The tablet’s own screen stays where it is, but anything you change or save is saved for real.' : 'Just watching. Clicking the picture does nothing.' + (canControl ? '' : ' Control is switched off on the server.')) + (quiet > 8 ? ` Last picture ${quiet} s ago.` : '');
   $('shotsay').textContent = d.shot ? 'Last picture ' + ago(d.shotAt) + '.' : 'No picture yet.';
-  $('shot').disabled = !d.online; $('modectl').disabled = !canControl;
+  $('shot').disabled = !d.online || shut; $('modectl').disabled = !canControl;
 }
 $('watch').onclick = () => watch('mirror');
 $('modeview').onclick = () => watch('mirror');
@@ -481,15 +474,17 @@ $('glass').addEventListener('pointerup', (e) => {
   const a = down; down = null;
   const ring = (x, y) => { const r = $('glass').getBoundingClientRect(), i = el('i', { className: 'tap' }); i.style.left = x - r.left + 'px'; i.style.top = y - r.top + 'px'; $('glass').append(i); setTimeout(() => i.remove(), 500); };
   ring(e.clientX, e.clientY);
-  if (Math.hypot(e.clientX - a.x, e.clientY - a.y) < 10) return run(here, 'tap', TOUCH.tap(...a.at));
+  if (Math.hypot(e.clientX - a.x, e.clientY - a.y) < 10) return run(here, 'tap', { x: a.at[0], y: a.at[1] });
   const r = $('glass').getBoundingClientRect(), p = $('pic'), k = Math.min(r.width / p.naturalWidth, r.height / p.naturalHeight);
   const to = [a.at[0] + (e.clientX - a.x) / (p.naturalWidth * k), a.at[1] + (e.clientY - a.y) / (p.naturalHeight * k)].map((n) => +edge(n).toFixed(4));
-  run(here, 'swipe', TOUCH.swipe(...a.at, ...to, Math.max(80, Date.now() - a.t)));
+  run(here, 'swipe', { x1: a.at[0], y1: a.at[1], x2: to[0], y2: to[1], ms: Date.now() - a.t });
 });
 $('glass').addEventListener('pointercancel', () => { down = null; });
-document.querySelectorAll('[data-touch]').forEach((b) => { b.onclick = () => run(here, b.dataset.touch); });
-$('typing').onsubmit = (e) => { e.preventDefault(); if ($('text').value) { run(here, 'type', TOUCH.type($('text').value)); $('text').value = ''; } };
-$('openapp').onchange = () => { if ($('openapp').value) run(here, 'openApp', TOUCH.openApp($('openapp').value)); $('openapp').value = ''; };
+// "Home" here is nav, not the app's own home command: that one moves the real screen.
+$('goback').onclick = () => run(here, 'back');
+$('gohome').onclick = () => run(here, 'nav', { screen: screensOf(devices.get(here))[0] });
+$('typing').onsubmit = (e) => { e.preventDefault(); if ($('text').value) { run(here, 'type', { text: $('text').value }); $('text').value = ''; } };
+$('goto').onchange = () => { if ($('goto').value) run(here, 'nav', { screen: $('goto').value }); $('goto').value = ''; };
 
 $('pic').onload = () => $('glass').style.setProperty('--ar', $('pic').naturalWidth + '/' + $('pic').naturalHeight);
 
@@ -524,7 +519,7 @@ $('rename').onclick = async () => {
 };
 $('remove').onclick = async () => {
   const id = here, d = devices.get(id);
-  if (!await ask({ title: `Remove ${d.name}?`, body: 'You won’t be able to see or manage it until you approve it again. If it’s still on, it will ask to join again.', yes: 'Remove', danger: true })) return;
+  if (!await ask({ title: `Remove ${d.name}?`, body: 'You won’t be able to see or manage it until you approve it again. If it’s still on, it will ask to join again in about 6 hours, or when it’s restarted.', yes: 'Remove', danger: true })) return;
   if (send({ type: 'remove', id })) { location.hash = '#/'; say(d.name + ' removed.'); }
 };
 
