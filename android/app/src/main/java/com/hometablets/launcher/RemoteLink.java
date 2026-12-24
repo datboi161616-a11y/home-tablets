@@ -13,6 +13,13 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
+import java.security.MessageDigest;
+import java.security.cert.CertificateException;
+import java.security.cert.X509Certificate;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.TrustManager;
+import javax.net.ssl.X509TrustManager;
+
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
@@ -54,6 +61,10 @@ final class RemoteLink {
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(0, TimeUnit.SECONDS)
             .build();
+    // The admin hub runs on the camera server, which has a self-signed certificate. The hub
+    // connection trusts exactly that one (its SHA-256 fingerprint from CAMERA_SERVER), the same
+    // way the camera link does. The plain client above still reaches the public site (remote.json).
+    private final OkHttpClient wss = pinnedToCamera(http);
 
     private volatile WebSocket socket; // set on the io thread, read on the main thread
     private boolean connected, approved, stopped;
@@ -127,7 +138,7 @@ final class RemoteLink {
 
         String name = "Tablet (" + prefs.getString("profile", "family") + ")";
         String url = hub + "?id=" + id() + "&secret=" + secret() + "&name=" + Uri.encode(name);
-        socket = http.newWebSocket(new Request.Builder().url(url).build(), new WebSocketListener() {
+        socket = wss.newWebSocket(new Request.Builder().url(url).build(), new WebSocketListener() {
             @Override public void onOpen(WebSocket ws, Response response) {
                 Log.i(TAG, "Remote link connected");
                 main.post(() -> { connected = true; retry = 0; sendStatus(); });
@@ -238,6 +249,32 @@ final class RemoteLink {
     private void send(JSONObject obj) {
         WebSocket s = socket;
         if (s != null) s.send(obj.toString());
+    }
+
+    /** A client that trusts only the camera server's own certificate, for the admin hub. */
+    private static OkHttpClient pinnedToCamera(OkHttpClient base) {
+        try {
+            String[] where = BuildConfig.CAMERA_SERVER.split(" "); // address and certificate fingerprint
+            if (where.length < 2 || where[1].isEmpty()) return base; // no camera server set up
+            final String want = where[1].replaceAll("[^0-9A-Fa-f]", "").toLowerCase(java.util.Locale.ROOT);
+            X509TrustManager tm = new X509TrustManager() {
+                @Override public void checkClientTrusted(X509Certificate[] c, String t) throws CertificateException { throw new CertificateException(); }
+                @Override public void checkServerTrusted(X509Certificate[] c, String t) throws CertificateException {
+                    StringBuilder got = new StringBuilder();
+                    try {
+                        for (byte b : MessageDigest.getInstance("SHA-256").digest(c[0].getEncoded())) got.append(String.format("%02x", b));
+                    } catch (java.security.NoSuchAlgorithmException e) { throw new CertificateException(e); }
+                    if (!got.toString().equals(want)) throw new CertificateException("not our server");
+                }
+                @Override public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
+            };
+            SSLContext ctx = SSLContext.getInstance("TLS");
+            ctx.init(null, new TrustManager[] { tm }, null);
+            return base.newBuilder().sslSocketFactory(ctx.getSocketFactory(), tm).hostnameVerifier((host, session) -> true).build();
+        } catch (Exception e) {
+            Log.w(TAG, "admin cert pin failed: " + e);
+            return base;
+        }
     }
 
     // Screen pictures while someone is watching: ~1 per second (control a bit faster).

@@ -29,10 +29,12 @@ const SLOW = 1.5 * (1 << 20);         // unsent bytes before a dashboard starts 
 // Every other command is refused unless that dashboard is in background control of that tablet.
 const ANYTIME = new Set(['status', 'shot', 'apps', 'update', 'restart', 'reload']);
 
-// What the hub says to a tablet. If RemoteLink.java expects different words, this is the place.
+// What the hub says to a tablet. These match RemoteLink.java: 'welcome' (so it knows it's
+// approved and may send screen pictures) and 'stream' (which screens to send, if any).
 const toTablet = {
   cmd: (cmd, args) => ({ type: 'cmd', cmd, args: args ?? {} }),
-  watch: (mode) => ({ type: 'watch', mode }), // mirror | control | both | '' to stop
+  welcome: () => ({ type: 'welcome', approved: true }),
+  watch: (mode) => ({ type: 'stream', mirror: mode === 'mirror' || mode === 'both', control: mode === 'control' || mode === 'both' }),
 };
 
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
@@ -82,7 +84,7 @@ export function adminHub(root, { backgroundControl = false } = {}) {
     const old = d.peer;
     d.peer = peer; d.lastSeen = Date.now(); d.asked = '';
     if (old) old.end();
-    if (d.approved) { peer.limit = BIG; save(); }
+    if (d.approved) { peer.limit = BIG; save(); peer.send(toTablet.welcome()); }
     tellOne(d); setWatch(d);
 
     peer.onText = (text) => {
@@ -148,6 +150,7 @@ export function adminHub(root, { backgroundControl = false } = {}) {
       if (m.type === 'approve') {
         if (!d.peer) return no('That tablet has disconnected. It will ask again by itself.');
         d.approved = true; d.name = clean(m.name) || d.name; d.peer.limit = BIG;
+        d.peer.send(toTablet.welcome());
         save(); tellOne(d); return setWatch(d);
       }
       if (m.type === 'rename') {
