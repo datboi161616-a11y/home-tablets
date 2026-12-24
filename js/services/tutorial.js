@@ -5,11 +5,13 @@
 // at that moment: the plane overhead, his sky, the next launch, the deck going red.
 //
 // A beat is one of:
-//   { route: /regex/, go: 'route' | fn, say: () => ({ eye, title, line }) }   words across the
-//       bottom of the real screen. Asked again five times a second, so they can be live.
+//   { route: /regex/, go: 'route' | fn, say: () => ({ eye, title, line }) }   words in
+//       the panel under the real screen, which is shown smaller, in a frame, so that what can be
+//       tapped (one big coloured button) is never mixed up with what is being shown. Asked again five times a second, so they can be live.
 //   { stage: () => html, ready: fn }   a full-screen page of the tour's own (data-tu buttons).
 // and may have: go (the screen to be on), next: 'button text' (null = no button), wait: fn ->
-// true when done by itself, skipIf: fn -> true to leave the beat out, leave: fn.
+// true when done by itself, quiet: the button is only a way past (the thing to do is on the
+// screen: `spot` [left, top, width, height] draws a frame around it), skipIf: fn -> true to leave the beat out, leave: fn.
 import { profile, settings } from '../config.js';
 import { setWelcomeDone } from './welcome-state.js';
 import { householdName } from './family.js';
@@ -115,18 +117,18 @@ const WHY = {
 const KITCHEN = [
   { go: 'home', next: 'Let’s go',
     stage: () => page(hello(), 'Let’s make this screen yours. It takes about two minutes, and you’ll want your phone.') },
-  { route: /^addphotos/, go: 'addphotos', next: 'I’ll do it later', quiet: true, low: true,
+  { route: /^addphotos/, go: 'addphotos', next: 'Skip this step', quiet: true, spot: [40, 108, 480, 666],
     skipIf: () => !uploadUrl(), enter: () => { const p = newestPhoto(); photoBefore = p ? p.id : null; made.photo = null; },
     wait: arrived,
-    say: () => ({ eye: 'First, your photos', title: 'Send it a picture you love', line: 'Point your phone’s camera at the code and choose one. Then look up here.' }) },
+    say: () => ({ eye: 'First, your photos', title: 'Send it a picture you love', line: 'Point your phone’s camera at the code in the frame, and choose one. Then look up here.' }) },
   { skipIf: () => !made.photo, next: 'I love it',
-    stage: () => `<div class="tu-photo" style="background-image:url('${encodeURI(made.photo.src)}')"></div><div class="tu-fade"></div>
+    stage: () => `<div class="tu-photo" style="background-image:url('${encodeURI(made.photo.src)}')"></div><div class="tu-panel"></div>
       ${words({ eye: made.photo.name ? `From ${esc(made.photo.name)}` : 'Just now, from your phone', title: 'That’s your kitchen now', line: 'Send as many as you like, whenever you like. They take turns all day.' })}` },
   { skipIf: () => !dinners.length && !dinnersComing(), wait: () => !dinners.length && !dinnersComing(), next: null, more: true,
-    stage: () => `<div class="tu-solid"></div><div class="tu-ask"><div class="tu-eye">${late() ? 'Tomorrow night' : 'Tonight'}</div><div class="tu-big">What sounds good?</div></div>
-      <div class="tu-dishes">${dinnersComing() ? '<div class="tu-line">Finding something good…</div>' : threeDinners().map((r) => `<button class="tu-dish" data-tu="dish" data-id="${esc(r.id)}" style="background-image:url('${encodeURI(r.pic.src)}')"><span>${esc(r.title)}${r.minutes ? `<i>${r.minutes} min</i>` : ''}</span></button>`).join('')}</div>` },
+    stage: () => `<div class="tu-solid"></div><div class="tu-ask"><div class="tu-eye">${late() ? 'Tomorrow night' : 'Tonight'}</div><div class="tu-big">Tap the one that sounds good</div></div>
+      <div class="tu-dishes">${dinnersComing() ? '<div class="tu-line">Finding something good…</div>' : threeDinners().map((r) => `<button class="tu-dish" data-tu="dish" data-id="${esc(r.id)}" style="background-image:url('${encodeURI(r.pic.src)}')"><span>${esc(r.title)}${r.minutes ? `<i>${r.minutes} min</i>` : ''}<b>Make this</b></span></button>`).join('')}</div>` },
   { route: /^dish\//, go: () => `dish/${made.dish.id}`, skipIf: () => !made.dish, next: 'Yum. What else?',
-    say: () => ({ eye: 'Dinner is decided', title: `It’s on for ${late() ? 'tomorrow' : 'tonight'}`, line: 'It walks you through every step, starts the timers, and writes the shopping list for your phone. Thousands more where that came from.' }) },
+    say: () => ({ eye: 'Dinner is decided', title: `It’s on for ${late() ? 'tomorrow' : 'tonight'}`, line: 'It walks you through every step, times it, and sends the shopping list to your phone.' }) },
   { route: /^forecast/, go: 'forecast', next: 'Handy',
     say: () => {
       const a = outside && advice(outside.f);
@@ -135,7 +137,7 @@ const KITCHEN = [
     } },
   { next: () => ((made.picks || []).length ? `Add ${made.picks.length === 1 ? 'it' : `these ${made.picks.length}`}` : 'None of these'),
     leave: () => pickExtras(made.picks || []),
-    stage: () => `<div class="tu-solid"></div><div class="tu-ask"><div class="tu-eye">Made for you</div><div class="tu-big">Tap anything you’d use</div></div>
+    stage: () => `<div class="tu-solid"></div><div class="tu-ask"><div class="tu-eye">Made for you</div><div class="tu-big">Tap everything you’d use</div></div>
       <div class="tu-picks">${EXTRAS.filter((x) => WHY[x.id]).map((x) => { const on = (made.picks || []).indexOf(x.id) >= 0;
     return `<button class="tu-pick${on ? ' on' : ''}" data-tu="pick" data-id="${x.id}" style="background:${x.bg};color:${x.ink}"><b>${esc(x.name)}</b><span style="color:${x.soft}">${WHY[x.id]}</span><i>${on ? '✓' : '+'}</i></button>`; }).join('')}</div>` },
   { route: /^home/, go: 'home', next: 'Start using it', last: true,
@@ -143,7 +145,7 @@ const KITCHEN = [
       const did = [made.photo && 'your photo is up', made.dish && 'dinner is picked', (made.picks || []).length && 'your apps are in the Menu'].filter(Boolean);
       const list = did.length > 1 ? `${did.slice(0, -1).join(', ')} and ${did[did.length - 1]}` : did[0] || '';
       return { eye: 'All set', title: `It’s yours${who() ? `, ${who()}` : ''}`,
-        line: `${list ? `${list.charAt(0).toUpperCase()}${list.slice(1)}. ` : ''}Touch the screen any time and the buttons appear. At night it dims to a soft clock by itself.` };
+        line: `${list ? `${list.charAt(0).toUpperCase()}${list.slice(1)}. ` : ''}Touch the screen any time and the buttons appear.` };
     } },
 ];
 
@@ -155,7 +157,7 @@ const TOM = [
       const flight = textOf('[data-flight]'), far = textOf('[data-dist]'), route = textOf('[data-route]');
       const live = /\d/.test(flight) && far && !/^SAMPLE/.test(textOf('[data-count]'));
       return { eye: 'Right now, over your house', title: live ? `${esc(flight)} is ${esc(far.replace(/ MI .*$/i, ''))} miles from you` : 'Every plane above you, live',
-        line: `${live && /→/.test(route) ? `${esc(route)}. ` : ''}Hear one go over? Look here: who it is, where it’s headed, and a photo of that very plane. Every new kind goes in your log.` };
+        line: `${live && /→/.test(route) ? `${esc(route)}. ` : ''}Hear one go over? Look here. Every new kind goes in your log.` };
     } },
   { route: /^dome/, go: 'dome', next: 'Keep going',
     say: () => {
@@ -188,69 +190,81 @@ const WIFI_FIRST = {
 
 // ---------------- Drawing ----------------
 const tom = () => profile === 'tom';
+// Where the real screen is shown while the tour talks about it: smaller, above the panel.
+const SHOW = { k: 0.72, left: 179, top: 16 };
 const words = ({ eye, title, line, swipe }) => `<div class="tu-words"><div class="tu-eye">${eye}</div><div class="tu-title">${title}</div><div class="tu-line">${line}</div>${swipe ? '<div class="tu-swipe"><i></i></div>' : ''}</div>`;
 const page = (title, line) => `<div class="tu-veil"></div><div class="tu-page"><div class="tu-huge">${title}</div><div class="tu-line">${line}</div></div>`;
 function styles() {
   const t = tom();
   const head = t ? 'Oxanium,sans-serif' : 'Outfit,sans-serif';
-  const hot = t ? '#FFB547' : '#FFC9A3';
+  const hot = t ? '#FFB547' : '#FF9466';
   return `
   .tu{position:absolute;top:0;left:0;width:1280px;height:800px;z-index:50;overflow:hidden;color:#fff;font-family:${t ? 'Oxanium,sans-serif' : 'Inter,sans-serif'}}
   .tu>div{position:absolute;top:0;left:0;width:1280px;height:800px}
-  .tu-veil,.tu-solid,.tu-photo,.tu-fade{position:absolute;top:0;left:0;width:1280px;height:800px}
-  .tu-veil{background:${t ? 'rgba(2,4,10,.80)' : 'linear-gradient(120deg,rgba(24,20,40,.94),rgba(60,30,38,.80))'}}
-  .tu-solid{background:linear-gradient(150deg,#1B2036,#2E1D26)}
-  .tu-photo{background:#0B0E18 center/cover no-repeat;animation:tu-photo 9s ease-out both}
+  .tu-veil,.tu-solid{position:absolute;top:0;left:0;width:1280px;height:800px;background:${t ? '#04060C' : 'linear-gradient(150deg,#1B2036,#2E1D26)'}}
+  .tu-photo{position:absolute;top:0;left:0;width:1280px;height:608px;background:#0B0E18 center/cover no-repeat;animation:tu-photo 9s ease-out both}
   @keyframes tu-photo{0%{opacity:0;transform:scale(1.08)}12%{opacity:1}100%{opacity:1;transform:scale(1)}}
-  .tu-fade,.tu-band{background:linear-gradient(rgba(6,8,16,0),rgba(6,8,16,.95) 34%,rgba(6,8,16,.98))}
-  .tu-fade{top:400px;height:400px}
-  .tu-band{position:absolute;left:0;top:450px;width:1280px;height:350px}
-  .tu-band.low{top:572px;height:228px}
-  .tu-words{position:absolute;left:64px;bottom:46px;width:1152px}
+  .tu-panel{position:absolute;left:0;top:608px;width:1280px;height:192px;background:${t ? '#0B1322' : '#232842'}}
+  .tu-frame{position:absolute;left:${SHOW.left - 4}px;top:${SHOW.top - 4}px;width:${1280 * SHOW.k}px;height:${800 * SHOW.k}px;border:4px solid rgba(255,255,255,.30);border-radius:18px;box-sizing:content-box}
+  .tu-spot{position:absolute;border:7px solid ${hot};border-radius:26px;box-sizing:border-box}
+  .tu-words{position:absolute;left:64px;top:622px;width:760px}
   .tu-in{animation:tu-in .45s ease-out both}
   @keyframes tu-in{0%{opacity:0;transform:translate3d(0,20px,0)}100%{opacity:1;transform:translate3d(0,0,0)}}
   .tu-eye{font-size:18px;font-weight:600;letter-spacing:${t ? '3px' : '.5px'};${t ? 'text-transform:uppercase;' : ''}color:${hot}}
-  .tu-title{font:500 48px/1.1 ${head};margin-top:8px}
-  .tu-line{font-size:22px;line-height:1.4;margin-top:12px;color:rgba(255,255,255,.88);max-width:620px}
+  .tu-title{font:500 38px/1.12 ${head};margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tu-line{font-size:21px;line-height:1.35;margin-top:7px;color:rgba(255,255,255,.88)}
   .tu-page{position:absolute;left:120px;top:210px;width:980px}
   .tu-huge{font:${t ? 500 : 300} 84px/1.04 ${head};letter-spacing:-1px}
-  .tu-words .tu-line{min-height:62px}
   .tu-page .tu-line{font-size:27px;margin-top:24px;max-width:820px}
-  .tu-ask{position:absolute;left:64px;top:70px}
-  .tu-big{font:500 60px/1.1 ${head};margin-top:6px}
+  .tu-ask{position:absolute;left:64px;top:94px}
+  .tu-big{font:500 50px/1.1 ${head};margin-top:6px}
   .tu-dishes{position:absolute;left:64px;top:200px;width:1152px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-gap:24px}
   .tu-dish{position:relative;height:430px;border:0;border-radius:28px;background:#2B2F45 center/cover no-repeat;overflow:hidden;padding:0;cursor:pointer}
   .tu-dish span{position:absolute;left:0;right:0;bottom:0;padding:70px 24px 22px;text-align:left;font:500 27px/1.2 ${head};color:#fff;background:linear-gradient(rgba(6,8,16,0),rgba(6,8,16,.88) 60%)}
   .tu-dish i{display:block;font:500 18px Inter,sans-serif;color:rgba(255,255,255,.82);margin-top:6px}
+  .tu-dish b{display:block;margin-top:16px;height:60px;border-radius:30px;font:600 21px/60px Inter,sans-serif;text-align:center;background:${hot};color:#1D1420}
   .tu-picks{position:absolute;left:64px;top:200px;width:1152px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-gap:20px}
   .tu-pick{position:relative;height:205px;border:0;border-radius:26px;padding:24px;text-align:left;cursor:pointer;display:flex;flex-direction:column;justify-content:flex-end}
   .tu-pick b{font:500 27px/1.15 ${head}}
   .tu-pick span{font-size:18px;line-height:1.3;margin-top:6px}
-  .tu-pick i{position:absolute;right:18px;top:18px;width:46px;height:46px;border-radius:23px;font:500 28px/46px Outfit,sans-serif;text-align:center;background:rgba(127,127,127,.28)}
+  .tu-pick i{position:absolute;right:18px;top:18px;width:46px;height:46px;border-radius:23px;font:500 28px/46px Outfit,sans-serif;text-align:center;background:${hot};color:#1D1420}
   .tu-pick.on{box-shadow:0 0 0 5px #fff}
   .tu-pick.on i{background:#fff;color:#1D2430}
-  .tu .tu-acts{top:auto;left:auto;right:64px;bottom:48px;width:auto;height:auto;display:flex;flex-direction:row-reverse;align-items:center}
+  .tu .tu-acts{top:auto;left:auto;right:64px;bottom:58px;width:auto;height:auto;display:flex;flex-direction:row-reverse;align-items:center}
   .tu .tu-acts.page{right:auto;left:120px;bottom:150px;flex-direction:row}
-  .tu-btn{min-height:76px;padding:0 36px;border:0;border-radius:${t ? '6px' : '38px'};font:600 23px ${t ? head : 'Inter,sans-serif'};cursor:pointer;background:${t ? '#FFB547' : '#fff'};color:${t ? '#05070D' : '#1D2430'};white-space:nowrap}
-  .tu-btn.quiet{background:rgba(255,255,255,.18);color:#fff}
-  .tu-end{background:none;border:0;color:rgba(255,255,255,.72);font:500 18px ${t ? head : 'Inter,sans-serif'};min-height:60px;cursor:pointer;padding:0 20px}
-  .tu .tu-bars{left:64px;top:780px;width:1152px;height:5px;display:flex}
+  .tu-btn{min-width:240px;min-height:88px;padding:0 38px;border:0;border-radius:${t ? '8px' : '44px'};font:700 26px ${t ? head : 'Inter,sans-serif'};cursor:pointer;background:${hot};color:#1D1420;white-space:nowrap}
+  .tu-btn.quiet{min-width:0;min-height:68px;background:none;box-shadow:inset 0 0 0 2px rgba(255,255,255,.55);color:#fff;font-size:20px;font-weight:600;padding:0 30px;margin:0 16px}
+  .tu-end{position:absolute;top:24px;width:132px;min-height:60px;border:0;border-radius:${t ? '8px' : '30px'};background:rgba(255,255,255,.13);color:#fff;font:600 18px ${t ? head : 'Inter,sans-serif'};cursor:pointer}
+  .tu .tu-sides{height:0}
+  .tu .tu-bars{left:64px;top:782px;width:1152px;height:5px;display:flex}
   .tu-bars span{flex:1;height:5px;border-radius:3px;margin-right:8px;background:rgba(160,165,180,.42)}
   .tu-bars span.on{background:${t ? '#FFB547' : '#E2674A'}}
-  .tu-swipe{position:absolute;left:860px;bottom:150px;width:290px;height:44px}
+  .tu-swipe{position:absolute;left:431px;top:-300px;width:290px;height:44px}
   .tu-swipe i{position:absolute;right:0;width:44px;height:44px;border-radius:22px;background:rgba(255,181,71,.9);animation:tu-swipe 2.2s ease-in-out infinite}
   @keyframes tu-swipe{0%{opacity:0;transform:translate3d(0,0,0)}20%{opacity:1}70%{opacity:1;transform:translate3d(-230px,0,0)}100%{opacity:0;transform:translate3d(-230px,0,0)}}
   @media (prefers-reduced-motion:reduce){.tu-in,.tu-photo,.tu-swipe i{animation:none}}`;
 }
 
 let drawnBody = '', drawnWords = '', drawnActs = '';
+// The screens themselves are put away and rebuilt as the tour goes: this rule outlives them.
+function shrink(on) {
+  const screen = document.getElementById('screen');
+  if (!screen) return;
+  if (on && !document.getElementById('tu-show')) {
+    const st = document.createElement('style');
+    st.id = 'tu-show';
+    st.textContent = `#screen.touring{background:${tom() ? '#04060C' : '#151827'}}#screen.touring>div:first-child{transform:translate(${SHOW.left}px,${SHOW.top}px) scale(${SHOW.k});transform-origin:0 0;border-radius:20px;overflow:hidden}`;
+    document.head.appendChild(st);
+  }
+  screen.classList.toggle('touring', on);
+}
 function ensureRoot() {
   const screen = document.getElementById('screen');
   if (!screen) return null;
   if (!root || !root.isConnected) {
     root = document.createElement('div');
     root.className = 'tu';
-    root.innerHTML = `${tom() ? '<link rel="stylesheet" crossorigin href="https://fonts.googleapis.com/css2?family=Oxanium:wght@300;500;700&family=JetBrains+Mono:wght@400;600&display=swap">' : ''}<style>${styles()}</style><div data-tu-body></div><div class="tu-bars" data-tu-bars></div><div class="tu-acts" data-tu-acts></div>`;
+    root.innerHTML = `${tom() ? '<link rel="stylesheet" crossorigin href="https://fonts.googleapis.com/css2?family=Oxanium:wght@300;500;700&family=JetBrains+Mono:wght@400;600&display=swap">' : ''}<style>${styles()}</style><div data-tu-body></div><div class="tu-bars" data-tu-bars></div><div class="tu-acts" data-tu-acts></div><div class="tu-sides" data-tu-sides></div>`;
     root.addEventListener('click', onClick);
     screen.appendChild(root);
     drawnBody = drawnWords = drawnActs = '';
@@ -264,6 +278,7 @@ const part = (s) => root.querySelector(`[data-tu-${s}]`);
 // Looked at five times a second, written only when something changed: writing it again makes
 // the tablet redraw the whole screen, for nothing.
 function draw(step) {
+  shrink(!step.stage);
   const key = `${idx}|${step.stage ? 'stage' : 'words'}`;
   if (step.stage) {
     const html = step.stage();
@@ -274,20 +289,24 @@ function draw(step) {
     }
   } else {
     const html = words(step.say());
-    if (drawnBody !== key) { part('body').innerHTML = `<div class="tu-band${step.low ? ' low' : ''}"></div><div class="tu-in" data-tu-words></div>`; drawnBody = key; drawnWords = ''; }
+    if (drawnBody !== key) { const p = step.spot;
+      part('body').innerHTML = `<div class="tu-frame"></div>${p ? `<div class="tu-spot" style="left:${SHOW.left + p[0] * SHOW.k - 8}px;top:${SHOW.top + p[1] * SHOW.k - 8}px;width:${p[2] * SHOW.k + 16}px;height:${p[3] * SHOW.k + 8}px"></div>` : ''}<div class="tu-panel"></div><div class="tu-in" data-tu-words></div>`; drawnBody = key; drawnWords = ''; }
     if (drawnWords !== html) { part('words').innerHTML = html; drawnWords = html; }
   }
   const next = typeof step.next === 'function' ? step.next() : step.next;
   const first = idx === firstBeat();
   const acts = `${step.wifi && canOpenWifi() ? '<button class="tu-btn" data-tu="wifi">Wi-Fi settings</button>' : ''}
-    ${next ? `<button class="tu-btn${step.quiet ? ' quiet' : ''}" data-tu="${step.last ? 'done' : 'next'}"${step.wifi && canOpenWifi() ? ' style="margin-left:16px"' : ''}>${next}</button>` : ''}
-    ${step.more ? `${dinners.length > 3 ? '<button class="tu-btn quiet" data-tu="more">Show me others</button>' : ''}<button class="tu-end" data-tu="next">Not tonight</button>` : ''}
-    ${step.last || step.wifi ? '' : `<button class="tu-end" data-tu="end">${first ? 'Not now' : 'Skip the tour'}</button>`}
-    ${idx > firstBeat() + 1 && !step.last ? '<button class="tu-end" data-tu="back">Back</button>' : ''}`;
+    ${next ? `<button class="tu-btn${step.quiet || (step.stage && next === 'None of these') ? ' quiet' : ''}" data-tu="${step.last ? 'done' : 'next'}">${next}${step.quiet || next === 'None of these' ? '' : ' →'}</button>` : ''}
+    ${step.more ? `<button class="tu-btn quiet" data-tu="next">Not tonight</button>${dinners.length > 3 ? '<button class="tu-btn quiet" data-tu="more">Show me others</button>' : ''}` : ''}
+    ${first && !step.wifi ? '<button class="tu-btn quiet" data-tu="end">Not now</button>' : ''}`;
+  // Leaving and going back sit out at the top corners, away from the one button that goes on.
+  const sides = `${idx > firstBeat() + 1 ? '<button class="tu-end" style="left:24px" data-tu="back">← Back</button>' : ''}
+    ${first || step.wifi || step.last ? '' : '<button class="tu-end" style="right:24px" data-tu="end">Skip tour</button>'}`;
   if (acts !== drawnActs) {
     drawnActs = acts;
     part('acts').className = `tu-acts${first || step.wifi ? ' page' : ''}`;
     part('acts').innerHTML = acts;
+    part('sides').innerHTML = sides;
     part('bars').innerHTML = first || step.wifi ? '' : script.slice(firstBeat() + 1).map((_, i) => `<span${i < idx - firstBeat() ? ' class="on"' : ''}></span>`).join('');
   }
 }
@@ -370,4 +389,5 @@ export function stop(markDone) {
   removeEventListener('pointerdown', touched, true);
   if (root) root.remove();
   root = null;
+  shrink(false);
 }
