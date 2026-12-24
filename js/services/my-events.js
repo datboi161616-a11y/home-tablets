@@ -179,3 +179,24 @@ export function myEventsOn(d) {
 }
 
 export const getMyEvent = (id) => myEvents().find((e) => e.id === id) || null;
+
+/**
+ * Save calendar events a phone left waiting in the tablet's inbox (typed on the phone, or
+ * read from a pasted email / photo). Each is taken once. Returns how many were saved.
+ * Does nothing in a browser (no tablet) or in the ghost copy.
+ */
+export function drainTabletEvents() {
+  try {
+    const N = window.TabletNative;
+    if (!N || !N.drainEvents) return 0;
+    const list = JSON.parse(N.drainEvents() || '[]');
+    if (!Array.isArray(list) || !list.length) return 0;
+    let n = 0;
+    list.forEach((e) => {
+      // A bad one is skipped and the rest still land (saveMyEvent throws friendly messages).
+      try { saveMyEvent({ title: e.title, date: e.date, allDay: !!e.allDay, time: e.time, minutes: e.minutes }); n += 1; }
+      catch (err) { /* skip this one */ }
+    });
+    return n;
+  } catch (e) { return 0; }
+}

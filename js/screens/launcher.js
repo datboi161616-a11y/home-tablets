@@ -30,7 +30,7 @@ import * as timerSvc from '../services/timers.js';
 import { tileArt } from '../art.js';
 import { topBar, esc } from './ui.js';
 import { openKeyboard, keyboardStyle } from './keyboard.js';
-import { extrasOn } from '../services/extras.js';
+import { extrasOn, picked } from '../services/extras.js';
 
 let offExtras = [];
 let timer, secTimer, offNotes, offPhotos, offKitchen, offTimers, onWake, onOnline, holdTimer, kb;
@@ -213,7 +213,8 @@ const DEFAULT_LAYOUT = [
   'car', 'apps', 'settings',
 ];
 function readLayout() {
-  try { const d = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null'); return Array.isArray(d) ? d : DEFAULT_LAYOUT; } catch (e) { return DEFAULT_LAYOUT; }
+  const fresh = picked().concat(DEFAULT_LAYOUT); // (the apps chosen in the first-start tour come first, out of their folders)
+  try { const d = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null'); return Array.isArray(d) ? d : fresh; } catch (e) { return fresh; }
 }
 function writeLayout(items) {
   try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(items)); } catch (e) { /* storage full: this visit only */ }

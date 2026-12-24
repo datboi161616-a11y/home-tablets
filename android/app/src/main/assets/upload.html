@@ -11,23 +11,39 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23C2491F'/%3E%3Crect x='12' y='16' width='40' height='28' rx='4' fill='none' stroke='%23fff' stroke-width='5'/%3E%3Cpath d='M24 52h16' stroke='%23fff' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
 <title>Your kitchen screen</title>
 <style>
-  :root { --ink:#1D2430; --ink2:#4A5363; --bg:#ECEEF0; --card:#fff; --accent:#C2491F; --line:#D9DDE2;
-          --field:#fff; --soft:#EEF0F2; --soft2:#F1F2F4; --tabs:#DDE1E6; --ph:#C9CFD6; --okc:#2F6B4F; --errc:#B3261E; --warn:#8A5A00; --faint:#8A93A3; }
+  :root { --ink:#1E232B; --ink2:#5A6472; --bg:#F4F2EF; --card:#FFFFFF; --accent:#C44A20; --accent2:#E0683A; --line:#E7E3DC;
+          --field:#FFFFFF; --soft:#F0ECE6; --soft2:#F4F1EC; --tabs:#FFFFFF; --ph:#D6D0C8; --okc:#1F7A52; --errc:#C02B22; --warn:#8A5A00; --faint:#9AA2AE;
+          --ring:rgba(196,74,32,.28); --shadow:0 1px 2px rgba(31,27,22,.05), 0 6px 18px rgba(31,27,22,.07); --barbg:rgba(255,255,255,.86); }
   @media (prefers-color-scheme: dark) {
-    :root { --ink:#E8EBEF; --ink2:#A9B1BE; --bg:#101318; --card:#1B2028; --accent:#D4572B; --line:#343C48;
-            --field:#232A34; --soft:#262D38; --soft2:#262D38; --tabs:#232A34; --ph:#2A313C; --okc:#6BC79A; --errc:#FF8A80; --warn:#E8B04A; --faint:#7D8695; }
+    :root { --ink:#ECEFF3; --ink2:#AAB2BE; --bg:#0F1216; --card:#1A1F26; --accent:#E2673B; --accent2:#F0804F; --line:#303844;
+            --field:#222935; --soft:#242B35; --soft2:#242B35; --tabs:#1A1F26; --ph:#2A313C; --okc:#5FCB97; --errc:#FF8A80; --warn:#E8B04A; --faint:#79818E;
+            --ring:rgba(226,103,59,.42); --shadow:0 1px 2px rgba(0,0,0,.3), 0 10px 26px rgba(0,0,0,.4); --barbg:rgba(26,31,38,.86); }
   }
   * { box-sizing: border-box; }
   [hidden] { display:none !important; }
   html { -webkit-text-size-adjust:100%; }
-  body { margin:0; background:var(--bg); color:var(--ink); font:17px/1.4 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color:transparent; }
-  main { max-width:560px; margin:0 auto; padding:24px max(18px, env(safe-area-inset-right)) calc(60px + env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); padding-top:calc(24px + env(safe-area-inset-top)); }
-  h1 { font-size:28px; margin:8px 0 4px; }
-  .sub { color:var(--ink2); margin:0 0 20px; }
-  .card { background:var(--card); border-radius:20px; padding:20px; margin-bottom:16px; }
-  label { display:block; font-weight:600; font-size:15px; margin:0 0 6px; }
-  input[type=text], input[type=url] { width:100%; font:inherit; font-size:17px; padding:14px; border:1px solid var(--line); border-radius:12px; margin-bottom:14px; background:var(--field); color:var(--ink); }
-  .pick { display:flex; align-items:center; justify-content:center; width:100%; min-height:64px; border-radius:16px; background:var(--accent); color:#fff; font-weight:700; font-size:19px; border:0; cursor:pointer; font-family:inherit; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color:transparent; -webkit-font-smoothing:antialiased; }
+  main { max-width:560px; margin:0 auto; padding:0 max(16px, env(safe-area-inset-right)) calc(86px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  /* Compact app header: brand mark, which kitchen screen this is, and a quiet trust line. */
+  .appbar { position:sticky; top:0; z-index:15; display:flex; align-items:center; gap:12px;
+            margin:0 -16px 16px; padding:calc(10px + env(safe-area-inset-top)) 16px 10px;
+            background:var(--barbg); -webkit-backdrop-filter:saturate(1.5) blur(14px); backdrop-filter:saturate(1.5) blur(14px); border-bottom:1px solid var(--line); }
+  .brand-mark { flex:none; width:40px; height:40px; border-radius:12px; display:flex; align-items:center; justify-content:center;
+                background:linear-gradient(145deg, var(--accent2), var(--accent)); box-shadow:0 2px 8px var(--ring); }
+  .brand-mark svg { width:23px; height:23px; display:block; }
+  .brand-text { min-width:0; }
+  .brand-name { font-size:18px; font-weight:800; letter-spacing:-.01em; line-height:1.15; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .brand-sub { font-size:12.5px; color:var(--ink2); line-height:1.2; margin-top:1px; display:flex; align-items:center; gap:5px; }
+  .brand-sub svg { width:12px; height:12px; flex:none; opacity:.85; }
+  h1 { font-size:22px; margin:2px 0 14px; letter-spacing:-.01em; }
+  .sub { color:var(--ink2); margin:0 0 18px; font-size:15px; }
+  .card { background:var(--card); border-radius:18px; padding:18px; margin-bottom:14px; box-shadow:var(--shadow); border:1px solid var(--line); }
+  label { display:block; font-weight:650; font-size:14px; margin:0 0 7px; color:var(--ink); }
+  input[type=text], input[type=url] { width:100%; font:inherit; font-size:16px; padding:13px 14px; border:1.5px solid var(--line); border-radius:12px; margin-bottom:14px; background:var(--field); color:var(--ink); transition:border-color .15s, box-shadow .15s; }
+  input:focus, textarea:focus, select:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px var(--ring); }
+  .pick { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:56px; border-radius:14px; background:linear-gradient(180deg, var(--accent2), var(--accent)); color:#fff; font-weight:700; font-size:17px; border:0; cursor:pointer; font-family:inherit; box-shadow:0 3px 10px var(--ring); transition:transform .08s ease, filter .15s, box-shadow .15s; }
+  .pick:active, .primary:active, .btn:active, .small-btn:active, .tap:active { transform:scale(.985); }
+  .pick:disabled { filter:saturate(.7) opacity(.75); box-shadow:none; }
   .pick input { display:none; }
   .status { margin-top:14px; color:var(--ink2); min-height:24px; }
   .bar { height:8px; border-radius:4px; background:var(--line); overflow:hidden; margin-top:10px; display:none; }
@@ -71,18 +87,26 @@
   .rc-item { display:flex; align-items:center; gap:10px; min-height:52px; border-top:1px solid var(--soft); }
   .rc-item:first-of-type { border-top:0; }
   .rc-item .t { flex:1; font-weight:600; min-width:0; overflow-wrap:anywhere; }
-  .small-btn { border:0; background:var(--soft2); color:var(--ink); border-radius:10px; padding:10px 14px; min-height:44px; font:inherit; font-size:15px; cursor:pointer; }
-  h2 { font-size:18px; margin:0 0 12px; display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
-  .tabs { display:flex; gap:6px; background:var(--tabs); padding:5px; border-radius:16px; margin:0 0 18px; position:sticky; top:calc(8px + env(safe-area-inset-top)); z-index:5; }
-  .tabs button { flex:1; border:0; background:transparent; font:inherit; font-weight:600; font-size:15px; padding:12px 2px; border-radius:12px; color:var(--ink2); cursor:pointer; min-height:48px; position:relative; }
-  .tabs button.on { background:var(--card); color:var(--ink); box-shadow:0 1px 3px rgba(0,0,0,.08); }
-  .tabs .badge { position:absolute; top:2px; right:2px; min-width:20px; height:20px; border-radius:10px; background:var(--accent); color:#fff; font-size:12px; line-height:20px; padding:0 5px; }
+  .small-btn { display:inline-flex; align-items:center; gap:6px; border:0; background:var(--soft); color:var(--ink); border-radius:11px; padding:10px 15px; min-height:44px; font:inherit; font-size:15px; font-weight:600; cursor:pointer; transition:transform .08s, background .15s; }
+  .small-btn:active { transform:scale(.97); }
+  h2 { font-size:17px; font-weight:750; letter-spacing:-.01em; margin:0 0 14px; display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+  /* Bottom tab bar (thumb-reachable) — icon + short label, highlighted when current. */
+  .tabbar { position:fixed; left:0; right:0; bottom:0; z-index:20; display:flex;
+            padding:7px max(4px, env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-right));
+            background:var(--barbg); -webkit-backdrop-filter:saturate(1.5) blur(14px); backdrop-filter:saturate(1.5) blur(14px); border-top:1px solid var(--line); }
+  .tabbar button { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; border:0; background:transparent; color:var(--faint); font:inherit; font-size:11px; font-weight:650; min-height:50px; padding:4px 1px; cursor:pointer; position:relative; -webkit-tap-highlight-color:transparent; transition:color .15s; }
+  .tabbar button svg { width:24px; height:24px; display:block; stroke:currentColor; fill:none; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+  .tabbar button.on { color:var(--accent); }
+  .tabbar button.on span { font-weight:750; }
+  .tabbar .badge { position:absolute; top:1px; right:50%; margin-right:-20px; min-width:18px; height:18px; border-radius:9px; background:var(--accent); color:#fff; font-size:11px; font-weight:700; line-height:18px; text-align:center; padding:0 4px; box-shadow:0 0 0 2px var(--barbg); }
   section[hidden] { display:none; }
+  .empty { text-align:center; color:var(--ink2); padding:14px 10px; }
+  .empty svg { width:38px; height:38px; stroke:var(--faint); fill:none; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; margin-bottom:8px; }
   textarea { width:100%; font:inherit; font-size:17px; padding:14px; border:1px solid var(--line); border-radius:12px; margin-bottom:14px; background:var(--field); color:var(--ink); min-height:110px; resize:vertical; }
   #rcIng, #rcSteps { min-height:150px; }
   select, input[type=number] { font:inherit; font-size:17px; padding:12px 10px; border:1px solid var(--line); border-radius:12px; background:var(--field); color:var(--ink); min-height:48px; }
-  .btn { display:inline-flex; align-items:center; justify-content:center; min-height:48px; padding:10px 16px; border-radius:12px; border:1px solid var(--line); background:var(--field); color:var(--ink); font:inherit; font-weight:600; cursor:pointer; }
-  .primary { background:var(--accent); color:#fff; border-color:var(--accent); width:100%; min-height:56px; font-size:18px; border-radius:16px; }
+  .btn { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:48px; padding:10px 16px; border-radius:12px; border:1.5px solid var(--line); background:var(--field); color:var(--ink); font:inherit; font-weight:650; cursor:pointer; transition:transform .08s, background .15s; }
+  .primary { background:linear-gradient(180deg, var(--accent2), var(--accent)); color:#fff; border-color:transparent; width:100%; min-height:54px; font-size:17px; border-radius:14px; box-shadow:0 3px 10px var(--ring); }
   button:disabled { opacity:.6; }
   .chips { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
   .chip { display:inline-flex; align-items:center; gap:6px; background:var(--soft); border-radius:999px; padding:6px 6px 6px 6px; font-weight:600; }
@@ -139,34 +163,110 @@
   .v-top button { flex:none; width:52px; font-size:24px; }
   .v-bar .v-del { background:rgba(179,38,30,.85); }
   body.locked { overflow:hidden; }
+
+  /* ================= second pass: heroes, colour per tab, real controls, motion ================= */
+  :root { color-scheme: light dark; }
+  #tab-photos { --h:224,104,58; --hi:#C44A20; }   #tab-note { --h:124,92,255; --hi:#5B3FD6; }
+  #tab-event { --h:37,122,235; --hi:#1D63C4; }    #tab-shopping { --h:31,150,95; --hi:#1F7A52; }
+  #tab-recipe { --h:219,140,20; --hi:#9A5F00; }   #tab-settings { --h:100,112,130; --hi:#4A5363; }
+  @media (prefers-color-scheme: dark) {
+    #tab-photos { --hi:#F5936A; } #tab-note { --hi:#B3A1FF; } #tab-event { --hi:#86B8FF; }
+    #tab-shopping { --hi:#6FD6A4; } #tab-recipe { --hi:#F2BC5C; } #tab-settings { --hi:#B4BCC8; }
+  }
+  @keyframes rise { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
+  section[role=tabpanel] { animation:rise .24s cubic-bezier(.2,.7,.2,1); }
+  @media (prefers-reduced-motion: reduce) { section[role=tabpanel] { animation:none; } }
+  .hero { display:flex; align-items:center; gap:14px; margin:6px 2px 18px; }
+  .hero-ic { flex:none; width:54px; height:54px; border-radius:17px; display:flex; align-items:center; justify-content:center; background:rgba(var(--h),.16); color:var(--hi); }
+  .hero-ic svg { width:28px; height:28px; stroke:currentColor; fill:none; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+  .hero h1 { font-size:27px; font-weight:800; letter-spacing:-.025em; line-height:1.1; margin:0; }
+  .hero p { margin:4px 0 0; color:var(--ink2); font-size:14.5px; line-height:1.3; }
+  .card { border-radius:20px; }
+  @media (prefers-color-scheme: light) { .card { border-color:transparent; } }
+  .hint { display:block; color:var(--ink2); font-size:14px; font-weight:400; line-height:1.4; margin:-6px 0 12px; }
+  textarea, select, input[type=number], input[type=date], input[type=time] { font-size:16px; border-width:1.5px; transition:border-color .15s, box-shadow .15s; }
+  input[type=date], input[type=time] { -webkit-appearance:none; appearance:none; display:block; width:100%; min-height:50px; font:inherit; font-size:16px; padding:12px; border:1.5px solid var(--line); border-radius:12px; background:var(--field); color:var(--ink); margin-bottom:14px; }
+  input:disabled { opacity:.45; }
+  .row2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:16px; }
+  .row2 input { margin-bottom:0; }
+  /* the photo picker: one big tile */
+  .pick.drop { flex-direction:column; gap:4px; min-height:132px; border-radius:18px; font-size:19px; }
+  .pick.drop svg { width:34px; height:34px; stroke:#fff; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; margin-bottom:4px; }
+  .pick.drop small { font-size:13.5px; font-weight:500; opacity:.85; }
+  .pick.drop.busy small, .pick.drop.busy svg { display:none; }
+  /* "fill it in for me" */
+  .magic { background:linear-gradient(160deg, rgba(var(--h),.13), rgba(var(--h),.03)), var(--card); border:1.5px solid rgba(var(--h),.28) !important; }
+  .magic.inset { border-radius:16px; padding:14px; margin:0 0 20px; }
+  .magic textarea { min-height:96px; margin-bottom:10px; }
+  .magic-h { display:flex; align-items:center; gap:8px; color:var(--hi); font-weight:750; font-size:16px; }
+  label.magic-h { margin-bottom:10px; }
+  .ic { width:19px; height:19px; flex:none; fill:currentColor; }
+  .magic-btn { width:100%; background:rgba(var(--h),.14); border-color:transparent; color:var(--hi); font-size:16px; }
+  /* switch */
+  .switch-row { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:52px; padding:8px 14px; margin:0 0 16px; border-radius:12px; background:var(--soft2); cursor:pointer; font-size:16px; }
+  .switch-row small { display:block; font-weight:400; font-size:13px; color:var(--ink2); }
+  .switch { -webkit-appearance:none; appearance:none; flex:none; width:52px; height:32px; border-radius:16px; background:var(--ph); position:relative; margin:0; cursor:pointer; transition:background .2s; border:0; }
+  .switch::after { content:''; position:absolute; top:3px; left:3px; width:26px; height:26px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.3); transition:transform .2s cubic-bezier(.3,.7,.3,1); }
+  .switch:checked { background:var(--okc); }
+  .switch:checked::after { transform:translateX(20px); }
+  .switch:focus { box-shadow:0 0 0 3px var(--ring); }
+  /* messages */
+  .status.ok, .status.err { padding:10px 14px; border-radius:12px; font-size:15px; }
+  .status.ok { background:rgba(31,150,95,.13); }
+  .status.err { background:rgba(192,43,34,.12); }
+  .status:empty { margin-top:0; min-height:0; }
+  /* nothing here yet */
+  #empty, #notesEmpty { text-align:center; padding:18px 10px 6px; }
+  #empty::before, #notesEmpty::before { content:''; display:block; width:56px; height:56px; margin:0 auto 10px; border-radius:50%; background:rgba(var(--h),.14); }
+  /* list rows and chips */
+  .sl-box { border-radius:50%; width:30px; height:30px; }
+  .sl-row.got .sl-box { background:var(--okc); border-color:var(--okc); }
+  .sl-h { color:var(--hi); }
+  .tap.on { background:var(--hi); border-color:var(--hi); }
+  .seg button.on { box-shadow:0 1px 3px rgba(0,0,0,.14); }
+  details summary { color:var(--hi); }
+  /* tab bar: a soft pill behind the current icon */
+  .tabbar button svg { box-sizing:content-box; padding:4px 14px; border-radius:16px; transition:background .2s, transform .2s; }
+  .tabbar button.on svg { background:var(--ring); transform:translateY(-1px); }
+  .tabbar button:active svg { transform:scale(.9); }
 </style>
 </head>
 <body>
 <main>
-  <h1 id="title">Your kitchen screen</h1>
-  <p class="sub">Everything here goes straight to the kitchen screen over your Wi-Fi and stays on it.</p>
+  <header class="appbar">
+    <span class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3v8M10 3v8a3 3 0 0 1-3 3 3 3 0 0 1-3-3V3M8.5 14v7"/><path d="M17 3c-1.7 0-3 2.2-3 5s1.3 4 3 4 .5 0 .5 0v9"/></svg>
+    </span>
+    <span class="brand-text">
+      <span class="brand-name" id="title">Your kitchen screen</span>
+      <span class="brand-sub"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/></svg>Private to your Wi-Fi</span>
+    </span>
+  </header>
 
   <div id="conn" class="banner" role="alert" hidden></div>
 
-  <div class="tabs" role="tablist" aria-label="What to do">
-    <button data-tab="photos" class="on" role="tab" aria-selected="true" aria-controls="tab-photos">Photos</button>
-    <button data-tab="note" role="tab" aria-selected="false" aria-controls="tab-note">Note</button>
-    <button data-tab="shopping" role="tab" aria-selected="false" aria-controls="tab-shopping">List<span class="badge" id="slBadge" hidden></span></button>
-    <button data-tab="recipe" role="tab" aria-selected="false" aria-controls="tab-recipe">Recipe</button>
-    <button data-tab="settings" role="tab" aria-selected="false" aria-controls="tab-settings">Settings</button>
-  </div>
+  <nav class="tabbar" role="tablist" aria-label="What to do">
+    <button data-tab="photos" class="on" role="tab" aria-selected="true" aria-controls="tab-photos" aria-label="Photos"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M4 18l5-5 4 4 3-3 4 4"/></svg><span>Photos</span></button>
+    <button data-tab="note" role="tab" aria-selected="false" aria-controls="tab-note" aria-label="Note"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z"/></svg><span>Note</span></button>
+    <button data-tab="event" role="tab" aria-selected="false" aria-controls="tab-event" aria-label="Event"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>Event</span></button>
+    <button data-tab="shopping" role="tab" aria-selected="false" aria-controls="tab-shopping" aria-label="List"><svg viewBox="0 0 24 24"><path d="M10 6h10M10 12h10M10 18h10M4 6l1.3 1.3L8 4.7M4 12l1.3 1.3L8 10.7M4 18l1.3 1.3L8 16.7"/></svg><span>List</span><span class="badge" id="slBadge" hidden></span></button>
+    <button data-tab="recipe" role="tab" aria-selected="false" aria-controls="tab-recipe" aria-label="Recipe"><svg viewBox="0 0 24 24"><path d="M12 6.5C10.5 5.3 8 4.5 5.5 4.5S2 5 2 5v14s1-.5 3.5-.5S11 20 12 20.5C13 20 15.5 18.5 18.5 18.5S22 19 22 19V5s-1-.5-3.5-.5S13.5 5.3 12 6.5z"/><path d="M12 6.5v14"/></svg><span>Recipe</span></button>
+    <button data-tab="settings" role="tab" aria-selected="false" aria-controls="tab-settings" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M14 6h7M3 6h4M15 12h6M3 12h6M10 18h11M3 18h2"/><circle cx="10" cy="6" r="2.3"/><circle cx="12" cy="12" r="2.3"/><circle cx="6.5" cy="18" r="2.3"/></svg><span>Settings</span></button>
+  </nav>
 
   <section id="tab-photos" role="tabpanel">
+  <div class="hero"><span class="hero-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M4 18l5-5 4 4 3-3 4 4"/></svg></span><div><h1>Photos</h1><p>Send pictures straight to the kitchen screen.</p></div></div>
   <div class="card">
-    <label for="name">Your name</label>
-    <input id="name" type="text" maxlength="40" placeholder="e.g. Alex" autocomplete="given-name">
-    <label for="caption">Caption <span class="muted">(optional, for this batch)</span></label>
-    <input id="caption" type="text" maxlength="120" placeholder="e.g. Thanksgiving 2026">
-    <label class="pick" id="pick">
+    <label class="pick drop" id="pick">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V5M7.5 9.5L12 5l4.5 4.5M5 19h14"/></svg>
       <span id="pickText">Choose photos</span>
+      <small>As many as you like</small>
       <input id="files" type="file" accept="image/*" multiple>
     </label>
-    <p class="muted" style="margin:10px 0 0">Pick as many as you like. They’re made smaller on your phone first, so they go quickly.</p>
+    <div class="row2">
+      <div><label for="name">Your name</label><input id="name" type="text" maxlength="40" placeholder="e.g. Alex" autocomplete="given-name"></div>
+      <div><label for="caption">Caption <span class="muted">(optional)</span></label><input id="caption" type="text" maxlength="120" placeholder="e.g. Thanksgiving"></div>
+    </div>
     <div class="bar" id="bar" role="progressbar" aria-label="Sending photos" aria-valuemin="0" aria-valuemax="100"><div></div></div>
     <div class="queue" id="queue" hidden></div>
     <div class="status" id="status" aria-live="polite"></div>
@@ -186,6 +286,7 @@
 
   <!-- ===================== Leave a note ===================== -->
   <section id="tab-note" role="tabpanel" hidden>
+  <div class="hero"><span class="hero-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z"/></svg></span><div><h1>Leave a note</h1><p>It pops up on the message board.</p></div></div>
     <div class="card">
       <label for="noteWho">From</label>
       <div class="chips" id="noteWhoChips" hidden></div>
@@ -210,11 +311,35 @@
     </div>
   </section>
 
+  <!-- ===================== Add a calendar event ===================== -->
+  <section id="tab-event" role="tabpanel" hidden>
+  <div class="hero"><span class="hero-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></span><div><h1>Calendar</h1><p>Add something to the family calendar.</p></div></div>
+  <div class="card magic">
+    <h2><span class="magic-h"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg>Fill it in for me</span></h2>
+    <label for="evPaste" class="hint">Paste an email or a flyer’s words. On a photo, press and hold the words to copy them.</label>
+    <textarea id="evPaste" placeholder="e.g. Parent–teacher night is on Thursday, Jan 15 at 6:30pm in the gym"></textarea>
+    <button id="evRead" class="btn magic-btn" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg>Read it</button>
+    <div id="evReadMsg" class="status" aria-live="polite"></div>
+  </div>
+  <div class="card">
+    <label for="evTitle">What’s happening</label>
+    <input id="evTitle" type="text" maxlength="80" placeholder="e.g. Parent–teacher night">
+    <div class="row3">
+      <div style="grid-column:span 2"><label for="evDate">Day</label><input id="evDate" type="date"></div>
+      <div><label for="evTime">Time</label><input id="evTime" type="time"></div>
+    </div>
+    <label class="switch-row" for="evAllDay"><span>All day<small>No set time</small></span><input id="evAllDay" type="checkbox" class="switch"></label>
+    <button id="evSave" class="pick" type="button">Add to the calendar</button>
+    <div id="evStatus" class="status" aria-live="polite"></div>
+  </div>
+  </section>
+
   <!-- ===================== Shopping list ===================== -->
   <section id="tab-shopping" role="tabpanel" hidden>
+  <div class="hero"><span class="hero-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 6h10M10 12h10M10 18h10M4 6l1.3 1.3L8 4.7M4 12l1.3 1.3L8 10.7M4 18l1.3 1.3L8 16.7"/></svg></span><div><h1>Shopping list</h1><p>Tick things off at the store.</p></div></div>
   <div class="card">
-    <h2><span>Shopping list</span><span id="slCount" class="muted"></span></h2>
-    <p class="muted" style="margin:0 0 12px">From your week plan. Open this before you leave home: it stays on your phone, and ticks go back to the kitchen screen when you’re on your Wi-Fi again.</p>
+    <h2><span>Add something</span><span id="slCount" class="muted"></span></h2>
+    <p class="hint">Open this before you leave home. It stays on your phone, and ticks go back when you’re on your Wi-Fi again.</p>
     <form id="slAdd" style="display:flex;gap:8px;margin:0">
       <input id="slText" type="text" maxlength="60" placeholder="Add something, e.g. 2 milk" enterkeyhint="done" aria-label="Add to the shopping list" style="margin:0;flex:1">
       <button class="pick" style="width:auto;min-height:52px;padding:0 20px;font-size:16px" type="submit">Add</button>
@@ -226,9 +351,15 @@
   </section>
 
   <section id="tab-recipe" role="tabpanel" hidden>
+  <div class="hero"><span class="hero-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 6.5C10.5 5.3 8 4.5 5.5 4.5S2 5 2 5v14s1-.5 3.5-.5S11 20 12 20.5C13 20 15.5 18.5 18.5 18.5S22 19 22 19V5s-1-.5-3.5-.5S13.5 5.3 12 6.5z"/><path d="M12 6.5v14"/></svg></span><div><h1>Recipes</h1><p>Save your own to the kitchen screen.</p></div></div>
   <div class="card">
     <h2><span id="rcHead">Add a recipe</span><button id="rcNew" class="small-btn" style="white-space:nowrap;margin-left:10px" hidden>Cancel</button></h2>
-    <p class="muted" style="margin:0 0 14px">It shows up on the kitchen screen under Recipes &rarr; My recipes, ready for the week plan and shopping list.</p>
+    <p class="hint">It shows up under Recipes &rarr; My recipes, ready for the week plan and shopping list.</p>
+    <div class="magic inset">
+      <label for="rcPaste" class="magic-h"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg>Fill it in for me</label>
+      <textarea id="rcPaste" placeholder="Paste a whole recipe from a website, an email or a photo’s words."></textarea>
+      <button id="rcSplit" class="btn magic-btn" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg>Split it up</button>
+    </div>
     <label for="rcTitle">Name</label>
     <input id="rcTitle" type="text" maxlength="60" placeholder="Slow-cooker pot roast">
     <label for="rcBlurb">A few words about it <span class="muted">(optional)</span></label>
@@ -257,6 +388,7 @@
   </section>
 
   <section id="tab-settings" role="tabpanel" hidden>
+  <div class="hero"><span class="hero-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14 6h7M3 6h4M15 12h6M3 12h6M10 18h11M3 18h2"/><circle cx="10" cy="6" r="2.3"/><circle cx="12" cy="12" r="2.3"/><circle cx="6.5" cy="18" r="2.3"/></svg></span><div><h1>Settings</h1><p>Names, dates and calendars.</p></div></div>
     <div class="card">
       <label for="famName">Household name</label>
       <input id="famName" type="text" maxlength="40" placeholder="e.g. Alex &amp; Jordan, or The Parkers">
@@ -760,7 +892,7 @@
 
   // ===================== tabs =====================
   var tabs = document.querySelectorAll('[data-tab]');
-  var TABS = ['photos', 'note', 'shopping', 'recipe', 'settings'];
+  var TABS = ['photos', 'note', 'event', 'shopping', 'recipe', 'settings'];
   function currentTab() { for (var i = 0; i < TABS.length; i++) if (!$('tab-' + TABS[i]).hidden) return TABS[i]; return 'photos'; }
   function showTab(name) {
     tabs.forEach(function (b) { var on = b.dataset.tab === name; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
@@ -768,6 +900,7 @@
     if (name === 'photos' && !sending) loadList(); // e.g. a photo just sent with a note
     if (name === 'recipe') loadRecipes();
     if (name === 'note') loadNotes();
+    if (name === 'event') evStart();
     if (name === 'shopping') loadShopping();
     if (name === 'settings') loadSettings();
     lsSet('tablet-phone-tab', name);
@@ -776,8 +909,180 @@
   }
   tabs.forEach(function (b) { b.onclick = function () { showTab(b.dataset.tab); }; });
   // Back where you were: the link's #tab, or else the tab you last used on this phone.
-  var startTab = /^#(note|shopping|recipe|settings)$/.test(location.hash) ? location.hash.slice(1) : (location.hash ? '' : lsGet('tablet-phone-tab'));
+  var startTab = /^#(note|event|shopping|recipe|settings)$/.test(location.hash) ? location.hash.slice(1) : (location.hash ? '' : lsGet('tablet-phone-tab'));
   if (startTab && startTab !== 'photos' && TABS.indexOf(startTab) >= 0) showTab(startTab);
+
+  // ===================== add a calendar event =====================
+  // <paste-parse>  (tested by tools/sim/paste-test.mjs — keep this block self-contained)
+  var WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  var MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function isoDate(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+  // The coming date on month `mo` (0-11) day `da`: this year if it hasn't passed, else next.
+  function nextWith(today, mo, da) {
+    if (mo < 0 || da < 1 || da > 31) return null;
+    var d = new Date(today.getFullYear(), mo, da);
+    if (d < today) d = new Date(today.getFullYear() + 1, mo, da);
+    return d;
+  }
+  function spanOf(s, re) { var m = re.exec(s); return m ? [m.index, m.index + m[0].length] : null; }
+
+  // Read a date and time out of free text (an email, or a photo's copied words). The phone
+  // shows the result for the person to check and fix before saving, so a good guess is enough.
+  function readEvent(text, now) {
+    now = now || new Date();
+    var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    var lines = String(text || '').replace(/\u00a0/g, ' ').split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
+    var flat = lines.join(' ');
+    var low = flat.toLowerCase();
+    var date = '', used = null;
+    function pick(re, fn) {
+      if (date) return;
+      var m = re.exec(flat);
+      if (!m) return;
+      var d = fn(m);
+      if (d) { date = isoDate(d); used = [m.index, m.index + m[0].length]; }
+    }
+    pick(/\b(\d{4})-(\d{2})-(\d{2})\b/, function (m) { return new Date(+m[1], +m[2] - 1, +m[3]); });
+    pick(new RegExp('\\b(' + MONTHS.join('|') + ')[a-z]*\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b', 'i'), function (m) {
+      return nextWith(today, MONTHS.indexOf(m[1].slice(0, 3).toLowerCase()), +m[2]);
+    });
+    pick(new RegExp('\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(' + MONTHS.join('|') + ')[a-z]*\\b', 'i'), function (m) {
+      return nextWith(today, MONTHS.indexOf(m[2].slice(0, 3).toLowerCase()), +m[1]);
+    });
+    pick(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/, function (m) {
+      var mo = +m[1] - 1, da = +m[2];
+      if (mo < 0 || mo > 11 || da < 1 || da > 31) return null;
+      if (m[3]) { var y = +m[3]; return new Date(y < 100 ? 2000 + y : y, mo, da); }
+      return nextWith(today, mo, da);
+    });
+    if (!date && /\b(today|tonight)\b/.test(low)) { date = isoDate(today); used = spanOf(low, /\b(today|tonight)\b/); }
+    if (!date && /\btomorrow\b/.test(low)) { var t = new Date(today); t.setDate(t.getDate() + 1); date = isoDate(t); used = spanOf(low, /\btomorrow\b/); }
+    if (!date) {
+      var wd = new RegExp('\\b(next|this)?\\s*(' + WEEKDAYS.join('|') + ')\\b', 'i').exec(flat);
+      if (wd) {
+        var add = (WEEKDAYS.indexOf(wd[2].toLowerCase()) - today.getDay() + 7) % 7;
+        if (add === 0) add = 7; // a weekday name means the coming one, not today
+        var d2 = new Date(today); d2.setDate(d2.getDate() + add);
+        date = isoDate(d2); used = [wd.index, wd.index + wd[0].length];
+      }
+    }
+    var time = '';
+    var tm = /\b(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\.?\b/i.exec(flat);
+    if (tm) { var h = +tm[1] % 12; if (/p/i.test(tm[3])) h += 12; time = pad2(h) + ':' + (tm[2] || '00'); }
+    else if (/\bnoon\b/i.test(flat)) time = '12:00';
+    else if (/\bmidnight\b/i.test(flat)) time = '00:00';
+    else { var t24 = /\b([01]?\d|2[0-3]):([0-5]\d)\b/.exec(flat); if (t24) time = pad2(+t24[1]) + ':' + t24[2]; }
+    var host = lines[0] || '';
+    if (used) {
+      var frag = flat.slice(used[0], used[1]).toLowerCase();
+      for (var i = 0; i < lines.length; i++) if (lines[i].toLowerCase().indexOf(frag) >= 0) { host = lines[i]; break; }
+    }
+    var title = host
+      .replace(new RegExp('\\b(next|this)?\\s*(' + WEEKDAYS.join('|') + ')\\b', 'ig'), ' ')
+      .replace(new RegExp('\\b(' + MONTHS.join('|') + ')[a-z]*\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?\\b', 'ig'), ' ')
+      .replace(new RegExp('\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(' + MONTHS.join('|') + ')[a-z]*\\b', 'ig'), ' ')
+      .replace(/\b\d{4}-\d{2}-\d{2}\b/g, ' ')
+      .replace(/\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/g, ' ')
+      .replace(/\b\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?\b/ig, ' ')
+      .replace(/\b([01]?\d|2[0-3]):[0-5]\d\b/g, ' ')
+      .replace(/\b(today|tonight|tomorrow|noon|midnight|at|on|from|starts?|time)\b/ig, ' ')
+      .replace(/[-–—:,@]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .replace(/^[.,;:!\s]+|[.,;:!\s]+$/g, '')
+      .trim();
+    if (!title) title = (lines[0] || '').replace(/\s+/g, ' ').trim();
+    return { title: title.slice(0, 80), date: date, time: time, allDay: !time };
+  }
+
+  // Split a pasted recipe into a name, ingredient lines and step lines. The kitchen screen
+  // works out amounts and timers from the lines later, so this only cuts the blob into three.
+  var UNIT_WORD = /\b(cups?|tbsp|tbs|tsp|tablespoons?|teaspoons?|oz|ounces?|lb|lbs|pounds?|g|kg|ml|l|cloves?|cans?|pinch|handful|sticks?|slices?|packages?|pkg)\b/i;
+  function looksLikeIngredient(line) {
+    if (line.length > 80) return false;
+    if (/^\d+\s*[.)]/.test(line)) return false;
+    if (/^[½⅓⅔¼¾⅛\d]/.test(line)) return true;
+    if (UNIT_WORD.test(line)) return true;
+    if (/[.!?]$/.test(line) && line.split(' ').length > 5) return false;
+    return line.split(' ').length <= 6;
+  }
+  function splitRecipe(text) {
+    var all = String(text || '').split('\n').map(function (l) { return l.replace(/\s+$/, ''); });
+    var nonEmpty = all.filter(function (l) { return l.trim(); });
+    var ingAt = -1, stepAt = -1;
+    for (var i = 0; i < all.length; i++) {
+      var h = all[i].trim().toLowerCase().replace(/[:：]\s*$/, '');
+      if (ingAt < 0 && /^ingredients?$/.test(h)) ingAt = i;
+      else if (stepAt < 0 && /^(instructions?|directions?|method|steps?|preparation)$/.test(h)) stepAt = i;
+    }
+    var clean = function (l, isStep) {
+      l = l.replace(/^[\s•·▪◦▢☐‣⁃*\-–—]+/, '').trim();
+      if (isStep) l = l.replace(/^(step\s*)?\d{1,2}\s*[.):]\s*/i, '').trim();
+      return l;
+    };
+    var title = '', ing = [], steps = [];
+    if (ingAt >= 0 && stepAt > ingAt) {
+      for (var j = 0; j < ingAt; j++) if (all[j].trim()) { title = all[j].trim(); break; }
+      for (var k = ingAt + 1; k < stepAt; k++) if (all[k].trim()) ing.push(clean(all[k]));
+      for (var s = stepAt + 1; s < all.length; s++) if (all[s].trim()) steps.push(clean(all[s], true));
+    } else {
+      title = nonEmpty[0] ? nonEmpty[0].trim() : '';
+      for (var n = 1; n < nonEmpty.length; n++) {
+        var line = nonEmpty[n].trim();
+        if (looksLikeIngredient(line)) ing.push(clean(line)); else steps.push(clean(line, true));
+      }
+    }
+    return { title: title.slice(0, 60), ingredients: ing, steps: steps };
+  }
+  // </paste-parse>
+
+  var evWired = false;
+  function evStart() {
+    if (!$('evDate').value) $('evDate').value = isoDate(new Date());
+    if (evWired) return;
+    evWired = true;
+    $('evAllDay').addEventListener('change', function () { $('evTime').disabled = $('evAllDay').checked; });
+    $('evRead').onclick = function () {
+      var text = $('evPaste').value;
+      if (!text.trim()) { setMsg($('evReadMsg'), 'Paste some words first, or just fill it in below.', 'muted'); return; }
+      var e = readEvent(text);
+      if (e.title) $('evTitle').value = e.title;
+      if (e.date) $('evDate').value = e.date;
+      $('evAllDay').checked = e.allDay;
+      $('evTime').disabled = e.allDay;
+      if (e.time) $('evTime').value = e.time;
+      var found = [e.date ? 'a day' : '', e.time ? 'a time' : ''].filter(Boolean).join(' and ');
+      setMsg($('evReadMsg'), e.date ? ('Found ' + found + '. Check it below, then add it.') : 'Couldn’t spot a day — please pick one below.', e.date ? 'ok' : 'muted');
+    };
+    $('evSave').onclick = function () {
+      var title = $('evTitle').value.trim(), date = $('evDate').value, allDay = $('evAllDay').checked, time = $('evTime').value;
+      if (!title) { setMsg($('evStatus'), 'What’s happening?', 'err'); $('evTitle').focus(); return; }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { setMsg($('evStatus'), 'Pick a day.', 'err'); return; }
+      if (!allDay && !/^\d{2}:\d{2}$/.test(time)) allDay = true;
+      var btn = $('evSave'); btn.disabled = true;
+      setMsg($('evStatus'), 'Adding…');
+      api('/api/events', { title: title, date: date, allDay: allDay, time: allDay ? '' : time }).then(function (r) {
+        if (!r.ok) { setMsg($('evStatus'), r.error || 'Couldn’t add it', 'err'); return; }
+        $('evPaste').value = ''; $('evTitle').value = ''; $('evTime').value = ''; $('evAllDay').checked = false; $('evTime').disabled = false;
+        setMsg($('evReadMsg'), '');
+        setMsg($('evStatus'), '✓ Added to the calendar.', 'ok');
+      }).catch(function (err) { setMsg($('evStatus'), failText(err, 'It wasn’t added.'), 'err'); })
+        .then(function () { btn.disabled = false; });
+    };
+  }
+
+  // Recipe tab: "Split it up" fills the Name / Ingredients / Steps boxes from a pasted blob.
+  $('rcSplit').onclick = function () {
+    var text = $('rcPaste').value;
+    if (!text.trim()) { setMsg($('rcStatus'), 'Paste a recipe above first.', 'muted'); return; }
+    var r = splitRecipe(text);
+    if (r.title) $('rcTitle').value = r.title;
+    if (r.ingredients.length) $('rcIng').value = r.ingredients.join('\n');
+    if (r.steps.length) $('rcSteps').value = r.steps.join('\n');
+    RC_FIELDS.forEach(function (id) { $(id).classList.remove('missing'); });
+    setMsg($('rcStatus'), 'Split into the boxes below — check it over, then save.', 'ok');
+    $('rcTitle').scrollIntoView({ block: 'nearest' });
+  };
 
   // ===================== leave a note =====================
   var NOTE_MAX = 500; // what the kitchen screen keeps (it cuts anything longer)

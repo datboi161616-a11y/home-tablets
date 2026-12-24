@@ -123,7 +123,7 @@ jobs:
           # (The page a wrong or old code gets says where to scan again, and never says "tablet".)
           curl -s "http://127.0.0.1:8080/?k=wrong-key" | tee expired.html | grep -q "kitchen screen"
           if grep -qi "tablet" expired.html; then echo "the expired-link page says tablet"; exit 1; fi
-          curl -sf "http://127.0.0.1:8080/?k=ci-test-key" | grep -q "Your kitchen screen</h1>"
+          curl -sf "http://127.0.0.1:8080/?k=ci-test-key" | grep -q "Your kitchen screen</span>"
           curl -sf -X POST --data-binary @shot-family.png -H "Content-Type: image/png" \
             "http://127.0.0.1:8080/api/upload?k=ci-test-key&name=CI%20robot&caption=Emulator%20test" | tee upload.json
           grep -q '"ok":true' upload.json
