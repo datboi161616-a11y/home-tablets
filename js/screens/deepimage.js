@@ -4,7 +4,7 @@
 // Tap the picture to hide or show the caption. The ◂ ▸ buttons step through: today's
 // picture, NASA's pictures from the past week (fetched one at a time, kept on the screen),
 // then the built-in famous pictures. "READ MORE" opens NASA's whole write-up, in pages.
-import { getSpaceImage, fallbackImage, SPACE_IMAGES, todayKey, NASA_API_KEY } from '../services/space.js';
+import { getSpaceImage, fallbackImage, SPACE_IMAGES, todayKey, NASA_API_KEY, apodDays } from '../services/space.js';
 
 const DAYS = 7;                       // earlier NASA pictures to step back through
 const DAYS_KEY = 'deepimage.days.v1'; // { 'YYYY-MM-DD': picture } (the newest dozen)
@@ -45,9 +45,13 @@ async function apodDay(date) {
   if (all[date]) return all[date];
   if (navigator.onLine === false) return null;
   try {
-    const res = await fetch(`https://api.nasa.gov/planetary/apod?api_key=${NASA_API_KEY}&date=${date}&thumbs=true`, { signal: AbortSignal.timeout(10000) });
-    if (!res.ok) throw new Error(`apod ${res.status}`);
-    const d = await res.json();
+    let d = null;
+    try { d = (await apodDays()).find((x) => x.date === date) || null; } catch (e) { d = null; }
+    if (!d) {
+      const res = await fetch(`https://api.nasa.gov/planetary/apod?api_key=${NASA_API_KEY}&date=${date}&thumbs=true`, { signal: AbortSignal.timeout(10000) });
+      if (!res.ok) throw new Error(`apod ${res.status}`);
+      d = await res.json();
+    }
     const video = d.media_type === 'video';
     const url = video ? d.thumbnail_url : d.url;
     if (!url || !/\.(jpe?g|png|gif|webp)(\?|$)/i.test(url) || /logo/i.test(url) || !d.title || d.title === 'NASA Science') return null;

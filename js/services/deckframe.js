@@ -22,7 +22,7 @@ export const FRAME_CSS = `
   .dk-bar b{height:26px;margin-right:6px}
   .dk-bar span{margin:0 14px 0 8px;font-size:24px;font-weight:700;letter-spacing:5px;color:#FFB547;white-space:nowrap}
   .dk-bar .dk-time{color:#B8A1FF;font-weight:500;letter-spacing:3px}
-  .dk-rail{position:absolute;left:20px;top:96px;bottom:96px;width:64px;display:flex;flex-direction:column}
+  .dk-rail{z-index:5;position:absolute;left:20px;top:96px;bottom:96px;width:64px;display:flex;flex-direction:column}
   .dk-rail a{flex:1;margin-bottom:6px;display:flex;align-items:flex-end;justify-content:flex-end;padding:0 7px 6px 0;
     font-size:13px;font-weight:700;letter-spacing:1px;color:#000;text-decoration:none;opacity:.45}
   .dk-rail a:last-child{margin-bottom:0}

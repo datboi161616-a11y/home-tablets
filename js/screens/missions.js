@@ -172,6 +172,7 @@ export function mount(el) {
       };
       img.src = p.url;
     };
+    if (l.image) { show({ url: l.image, credit: l.imageCredit }); return; }
     let kept = null;
     try { kept = JSON.parse(localStorage.getItem(PIC_KEY) || 'null'); } catch (e) { kept = null; }
     if (kept && kept.id === id) { show(kept); return; }

@@ -53,6 +53,36 @@ async function getJSON(url) {
   return res.json();
 }
 
+// The launch schedule and NASA's picture limit how often one home may ask, and several
+// tablets behind one Wi-Fi used that up (then example data showed). So the site itself
+// carries a copy, fetched once an hour when it is published (tools/live-data.mjs): that copy
+// first, the source itself when ours is old or missing, and ours however old after that.
+async function feed(name, url, maxAge) {
+  let ours = null;
+  try {
+    const res = await fetch(`./data/live/${name}.json`, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+    if (res.ok) ours = await res.json();
+  } catch (e) { ours = null; }
+  if (ours && ours.data && Date.now() - ours.at < maxAge) return ours.data;
+  try { return await getJSON(url); } catch (err) {
+    if (ours && ours.data) return ours.data;
+    throw err;
+  }
+}
+
+/** NASA's pictures of the last week, oldest first (asked for at most every 10 minutes). */
+let apodAsked = 0, apodAnswer = null;
+export function apodDays() {
+  if (!apodAnswer || Date.now() - apodAsked > 10 * 60000) {
+    apodAsked = Date.now();
+    const from = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
+    apodAnswer = feed('apod', `https://api.nasa.gov/planetary/apod?api_key=${NASA_API_KEY}&start_date=${from}&thumbs=true`, 3 * HOUR)
+      .then((a) => (Array.isArray(a) ? a : [a]));
+    apodAnswer.catch(() => { apodAnswer = null; });
+  }
+  return apodAnswer;
+}
+
 // ------------------------------------------------------------ Launches
 const SAMPLE_LAUNCHES = () => {
   const t = new Date(); t.setDate(t.getDate() + 1); t.setHours(14, 30, 0, 0);
@@ -88,6 +118,8 @@ function mapLaunch(l) {
     windowEnd: l.window_end || null,
     probability: typeof l.probability === 'number' && l.probability >= 0 ? l.probability : null, // weather chance, %
     failReason: l.failreason || '',
+    image: l.image?.image_url || '',
+    imageCredit: l.image?.credit || '',
   };
 }
 
@@ -112,7 +144,7 @@ function noteSlips(list) {
 /** maxAge: how old a kept list may be (default 3 hours; the screen asks sooner near a launch). */
 export async function getLaunches({ maxAge = 3 * HOUR } = {}) {
   const r = await cachedFetch('space.launches.v1', Math.max(10 * 60000, maxAge), async () => {
-    const d = await getJSON('https://ll.thespacedevs.com/2.3.0/launches/upcoming/?limit=10&mode=normal');
+    const d = await feed('launches', 'https://ll.thespacedevs.com/2.3.0/launches/upcoming/?limit=10&mode=normal', 2 * HOUR);
     return noteSlips(d.results.map(mapLaunch));
   }, SAMPLE_LAUNCHES,
   // Refetch early if every cached launch has already gone.
@@ -301,7 +333,8 @@ export async function getSpaceImage() {
   if (c && c.day === todayKey() && (isToday(c.data) || Date.now() - c.at < 3 * HOUR)) return c.data;
   let data;
   try {
-    const d = await getJSON(`https://api.nasa.gov/planetary/apod?api_key=${NASA_API_KEY}&thumbs=true`);
+    const days = await apodDays();
+    const d = days[days.length - 1];
     const url = d.media_type === 'video' ? d.thumbnail_url : d.url;
     // In late 2026 the API sometimes returns a NASA logo instead of the real picture — reject that.
     const ok = url && /\.(jpe?g|png|gif|webp)(\?|$)/i.test(url) && !/logo/i.test(url) && d.title && d.title !== 'NASA Science';
