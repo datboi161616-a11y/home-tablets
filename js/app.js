@@ -12,6 +12,7 @@ import { noteTrouble, noteRecord } from './services/trouble.js';
 import { wiping } from './services/wipe.js';
 import { soften } from './services/soft-bg.js';
 import { metered, watchMetered, keptAll, freshNext, versionIsCurrent } from './services/metered.js';
+import { drainTabletEvents } from './services/my-events.js';
 
 // (The gaps first: soften() measures the screen, and that layout should be the only one.)
 function softBg(host) { try { flushCompat(); soften(host); } catch (e) { /* the screen keeps its own background */ } }
@@ -309,6 +310,14 @@ addEventListener('tablet-family', () => {
   // (Not under the first-start questions: they are the ones saving it.)
   if (shownName !== 'welcome' && ['home', 'launcher', 'forecast', 'photos'].includes(screenName())) setTimeout(navigate, 50);
 });
+
+// A phone added a calendar event (typed, or read from a pasted email / photo). It waited in
+// the tablet's inbox; save it here with everything else, then redraw if it's on screen now.
+if (!isGhostCopy()) {
+  const takeEvents = () => { if (drainTabletEvents() && ['home', 'launcher', 'calendar'].includes(screenName())) setTimeout(navigate, 50); };
+  addEventListener('tablet-events', takeEvents);
+  setTimeout(takeEvents, 1500);
+}
 
 // The charger came out, or the Wi-Fi has been gone a while: a quiet word in the corner.
 if (!isGhostCopy()) {

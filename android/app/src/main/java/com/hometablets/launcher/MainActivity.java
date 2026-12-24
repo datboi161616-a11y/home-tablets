@@ -159,7 +159,9 @@ public class MainActivity extends Activity {
             photoServer = new PhotoServer(this, photos, family, new PhotoServer.Listener() {
                 @Override public void onPhotosChanged() { tell("tablet-photos"); }
                 @Override public void onFamilyChanged(String what) {
-                    tell("settings".equals(what) ? "tablet-family" : "recipes".equals(what) ? "tablet-recipes" : "tablet-notes");
+                    tell("settings".equals(what) ? "tablet-family"
+                            : "recipes".equals(what) ? "tablet-recipes"
+                            : "events".equals(what) ? "tablet-events" : "tablet-notes");
                 }
                 @Override public void onShoppingAction(JSONObject action) {
                     // action is built by FamilyStore.shoppingAction (plain JSON, safe as a JS literal).
@@ -1633,6 +1635,14 @@ public class MainActivity extends Activity {
         public boolean deleteMyRecipe(String id) {
             if (isGhost) return false;
             try { return family.deleteRecipe(id); } catch (Exception e) { return false; }
+        }
+
+        /** Calendar events a phone added, waiting to be saved. Returns a JSON array and empties
+         *  the inbox, so each is taken once. The ghost copy never drains (the real one does). */
+        @JavascriptInterface
+        public String drainEvents() {
+            if (isGhost) return "[]";
+            return family.drainEvents().toString();
         }
 
         /** The screens save the current shopping list here so the phone page can show it. */

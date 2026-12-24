@@ -223,6 +223,15 @@ final class PhotoServer {
                 boolean ok = family.deleteRecipe(uri.getQueryParameter("id"));
                 sendJson(out, ok ? 200 : 404, new JSONObject().put("ok", ok));
                 if (ok) listener.onFamilyChanged("recipes");
+            // ---- a calendar event added from a phone (waits for the web app, see FamilyStore) ----
+            } else if (method.equals("POST") && path.equals("/api/events")) {
+                try {
+                    family.addEvent(new JSONObject(readBody(in, headers)));
+                    sendJson(out, 200, new JSONObject().put("ok", true));
+                    listener.onFamilyChanged("events");
+                } catch (Exception e) {
+                    sendJson(out, 400, new JSONObject().put("ok", false).put("error", String.valueOf(e.getMessage())));
+                }
             } else if (method.equals("GET") && path.equals("/api/shopping")) {
                 sendJson(out, 200, family.shopping());
             } else if (method.equals("POST") && path.equals("/api/shopping")) {

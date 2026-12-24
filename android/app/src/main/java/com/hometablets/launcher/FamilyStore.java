@@ -29,14 +29,16 @@ final class FamilyStore {
     private static final int MAX_SHOPPING_CHARS = 256 * 1024;
 
     static final int MAX_RECIPES = 300;
+    static final int MAX_EVENT_INBOX = 100;
 
-    private final File settingsFile, notesFile, calendarCache, shoppingFile, recipesFile;
+    private final File settingsFile, notesFile, calendarCache, shoppingFile, recipesFile, eventInboxFile;
 
     FamilyStore(Context c) {
         settingsFile = new File(c.getFilesDir(), "settings.json");
         notesFile = new File(c.getFilesDir(), "notes.json");
         shoppingFile = new File(c.getFilesDir(), "shopping.json");
         recipesFile = new File(c.getFilesDir(), "recipes.json");
+        eventInboxFile = new File(c.getFilesDir(), "event-inbox.json");
         calendarCache = new File(c.getFilesDir(), "calendars");
         //noinspection ResultOfMethodCallIgnored
         calendarCache.mkdirs();
@@ -322,6 +324,42 @@ final class FamilyStore {
         if (keep.length() == all.length()) return false;
         write(recipesFile, keep.toString());
         return true;
+    }
+
+    // ------------------------------------------------------------ events from a phone
+    // A phone adds a calendar event (typed, or read from a pasted email / photo). It waits
+    // here until the web app picks it up and saves it with everything else (my-events.js),
+    // so one is never lost if the screen happens to reload. The phone has already pulled the
+    // title, date and time apart and shown them to the person; this only keeps the sane ones.
+
+    synchronized JSONObject addEvent(JSONObject b) throws Exception {
+        String title = clip(b.optString("title"), 80);
+        if (title.isEmpty()) throw new Exception("What’s happening?");
+        String date = b.optString("date");
+        if (!date.matches("\\d{4}-\\d{2}-\\d{2}")) throw new Exception("Which day?");
+        boolean allDay = b.optBoolean("allDay", false);
+        String time = b.optString("time");
+        if (!time.matches("\\d{2}:\\d{2}")) { time = "09:00"; allDay = true; }
+        JSONObject e = new JSONObject()
+                .put("title", title).put("date", date).put("allDay", allDay).put("time", time)
+                .put("minutes", Math.max(15, Math.min(24 * 60, b.optInt("minutes", 60))))
+                .put("at", System.currentTimeMillis());
+        JSONArray all = new JSONArray(read(eventInboxFile, "[]"));
+        // Over the cap (a web app that never drains): drop the oldest.
+        JSONArray out = new JSONArray();
+        int from = Math.max(0, all.length() - (MAX_EVENT_INBOX - 1));
+        for (int i = from; i < all.length(); i++) out.put(all.get(i));
+        out.put(e);
+        write(eventInboxFile, out.toString());
+        return e;
+    }
+
+    /** The web app takes the waiting events and saves them; the inbox is then emptied. */
+    synchronized JSONArray drainEvents() {
+        JSONArray all;
+        try { all = new JSONArray(read(eventInboxFile, "[]")); } catch (Exception e) { all = new JSONArray(); }
+        if (all.length() > 0) try { write(eventInboxFile, "[]"); } catch (Exception e) { /* keep them for next time */ }
+        return all;
     }
 
     private static JSONArray lines(JSONArray in, int maxLines, int maxChars) {
