@@ -16,6 +16,7 @@ import crypto from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
 import { Transform } from 'node:stream';
 import { fileURLToPath } from 'node:url';
+import { adminHub } from './admin.mjs';
 
 if (!process.argv[3]) { console.error('node server.mjs <folder> <port>'); process.exit(1); }
 const ROOT = path.resolve(process.argv[2]);
@@ -38,6 +39,7 @@ const config = JSON.parse(fs.readFileSync(configFile, 'utf8'));
 const tls = fs.existsSync(path.join(ROOT, 'tls.crt'))
   ? { cert: fs.readFileSync(path.join(ROOT, 'tls.crt')), key: fs.readFileSync(path.join(ROOT, 'tls.key')) } : null;
 const session = crypto.createHmac('sha256', config.viewPassword).update('viewer').digest('hex');
+const admin = adminHub(ROOT); // tablet admin / monitoring hub: serves /admin, /ws/admin, /ws/device
 
 const hash = (s) => crypto.createHash('sha256').update(String(s)).digest();
 const same = (a, b) => crypto.timingSafeEqual(hash(a), hash(b));
@@ -314,6 +316,7 @@ async function overview() {
 
 const answer = async (req, res) => {
   try {
+    if (admin.http(req, res)) return; // /admin, /admin/login
     const url = new URL(req.url, 'http://x');
     const [, what, ...rest] = url.pathname.split('/').map(decodeURIComponent);
     if (req.method === 'PUT' && what === 'upload' && rest.length === 2) return await upload(req, res, rest);
@@ -388,6 +391,7 @@ await tidy();
 setInterval(tidy, 10 * 60 * 1000);
 
 const server = tls ? https.createServer(tls, answer) : http.createServer(answer);
+server.on('upgrade', admin.upgrade); // /ws/admin (dashboards) and /ws/device (tablets)
 server.listen(PORT, tls ? '0.0.0.0' : '127.0.0.1', () => {
   console.log(`Cameras: ${tls ? 'https' : 'http'} on port ${PORT}  (password: ${configFile})`);
 });

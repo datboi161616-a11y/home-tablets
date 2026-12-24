@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#161b1a">
+<title>Tablets</title>
+<style>
+  :root{
+    color-scheme:dark;
+    --bg:#161b1a; --panel:#1e2524; --raised:#293231; --line:#34403d; --well:#0e1211;
+    --text:#e9efec; --muted:#a3b3ad;
+    --mint:#8fd0b5; --mint-dim:#57977d; --mint-ink:#0f221a;
+    --amber:#f0c674; --red:#ff6a5e; --red-ink:#2b0805;
+    --r:10px;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 "Segoe UI Variable Text",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  h1,h2,h3,p,dl,dd{margin:0}
+  button,select,input{font:inherit;color:inherit}
+  button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+  button:disabled{opacity:.4;cursor:default}
+  a{color:inherit}
+  :focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+  .i{width:21px;height:21px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 14px;border:0;border-radius:var(--r);background:var(--raised);white-space:nowrap;text-decoration:none}
+  .btn:hover:not(:disabled){background:#35403e}
+  .btn.main{background:var(--mint);color:var(--mint-ink);font-weight:600}
+  .btn.main:hover:not(:disabled){background:#a6dec6}
+  .btn.plain{background:none;color:var(--muted)}
+  .btn.plain:hover{color:var(--text)}
+  .btn.danger{color:var(--red)}
+  .btn.danger.main{background:var(--red);color:var(--red-ink)}
+  .field{min-height:40px;width:100%;padding:0 12px;background:var(--well);border:1px solid var(--line);border-radius:var(--r);min-width:0}
+  .dot{flex:none;width:10px;height:10px;border-radius:50%;border:2px solid var(--muted)}
+  .dot.on{background:var(--mint);border-color:var(--mint)}
+  .warn{color:var(--amber)} .bad{color:var(--red)}
+  .num{font-variant-numeric:tabular-nums}
+
+  #gate{min-height:100dvh;display:grid;place-items:center;padding:20px}
+  #gate>div{width:min(340px,100%);display:grid;gap:16px}
+  #gate h1{font-size:26px;font-weight:650;letter-spacing:-.01em}
+  #gate form{display:grid;gap:10px}
+  #loginbad{color:var(--red)}
+
+  #app{max-width:1240px;margin:0 auto;padding:20px 24px 48px}
+  #lost{margin:0 0 14px;padding:9px 14px;border-radius:var(--r);background:#3a2220;color:#ffc9c4}
+  .top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-height:48px;margin-bottom:18px}
+  .top h1{font-size:25px;line-height:1.2;font-weight:650;letter-spacing:-.01em;overflow-wrap:anywhere}
+  .top .grow{flex:1;min-width:200px}
+  .top p{color:var(--muted)}
+
+  /* tablets asking to join */
+  #waiting{display:grid;gap:10px;margin-bottom:18px}
+  #waiting:empty{display:none}
+  #waiting form{display:flex;align-items:center;gap:10px 12px;flex-wrap:wrap;padding:14px 16px;border:1px solid var(--mint-dim);border-radius:14px;background:var(--panel)}
+  #waiting div{flex:1 1 240px}
+  #waiting b{font-weight:600}
+  #waiting p{color:var(--muted);font-size:13.5px}
+  #waiting .field{flex:0 1 200px}
+
+  /* the fleet */
+  table{width:100%;border-collapse:collapse;background:var(--panel);border-radius:14px;overflow:hidden}
+  th{padding:12px 14px;text-align:left;font-size:13.5px;font-weight:500;color:var(--muted)}
+  td{padding:13px 14px;border-top:1px solid var(--line);vertical-align:middle}
+  th:first-child,td:first-child{padding-left:20px}
+  tbody tr{cursor:pointer}
+  tbody tr:hover{background:#242c2b}
+  td small{display:block;font-size:13px;color:var(--muted)}
+  td small.warn{color:var(--amber)} td small.bad{color:var(--red)}
+  .who{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:0 12px}
+  .who a{font-size:16px;font-weight:600;text-decoration:none;overflow-wrap:anywhere}
+  .who small{grid-column:2}
+  tr.off td:not(:first-child):not(:last-child){opacity:.5}
+  td:last-child{text-align:right}
+  .batt{display:flex;align-items:center;gap:9px}
+  .cell{position:relative;flex:none;width:30px;height:15px;border:1.5px solid var(--muted);border-radius:4px;padding:1.5px}
+  .cell::after{content:'';position:absolute;right:-4.5px;top:3.5px;width:2.5px;height:5px;border-radius:0 2px 2px 0;background:var(--muted)}
+  .cell i{display:block;height:100%;border-radius:1.5px;background:var(--mint)}
+  .cell.low i{background:var(--red)}
+  #none{padding:56px 20px;text-align:center;border-radius:14px;background:var(--panel);color:var(--muted)}
+  #none b{display:block;margin-bottom:4px;color:var(--text);font-size:17px;font-weight:600}
+
+  /* one tablet */
+  #one .cols{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+  #screen{border-radius:14px;overflow:hidden;background:var(--panel)}
+  #glass{position:relative;height:min(64dvh,620px);background:var(--well);user-select:none;-webkit-user-select:none;overflow:hidden}
+  #glass img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;-webkit-user-drag:none}
+  #glass.dim img{opacity:.35}
+  #glass.touch{cursor:pointer;touch-action:none}
+  #glass.touch::after{content:'';position:absolute;inset:0;border:3px solid var(--amber);border-radius:14px 14px 0 0;pointer-events:none}
+  #veil{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center}
+  #veil p{max-width:40ch;text-wrap:balance}
+  .tap{position:absolute;width:34px;height:34px;margin:-17px;border-radius:50%;background:rgba(240,198,116,.65);pointer-events:none;animation:tap .45s ease-out forwards}
+  @keyframes tap{from{transform:scale(.4)}to{transform:scale(1.4);opacity:0}}
+  .bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px}
+  .bar p{flex:1 1 200px;color:var(--muted);font-size:13.5px}
+  #hands{border-top:1px solid var(--line)}
+  #typing{display:flex;gap:8px;flex:1 1 240px}
+  #openapp{flex:0 1 190px}
+  .seg{display:inline-flex;padding:3px;border-radius:var(--r);background:var(--well)}
+  .seg button{min-height:34px;padding:0 14px;border:0;border-radius:7px;background:none;color:var(--muted)}
+  .seg button:hover{color:var(--text)}
+  .seg [aria-pressed=true]{background:var(--raised);color:var(--text)}
+  .seg #modectl[aria-pressed=true]{background:var(--amber);color:#2a1f05}
+  aside{display:grid;gap:20px}
+  aside h2{font-size:15px;font-weight:600;margin-bottom:10px}
+  #acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  #acts .main{grid-column:1/-1}
+  #facts{display:grid;grid-template-columns:auto 1fr;gap:0}
+  #facts dt,#facts dd{padding:8px 0;border-top:1px solid var(--line)}
+  #facts dt{color:var(--muted)}
+  #facts dd{text-align:right;overflow-wrap:anywhere}
+  #log{list-style:none;margin:0;padding:0;display:grid;gap:9px}
+  #log li{display:grid;grid-template-columns:1fr auto;gap:0 12px}
+  #log b{font-weight:600}
+  #log span{grid-column:1;color:var(--muted);overflow-wrap:anywhere}
+  #log time{color:var(--muted);font-size:13px}
+
+  dialog{width:min(430px,calc(100vw - 24px));padding:20px;border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--text);box-shadow:0 20px 60px rgba(0,0,0,.5)}
+  dialog::backdrop{background:rgba(8,11,10,.66)}
+  dialog h2{font-size:19px;font-weight:650;overflow-wrap:anywhere}
+  dialog p{margin:10px 0 0;color:var(--muted)}
+  dialog .field{margin-top:14px}
+  dialog .end{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
+  #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9;width:max-content;max-width:min(92vw,460px);padding:10px 16px;border-radius:var(--r);background:var(--text);color:#17201d;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.4);pointer-events:none}
+  #toast:empty{display:none}
+
+  @media (max-width:900px){
+    #one .cols{grid-template-columns:minmax(0,1fr)}
+    #glass{height:auto;min-height:220px;max-height:60dvh;aspect-ratio:var(--ar,16/10)}
+  }
+  @media (max-width:760px){
+    #app{padding:12px 12px 40px}
+    .top .grow{min-width:110px}
+    .top a[href='/'] .i{display:none}
+    .top a[href='/']{padding:0 6px}
+    table,tbody{display:block;background:none;border-radius:0}
+    thead{display:none}
+    tbody{display:grid;gap:10px}
+    tr{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:12px 14px;padding:15px;border-radius:14px;background:var(--panel)}
+    td,td:first-child{padding:0;border:0}
+    td:first-child,td:last-child{grid-column:1/-1}
+    td[data-l]::before{content:attr(data-l);display:block;font-size:13px;color:var(--muted)}
+    td:last-child .btn{width:100%}
+  }
+  @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important}}
+</style>
+
+<svg hidden>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M14.500 6l-6 6 6 6"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 15.500V4M7.500 8.300L12 3.800l4.500 4.500M5 14v5.500h14V14"/></symbol>
+  <symbol id="i-cam" viewBox="0 0 24 24"><rect x="3.500" y="7" width="11.500" height="10" rx="2"/><path d="M15 11l5.500-3v8L15 13"/></symbol>
+</svg>
+
+<section id="gate" hidden>
+  <div>
+    <h1>Tablets</h1>
+    <form id="login">
+      <input id="password" class="field" type="password" placeholder="Admin password" aria-label="Admin password" autocomplete="current-password" required>
+      <button class="btn main">Sign in</button>
+      <p id="loginbad" role="alert"></p>
+    </form>
+  </div>
+</section>
+
+<main id="app" hidden>
+  <p id="lost" role="status" hidden>Lost the server. Trying again…</p>
+
+  <section id="all">
+    <header class="top">
+      <div class="grow"><h1>Tablets</h1><p id="sum">Loading…</p></div>
+      <a class="btn plain" href="/"><svg class="i"><use href="#i-cam"/></svg>Cameras</a>
+      <button id="updateall" class="btn main"><svg class="i"><use href="#i-up"/></svg>Update all</button>
+    </header>
+    <div id="waiting"></div>
+    <table id="fleet" hidden>
+      <thead><tr><th>Tablet</th><th>Battery</th><th>Temperature</th><th>Network</th><th>App</th><th>Android</th><th></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div id="none" hidden><b>No tablets yet</b>A tablet shows up here to be approved once it connects.</div>
+  </section>
+
+  <section id="one" hidden>
+    <header class="top">
+      <a class="btn plain" href="#/" aria-label="All tablets" style="padding:0 10px"><svg class="i"><use href="#i-back"/></svg></a>
+      <div class="grow"><h1 id="name"></h1><p id="state"></p></div>
+      <button id="rename" class="btn">Rename</button>
+      <button id="remove" class="btn danger">Remove</button>
+    </header>
+    <div class="cols">
+      <div id="screen">
+        <div id="glass"><img id="pic" alt="The tablet’s screen" draggable="false" hidden><div id="veil"><p id="veilsay"></p><button id="watch" class="btn main">Watch screen</button></div></div>
+        <div id="watchbar" class="bar">
+          <div class="seg" role="group" aria-label="What you can do"><button id="modeview">Its screen</button><button id="modectl">Background control</button></div>
+          <p id="modesay"></p>
+          <button id="stop" class="btn">Stop</button>
+        </div>
+        <div id="hands" class="bar">
+          <button class="btn" data-touch="back">Back</button>
+          <button class="btn" data-touch="home">Home</button>
+          <select id="openapp" class="field" aria-label="Open an app"></select>
+          <form id="typing"><input id="text" class="field" placeholder="Type in the background" aria-label="Type in the background" autocomplete="off"><button class="btn">Send</button></form>
+        </div>
+        <div id="shotbar" class="bar"><p id="shotsay"></p><button id="shot" class="btn">Get one picture</button></div>
+      </div>
+      <aside>
+        <section><div id="acts">
+          <button class="btn main" data-do="update"><svg class="i"><use href="#i-up"/></svg>Update app</button>
+          <button class="btn" data-do="restart">Restart app</button>
+          <button class="btn" data-do="reload">Reload page</button>
+        </div></section>
+        <section><h2>Health</h2><dl id="facts"></dl><button class="btn" data-do="status" style="margin-top:10px">Check now</button></section>
+        <section id="logbox"><h2>Activity</h2><ul id="log"></ul></section>
+      </aside>
+    </div>
+  </section>
+</main>
+
+<dialog id="ask" aria-labelledby="asktitle">
+  <form method="dialog">
+    <h2 id="asktitle"></h2><p id="askbody"></p>
+    <input id="askname" class="field" maxlength="40" aria-label="Name" autocomplete="off">
+    <div class="end"><button class="btn" value="" formnovalidate>Cancel</button><button id="askyes" class="btn main" value="yes"></button></div>
+  </form>
+</dialog>
+<p id="toast" role="status"></p>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+let sayTimer = 0;
+function say(t) { clearTimeout(sayTimer); $('toast').textContent = t; sayTimer = setTimeout(() => { $('toast').textContent = ''; }, 2500 + t.length * 45); }
+
+// What each touch command carries. Positions are fractions of the screen, 0 to 1 from the top left.
+// If RemoteLink.java expects something else, this is the place.
+const TOUCH = {
+  tap: (x, y) => ({ x, y }),
+  swipe: (x1, y1, x2, y2, ms) => ({ x1, y1, x2, y2, ms }),
+  type: (text) => ({ text }),
+  openApp: (app) => ({ package: app }),
+};
+
+const devices = new Map();
+let here = null;                    // the tablet that's open
+let watching = '';                  // '' | mirror (its real screen) | control (a hidden one)
+let canControl = false;             // the hub says whether background control is unlocked
+let frameAt = 0, watchFrom = 0;
+const log = [];                     // { id, cmd, text, ok, at, waiting }
+
+/* ---------- connection ---------- */
+let ws = null, tries = 0, again = 0;
+const token = () => localStorage.getItem('adminToken');
+function connect() {
+  clearTimeout(again);
+  if (!token()) return showLogin();
+  const s = ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/admin?token=${encodeURIComponent(token())}`);
+  s.onmessage = (e) => {
+    if (s !== ws) return;
+    const m = JSON.parse(e.data);
+    if (m.type === 'devices') {
+      if (tries || $('app').hidden) { tries = 0; $('gate').hidden = true; $('app').hidden = false; $('lost').hidden = true; if (watching) { watching = 'mirror'; sendWatch(); } } // never come back still in control
+      canControl = !!m.control;
+      devices.clear(); m.devices.forEach((d) => devices.set(d.id, d)); render();
+    }
+    if (m.type === 'device') { devices.set(m.device.id, m.device); render(); }
+    if (m.type === 'result') result(m);
+    if (m.type === 'frame' && here && m.id === here && watching && (m.mode === 'control') === (watching === 'control')) { frameAt = Date.now(); show(m.data); drawScreen(); }
+  };
+  s.onclose = (e) => {
+    if (s !== ws) return;
+    if (e.code === 4401) { localStorage.removeItem('adminToken'); return showLogin(); }
+    $('lost').hidden = false; $('app').hidden = false; $('gate').hidden = true;
+    if (!devices.size) $('sum').textContent = 'Not connected.';
+    again = setTimeout(connect, Math.min(15000, 1000 * 2 ** tries++));
+  };
+}
+const send = (m) => { if (ws && ws.readyState === 1) { ws.send(JSON.stringify(m)); return true; } say('Not connected to the server right now.'); return false; };
+function showLogin() { $('app').hidden = true; $('gate').hidden = false; $('password').focus(); }
+$('login').onsubmit = async (e) => {
+  e.preventDefault(); $('loginbad').textContent = '';
+  try {
+    const r = await fetch('/admin/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: $('password').value }) });
+    const got = await r.json();
+    if (!r.ok) { $('loginbad').textContent = got.error; return $('password').select(); }
+    localStorage.setItem('adminToken', got.token); $('password').value = ''; connect();
+  } catch (err) { $('loginbad').textContent = 'Can’t reach the server.'; }
+};
+
+/* ---------- commands ---------- */
+const DOING = { update: 'Update app', restart: 'Restart app', reload: 'Reload page', status: 'Check health', shot: 'Get a picture', apps: 'List apps', openApp: 'Open an app', type: 'Type', tap: 'Tap', swipe: 'Swipe', back: 'Back', home: 'Home' };
+const QUIET = new Set(['tap', 'swipe', 'back', 'home', 'type', 'openApp', 'status', 'shot', 'apps']); // only worth a mention when they fail
+function run(id, cmd, args = {}) {
+  if (!send({ type: 'cmd', id, cmd, args })) return;
+  if (!QUIET.has(cmd)) note({ id, cmd, text: 'Sent. Waiting for the tablet…', waiting: true });
+}
+function note(n) {
+  const old = log.findIndex((x) => x.id === n.id && x.cmd === n.cmd && x.waiting);
+  if (old >= 0) log.splice(old, 1);
+  log.unshift({ ok: true, ...n, at: Date.now() }); log.length = Math.min(log.length, 60);
+  render();
+}
+function result(m) {
+  const text = m.message || (m.ok ? 'Done.' : 'It didn’t work.');
+  if (!m.ok) say(text);
+  if (!m.ok || !QUIET.has(m.cmd)) note({ id: m.id, cmd: m.cmd, text, ok: m.ok });
+}
+
+/* ---------- reading a tablet's health ---------- */
+const US = /-US$/.test(navigator.language);
+const warm = (c) => US ? Math.round(c * 9 / 5 + 32) + ' °F' : Math.round(c) + ' °C';
+const has = (v) => v !== undefined && v !== null && v !== '';
+function ago(t) {
+  if (!t) return 'never';
+  const m = Math.floor((Date.now() - t) / 60000);
+  return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.floor(m / 60) + ' h ago' : Math.floor(m / 1440) + (m < 2880 ? ' day ago' : ' days ago');
+}
+const parts = (v) => (String(v).match(/\d+/g) || []).map(Number);
+function older(a, b) { const x = parts(a), y = parts(b); for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); return false; }
+const mine = () => [...devices.values()].filter((d) => d.approved).sort((a, b) => a.name.localeCompare(b.name));
+const newest = () => mine().map((d) => d.status?.app).filter(has).reduce((a, b) => a === null || older(a, b) ? b : a, null);
+const behind = (d) => has(d.status?.app) && older(d.status.app, newest());
+function troubles(d) {
+  const s = d.status || {}, out = [];
+  if (!d.online) return [['bad', 'Offline, last seen ' + ago(d.lastSeen)]];
+  if (s.batteryHotC >= 45) out.push(['bad', 'Running hot']);
+  if (has(s.battery) && s.battery <= 20 && !s.charging) out.push(['bad', 'Battery low']);
+  if (s.wifi === false) out.push(['warn', 'Not on Wi‑Fi']);
+  if (behind(d)) out.push(['warn', 'App out of date']);
+  return out;
+}
+const sentence = (t) => t.map((x, i) => i ? x[1][0].toLowerCase() + x[1].slice(1) : x[1]).join(', ');
+function battery(s) {
+  if (!has(s.battery)) return el('span', { textContent: '–' });
+  const i = el('i'); i.style.width = Math.max(6, Math.min(100, s.battery)) + '%';
+  return el('div', { className: 'batt num' }, el('span', { className: 'cell' + (s.battery <= 20 && !s.charging ? ' low' : '') }, i), s.battery + '%');
+}
+const heat = (s) => has(s.batteryHotC) ? warm(s.batteryHotC) : '–';
+const net = (s) => s.wifi === true ? 'Wi‑Fi' : s.wifi === false ? 'No Wi‑Fi' : '–';
+
+/* ---------- drawing ---------- */
+let rowSig = '';
+function render() {
+  const id = decodeURIComponent(location.hash.slice(2)), d = devices.get(id), open = d && d.approved ? id : null;
+  if (open !== here) { stopWatching(); here = open; $('pic').hidden = true; $('pic').removeAttribute('src'); $('text').value = ''; if (here) scrollTo(0, 0); }
+  $('all').hidden = !!here; $('one').hidden = !here;
+  document.title = here ? d.name + ', tablets' : 'Tablets';
+  drawWaiting();
+  here ? drawOne(d) : drawAll();
+}
+function drawAll() {
+  const list = mine(), on = list.filter((d) => d.online), look = list.filter((d) => troubles(d).length);
+  $('fleet').hidden = !list.length;
+  $('none').hidden = !!list.length || !!$('waiting').children.length;
+  $('updateall').hidden = !list.length; $('updateall').disabled = !on.length;
+  if (list.length || !ws || ws.readyState === 1) $('sum').textContent = !list.length ? 'None approved yet.' :
+    `${on.length} of ${list.length} online. ` + (look.length ? `${look.length} ${look.length === 1 ? 'needs' : 'need'} a look.` : 'All in good shape.');
+  const last = (d) => log.find((n) => n.id === d.id && Date.now() - n.at < 120000);
+  const sig = JSON.stringify(list.map((d) => [d.id, d.name, d.online, d.status, troubles(d), last(d)?.text]));
+  if (sig === rowSig) return;
+  rowSig = sig;
+  const focus = document.activeElement?.dataset?.k;
+  $('rows').replaceChildren(...list.map((d) => {
+    const s = d.status || {}, t = troubles(d), n = last(d), at = '#/' + encodeURIComponent(d.id);
+    const link = el('a', { href: at, textContent: d.name }); link.dataset.k = 'a' + d.id;
+    const upd = el('button', { className: 'btn', textContent: 'Update', disabled: !d.online, onclick: (e) => { e.stopPropagation(); run(d.id, 'update'); } }); upd.dataset.k = 'u' + d.id;
+    upd.setAttribute('aria-label', 'Update ' + d.name);
+    const sub = n ? el('small', { className: n.ok ? '' : 'bad', textContent: n.text })
+      : el('small', { className: t[0]?.[0] || '', textContent: sentence(t) || 'Online' });
+    const td = (label, ...kids) => { const c = el('td', {}, ...kids); c.dataset.l = label; return c; };
+    const row = el('tr', { className: d.online ? '' : 'off', onclick: (e) => { if (!e.target.closest('a,button')) location.hash = at; } },
+      el('td', {}, el('div', { className: 'who' }, el('span', { className: 'dot' + (d.online ? ' on' : '') }), link, sub)),
+      td('Battery', battery(s), el('small', { textContent: s.charging ? 'Charging' : has(s.battery) ? s.batterySaver ? 'Battery saver on' : 'On battery' : '' })),
+      td('Temperature', el('span', { className: 'num' + (s.batteryHotC >= 45 ? ' bad' : s.batteryHotC >= 40 ? ' warn' : ''), textContent: heat(s) })),
+      td('Network', el('span', { className: s.wifi === false ? 'warn' : '', textContent: net(s) }), el('small', { className: 'num', textContent: s.ip || '' })),
+      td('App', el('span', { className: 'num' + (behind(d) ? ' warn' : ''), textContent: has(s.app) ? s.app : '–' })),
+      td('Android', el('span', { className: 'num', textContent: has(s.android) ? s.android : '–' })),
+      el('td', {}, upd));
+    return row;
+  }));
+  if (focus) document.querySelector(`[data-k="${CSS.escape(focus)}"]`)?.focus();
+}
+function drawWaiting() {
+  const want = [...devices.values()].filter((d) => !d.approved), have = [...$('waiting').children];
+  have.filter((r) => !want.some((d) => d.id === r.dataset.id)).forEach((r) => r.remove());
+  for (const d of want.filter((x) => !have.some((r) => r.dataset.id === x.id))) {
+    const name = el('input', { className: 'field', value: d.name === 'tablet' ? '' : d.name, placeholder: 'Name, e.g. kitchen', required: true, maxLength: 40, autocomplete: 'off' });
+    name.setAttribute('aria-label', 'Name for this tablet');
+    const s = d.status || {}, about = [has(s.android) && 'Android ' + s.android, s.ip, 'ID ' + d.id.slice(0, 8)].filter(Boolean).join(', ');
+    const row = el('form', { onsubmit: (e) => { e.preventDefault(); if (send({ type: 'approve', id: d.id, name: name.value.trim() })) say(name.value.trim() + ' is approved.'); } },
+      el('div', {}, el('b', { textContent: 'A new tablet wants to join' }), el('p', { textContent: about + '. It can’t do anything until you approve it.' })),
+      name, el('button', { className: 'btn main', textContent: 'Approve' }), el('button', { type: 'button', className: 'btn', textContent: 'Turn away', onclick: () => send({ type: 'remove', id: d.id }) }));
+    row.dataset.id = d.id; $('waiting').append(row);
+  }
+}
+
+let factSig = '';
+function drawOne(d) {
+  const s = d.status || {}, t = troubles(d);
+  $('name').textContent = d.name;
+  $('state').className = t[0]?.[0] || ''; $('state').textContent = sentence(t) || 'Online, all in good shape';
+  document.querySelectorAll('[data-do]').forEach((b) => { b.disabled = !d.online; });
+  const facts = [
+    ['Battery', has(s.battery) ? s.battery + '%' + (s.charging ? ', charging' : '') : '–'],
+    ['Battery saver', s.batterySaver === undefined ? '–' : s.batterySaver ? 'On' : 'Off'],
+    ['Temperature', heat(s)], ['Network', net(s)], ['IP address', s.ip || '–'],
+    ['App', (has(s.app) ? s.app : '–') + (behind(d) ? ` (newest is ${newest()})` : '')],
+    ['Android', has(s.android) ? s.android : '–'], ['WebView', has(s.webview) ? s.webview : '–'],
+    ['Last heard from', ago(d.online ? Math.max(d.lastSeen, 0) : d.lastSeen)],
+  ];
+  const sig = JSON.stringify(facts);
+  if (sig !== factSig) { factSig = sig; $('facts').replaceChildren(...facts.flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', { className: 'num', textContent: v })])); }
+  const list = log.filter((n) => n.id === d.id).slice(0, 8);
+  $('logbox').hidden = !list.length;
+  $('log').replaceChildren(...list.map((n) => el('li', {}, el('b', { textContent: DOING[n.cmd] || n.cmd }), el('time', { textContent: ago(n.at) }), el('span', { className: n.ok ? '' : 'bad', textContent: n.text }))));
+  drawApps(s);
+  if (!watching && d.shot) show(d.shot);
+  drawScreen();
+}
+// The status carries the installed apps; accept the likely shapes.
+let appSig = '';
+function drawApps(s) {
+  const list = (Array.isArray(s.apps) ? s.apps : []).map((a) => typeof a === 'string' ? { id: a, name: a } : { id: a.package || a.pkg || a.id, name: a.name || a.label || a.package || a.pkg || a.id }).filter((a) => a.id).sort((a, b) => a.name.localeCompare(b.name));
+  const sig = JSON.stringify(list); $('openapp').hidden = !list.length;
+  if (sig === appSig) return;
+  appSig = sig; $('openapp').replaceChildren(new Option('Open an app…', ''), ...list.map((a) => new Option(a.name, a.id)));
+}
+
+/* ---------- the tablet's screen ---------- */
+function show(data) { $('pic').src = 'data:image/jpeg;base64,' + data; $('pic').hidden = false; }
+function sendWatch() { send(watching ? { type: 'watch', id: here, mode: watching } : { type: 'watch' }); }
+function watch(mode) { if (watching !== mode) { watchFrom = Date.now(); frameAt = 0; down = null; } watching = mode; sendWatch(); drawScreen(); }
+function stopWatching() { if (!watching) return; watching = ''; if (ws?.readyState === 1) sendWatch(); drawScreen(); }
+function drawScreen() {
+  const d = devices.get(here); if (!d) return;
+  if (watching && !d.online) return stopWatching();
+  const got = watching && frameAt, ctl = watching === 'control';
+  $('glass').className = (ctl && got ? 'touch' : '') + (got ? '' : ' dim');
+  $('veil').hidden = !!got; $('watch').hidden = !!watching || !d.online;
+  $('watchbar').hidden = !watching; $('hands').hidden = !ctl; $('shotbar').hidden = !!watching;
+  $('modeview').setAttribute('aria-pressed', String(watching === 'mirror')); $('modectl').setAttribute('aria-pressed', String(ctl));
+  $('veilsay').textContent = !d.online ? d.name + ' is offline, so its screen can’t be shown.'
+    : ctl ? Date.now() - watchFrom > 8000 ? 'The tablet hasn’t opened a background screen. Its app may not support that yet.' : 'Opening a background screen…'
+    : watching ? Date.now() - watchFrom > 8000 ? 'No picture yet. The tablet may be asleep, or not allowing its screen to be shown.' : 'Asking the tablet for its screen…'
+    : 'See what’s on the tablet. Watching never taps or types anything.';
+  const quiet = got ? Math.floor((Date.now() - frameAt) / 1000) : 0;
+  $('modesay').textContent = (ctl ? 'You’re using a hidden screen. The tablet’s own screen stays where it is.' : 'Just watching. Clicking the picture does nothing.' + (canControl ? '' : ' Control is locked until the tablet app can do it in the background.')) + (quiet > 8 ? ` Last picture ${quiet} s ago.` : '');
+  $('shotsay').textContent = d.shot ? 'Last picture ' + ago(d.shotAt) + '.' : 'No picture yet.';
+  $('shot').disabled = !d.online; $('modectl').disabled = !canControl;
+}
+$('watch').onclick = () => watch('mirror');
+$('modeview').onclick = () => watch('mirror');
+$('modectl').onclick = () => watch('control');
+$('stop').onclick = stopWatching;
+$('shot').onclick = () => { run(here, 'shot'); say('Asked for a picture.'); };
+// Don't keep a tablet sending pictures to a tab nobody is looking at.
+let resume = '';
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { resume = watching; stopWatching(); }
+  else if (resume && here) { watch('mirror'); resume = ''; }
+});
+
+// Where on the tablet's screen a pointer is, as fractions; null when it's on the black border.
+function spot(e) {
+  const r = $('glass').getBoundingClientRect(), p = $('pic'), k = Math.min(r.width / p.naturalWidth, r.height / p.naturalHeight);
+  const w = p.naturalWidth * k, h = p.naturalHeight * k;
+  const x = (e.clientX - r.left - (r.width - w) / 2) / w, y = (e.clientY - r.top - (r.height - h) / 2) / h;
+  return x >= 0 && x <= 1 && y >= 0 && y <= 1 ? [+x.toFixed(4), +y.toFixed(4)] : null;
+}
+const edge = (n) => Math.min(1, Math.max(0, n));
+let down = null;
+$('glass').addEventListener('pointerdown', (e) => {
+  if (watching !== 'control' || !frameAt || e.button) return;
+  const at = spot(e); if (!at) return;
+  down = { at, x: e.clientX, y: e.clientY, t: Date.now() }; $('glass').setPointerCapture(e.pointerId);
+});
+$('glass').addEventListener('pointerup', (e) => {
+  if (!down) return;
+  const a = down; down = null;
+  const ring = (x, y) => { const r = $('glass').getBoundingClientRect(), i = el('i', { className: 'tap' }); i.style.left = x - r.left + 'px'; i.style.top = y - r.top + 'px'; $('glass').append(i); setTimeout(() => i.remove(), 500); };
+  ring(e.clientX, e.clientY);
+  if (Math.hypot(e.clientX - a.x, e.clientY - a.y) < 10) return run(here, 'tap', TOUCH.tap(...a.at));
+  const r = $('glass').getBoundingClientRect(), p = $('pic'), k = Math.min(r.width / p.naturalWidth, r.height / p.naturalHeight);
+  const to = [a.at[0] + (e.clientX - a.x) / (p.naturalWidth * k), a.at[1] + (e.clientY - a.y) / (p.naturalHeight * k)].map((n) => +edge(n).toFixed(4));
+  run(here, 'swipe', TOUCH.swipe(...a.at, ...to, Math.max(80, Date.now() - a.t)));
+});
+$('glass').addEventListener('pointercancel', () => { down = null; });
+document.querySelectorAll('[data-touch]').forEach((b) => { b.onclick = () => run(here, b.dataset.touch); });
+$('typing').onsubmit = (e) => { e.preventDefault(); if ($('text').value) { run(here, 'type', TOUCH.type($('text').value)); $('text').value = ''; } };
+$('openapp').onchange = () => { if ($('openapp').value) run(here, 'openApp', TOUCH.openApp($('openapp').value)); $('openapp').value = ''; };
+
+$('pic').onload = () => $('glass').style.setProperty('--ar', $('pic').naturalWidth + '/' + $('pic').naturalHeight);
+
+/* ---------- buttons ---------- */
+function ask({ title, body, yes, danger, name }) {
+  const d = $('ask');
+  $('asktitle').textContent = title; $('askbody').textContent = body || ''; $('askbody').hidden = !body;
+  $('askyes').textContent = yes; $('askyes').className = 'btn main' + (danger ? ' danger' : '');
+  $('askname').hidden = $('askname').disabled = name === undefined; $('askname').required = name !== undefined; $('askname').value = name || '';
+  d.showModal(); if (name !== undefined) $('askname').select();
+  return new Promise((done) => {
+    d.querySelector('form').onsubmit = (e) => done(e.submitter?.value === 'yes' ? $('askname').value.trim() || true : false);
+    d.oncancel = () => done(false);
+  });
+}
+// Enter in the name box means the main button, not Cancel (the first button in the form).
+$('askname').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $('askyes').click(); } };
+document.querySelectorAll('[data-do]').forEach((b) => { b.onclick = async () => {
+  const id = here, d = devices.get(id), cmd = b.dataset.do;
+  if (cmd === 'restart' && !await ask({ title: `Restart the app on ${d.name}?`, body: 'Whatever is on its screen will be interrupted while the app starts again.', yes: 'Restart app' })) return;
+  if (cmd === 'reload' && !await ask({ title: `Reload the page on ${d.name}?`, body: 'Whatever is on its screen will start over.', yes: 'Reload page' })) return;
+  run(id, cmd); if (cmd === 'status') say('Asked for an update on its health.');
+}; });
+$('updateall').onclick = async () => {
+  const on = mine().filter((d) => d.online), off = mine().filter((d) => !d.online);
+  const skip = off.length ? ` ${off.map((d) => d.name).join(', ')} ${off.length === 1 ? 'is' : 'are'} offline and will be skipped.` : '';
+  if (await ask({ title: `Update ${on.length} ${on.length === 1 ? 'tablet' : 'tablets'}?`, body: 'Each one checks for a new version now and installs it if there is one. The app may restart.' + skip, yes: 'Update all' })) on.forEach((d) => run(d.id, 'update'));
+};
+$('rename').onclick = async () => {
+  const id = here, name = await ask({ title: 'Rename this tablet', yes: 'Rename', name: devices.get(id).name });
+  if (typeof name === 'string') send({ type: 'rename', id, name });
+};
+$('remove').onclick = async () => {
+  const id = here, d = devices.get(id);
+  if (!await ask({ title: `Remove ${d.name}?`, body: 'You won’t be able to see or manage it until you approve it again. If it’s still on, it will ask to join again.', yes: 'Remove', danger: true })) return;
+  if (send({ type: 'remove', id })) { location.hash = '#/'; say(d.name + ' removed.'); }
+};
+
+window.addEventListener('hashchange', render);
+setInterval(() => {
+  for (const n of log) if (n.waiting && Date.now() - n.at > 45000) { n.waiting = false; n.ok = false; n.text = 'No answer from the tablet.'; }
+  if (!$('app').hidden && devices.size) render();
+}, 5000);
+connect();
+</script>
+</html>
