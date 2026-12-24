@@ -7,8 +7,8 @@
 //
 // The scene is a choice (the "Scene" button, remembered on the device):
 //   photos  real space photographs, full screen, changing slowly with a cross-fade
-//           (NASA's picture of the day, the days the Space image page has kept, and the
-//           built-in famous pictures from NASA's Image Library)
+//           (NASA's picture of the day, then new ones from NASA's Image Library for as long
+//           as it runs; the built-in famous pictures only when the library doesn't answer)
 //   moon    tonight's Moon at its real phase, from NASA's pictures of it
 //   orbits  the planets where they really are around the Sun today
 // With no photograph to show (no internet, none kept) the Moon stands in.
@@ -24,6 +24,7 @@ import { nextVisiblePass, getCrew, orbitStatus, brightnessWords } from '../servi
 import { getBoard } from '../services/departures.js';
 import { checkAlerts, wasSeen, markSeen, heightWords } from '../services/skyalert.js';
 import { getSpaceImage, fallbackImage, SPACE_IMAGES } from '../services/space.js';
+import { freshPhotos, markPhotoSeen } from '../services/space-photos.js';
 import { moonPhase, nextMoonPhase } from '../services/astro.js';
 import { moonScene, orbitsScene, warmScenes } from '../services/scenes.js';
 import { display, clockTime, clockAmPm, timeText } from '../services/display.js';
@@ -38,6 +39,7 @@ const STATS_KEY = 'trivia.stats.v1';        // trivia.js: wings and the daily st
 const DAYS_KEY = 'deepimage.days.v1';       // deepimage.js: NASA's pictures from earlier days, once fetched
 const SCENE_KEY = 'deck.scene.v1';          // 'photos' | 'moon' | 'orbits'
 const SHOWN_KEY = 'deck.scene.shown.v1';    // addresses of photographs that have arrived before
+const LAST_KEY = 'deck.scene.last.v1';      // the newest dozen photographs shown, for when there is no internet
 const NOCORS_KEY = 'deck.scene.nokeep.v1';  // { host: when } hosts that don't let a page keep their pictures
 const NYC = { lat: 40.7128, lon: -74.006, town: 'New York' };
 const SCENES = [['photos', 'Photographs'], ['moon', 'Moon'], ['orbits', 'Orbits']];
@@ -705,6 +707,26 @@ ${fmtAlt(c)}${trend(c) ? ' ' + trend(c) : ''} · ${fmtMiles(c.dst)} ${compassSho
       moonCredit();
     };
 
+    const add = (p) => {
+      if (!p || !p.url || p.video || list.some((q) => q.url === p.url) || /youtube|ytimg|vimeo|vumbnail/i.test(p.url)) return;
+      list.push(Object.assign({}, p));
+    };
+    // More photographs before the list runs out (and today's, once a new day has one).
+    let filling = null;
+    const refill = () => {
+      if (filling || offline()) return filling;
+      filling = (async () => {
+        const [today, more] = await Promise.all([getSpaceImage().catch(() => null), freshPhotos().catch(() => [])]);
+        filling = null;
+        if (!ok()) return;
+        if (today && !today.id) add(today);
+        more.forEach((p) => add(Object.assign({ fresh: 1 }, p)));
+        const old = Math.min(at, list.length - 60); // what was shown long ago
+        if (old > 0) { list.splice(0, old); at -= old; }
+      })();
+      return filling;
+    };
+
     async function next(tries) {
       if (!ok()) return;
       clearTimeout(timer);
@@ -716,6 +738,7 @@ ${fmtAlt(c)}${trend(c) ? ' ' + trend(c) : ''} · ${fmtMiles(c.dst)} ${compassSho
         (await keptUrls()).concat(read(SHOWN_KEY) || []).forEach((u) => { allowed[u] = 1; });
         if (!ok()) return;
       }
+      if (list.length - at <= 4) refill();
       let pick = null;
       for (let n = 0; n < list.length && !pick; n++) {
         at = (at + 1) % list.length;
@@ -754,6 +777,10 @@ ${fmtAlt(c)}${trend(c) ? ' ' + trend(c) : ''} · ${fmtMiles(c.dst)} ${compassSho
           if (old >= 0) { layers[old].classList.remove('on'); empty(old); }
           paint('');
         }, FADE_MS + 200);
+        if (pick.fresh) {
+          markPhotoSeen(pick.id);
+          write(LAST_KEY, [pick].concat((read(LAST_KEY) || []).filter((p) => p.url !== pick.url)).slice(0, 12));
+        }
         if (!blob) {
           const shown = (read(SHOWN_KEY) || []).filter((u) => u !== pick.url);
           shown.unshift(pick.url);
@@ -769,23 +796,19 @@ ${fmtAlt(c)}${trend(c) ? ' ' + trend(c) : ''} · ${fmtMiles(c.dst)} ${compassSho
     }
 
     (async () => {
-      let today = null;
-      try { today = await getSpaceImage(); } catch (e) { today = null; }
+      await refill();
       if (!ok()) return;
-      const days = read(DAYS_KEY) || {};
-      const seen = {};
-      const add = (p) => {
-        if (!p || !p.url || seen[p.url] || p.video || /youtube|ytimg|vimeo|vumbnail/i.test(p.url)) return;
-        seen[p.url] = 1;
-        list.push(Object.assign({}, p));
-      };
-      add(today);
-      Object.keys(days).sort().reverse().forEach((d) => add(days[d]));
-      SPACE_IMAGES.forEach((_, i) => add(fallbackImage(i)));
+      if (list.length < 4) {
+        // The library didn't answer: the last ones shown, the days kept, the famous ones.
+        const days = read(DAYS_KEY) || {};
+        (read(LAST_KEY) || []).forEach(add);
+        Object.keys(days).sort().reverse().forEach((d) => add(days[d]));
+        SPACE_IMAGES.forEach((_, i) => add(fallbackImage(i)));
+      }
       next(0);
     })();
 
-    const again = () => { if (ok() && front < 0) next(0); };
+    const again = () => { if (!ok()) return; refill(); if (front < 0) next(0); };
     window.addEventListener('online', again);
     return () => {
       stopped = true;
