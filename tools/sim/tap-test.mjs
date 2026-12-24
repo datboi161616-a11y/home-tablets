@@ -76,16 +76,21 @@ export default async ({ ev, sleep, log, shot }) => {
   // The first-start tour, as a new owner sees it, from the first question to its last step.
   const unusable = [];
   const was = await ev(`localStorage.getItem('profile')`);
-  for (const kind of ['family', 'tom']) {
-    await ev(`localStorage.removeItem('welcome.done.v1'), localStorage.setItem('profile', '${kind}'), location.hash = '#/welcome', location.reload(), 1`);
+  // (The third time as a gift unwrapped in a house whose Wi-Fi it doesn't know: the tour then
+  // opens on a page about that.)
+  for (const kind of ['family', 'tom', 'family, no Wi-Fi']) {
+    await ev(`localStorage.removeItem('welcome.done.v1'), localStorage.setItem('profile', '${kind.split(',')[0]}'), location.hash = '#/welcome', location.reload(), 1`);
     await sleep(4000);
+    if (kind.includes('no Wi-Fi')) await ev(`(window.TabletNative = { network: () => 'off', wifiSettings() {} }, 1)`);
     note(`${kind} welcome`, await ev(STUCK), 'opening it');
     await ev(`(() => { const b = document.querySelector('#screen [data-skip]'); if (b) b.click(); return 1; })()`);
     await sleep(1500);
+    if (kind.includes('no Wi-Fi') && !(await ev(`!!document.querySelector('#screen .tu [data-tu=wifi]')`))) unusable.push(`${kind} tour: the Wi-Fi page did not open`);
     let steps = 0;
     for (; steps < 16; steps++) {
       // Tom's deck holds still only once it has been left alone for a while: as if it had been.
-      const at = await ev(`(document.getElementById('screen').classList.add('x-still'), ${TOUR})`);
+      let at = await ev(`(document.getElementById('screen').classList.add('x-still'), ${TOUR})`);
+      if (!at) { await sleep(400); at = await ev(TOUR); } // (between two steps for a moment?)
       if (!at) break;
       if (process.env.TOUR_SHOTS) await shot(`tour-${kind}-${steps + 1}`);
       note(`${kind} tour, "${at.step}"`, await ev(kind === 'tom' ? stuckIn('#screen .tu') : STUCK), 'reaching it');
@@ -93,6 +98,9 @@ export default async ({ ev, sleep, log, shot }) => {
       if (!(await ev(TOUR_ON))) { unusable.push(`${kind} tour, "${at.step}": no button to go on`); break; }
       await sleep(kind === 'tom' ? 2600 : 1800);
     }
+    await ev('(delete window.TabletNative, 1)');
+    // Its last button is the only thing that marks the welcome as done: reached, or stuck on the way?
+    if ((await ev(`localStorage.getItem('welcome.done.v1')`)) !== '1') unusable.push(`${kind} tour: never reached its last step (${steps} seen)`);
     if (steps < 3) unusable.push(`${kind} tour: only ${steps} step(s) appeared`);
     log(kind, 'tour', steps, 'steps');
   }

@@ -33,6 +33,7 @@ let watch = null;
 function chipMoves(up, panel) {
   if (watch) { watch.disconnect(); watch = null; }
   setRoute(location.hash.replace(/^#\/?/, '').split('/')[0] || 'home');
+  window.dispatchEvent(new Event('timer-chip-changed')); // (the corner notice steps under the keys: notices.js)
   if (!up || !chip) return;
   const top = () => {
     // (The screen went away with its keys up: the chip is left to find its corner.)

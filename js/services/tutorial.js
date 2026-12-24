@@ -21,13 +21,15 @@ import { setWelcomeDone } from './welcome-state.js';
 import { householdName } from './family.js';
 import { getPhotos, uploadUrl } from './tablet-photos.js';
 import { mealRecipes, loadWebRecipe, keepWebRecipe, entryOf } from './web-recipes.js';
-import { addToPlan, dayKey } from './meal-plan.js';
+import { addToPlan, removeFromPlan, dayKey } from './meal-plan.js';
 import { getLocation } from './location.js';
 import { getForecast, advice, deg } from './forecast-data.js';
 import { EXTRAS, pickExtras } from './extras.js';
 import { startTest, stopTest } from './skyalert.js';
 
 let script = null, idx = 0, root = null, tick = null, goneFor = -1;
+let watching = null; // (see startTutorial)
+let movedAt = 0;     // when the tour last changed step
 let lastTouch = 0;   // when the screen was last touched while the tour was up
 let made = {};       // what this person has done so far: { photo, dish, picks }
 export const tutorialRunning = () => !!script;
@@ -92,23 +94,24 @@ function fetchDinners() {
     });
   }).catch(() => { /* no internet: the dinner beats are left out */ });
 }
-const threeDinners = () => [0, 1, 2].map((i) => dinners[(dinnerPage * 3 + i) % dinners.length]).filter(Boolean);
+const threeDinners = () => [0, 1, 2].map((i) => dinners[(dinnerPage * 3 + i) % dinners.length]).filter((r, i, all) => r && all.indexOf(r) === i);
 const late = () => new Date().getHours() >= 20; // dinner is over: it is for tomorrow
 function pickDinner(id) {
   const r = dinners.find((x) => x.id === id);
   if (!r) return;
-  made.dish = r;
   const d = new Date();
   if (late()) d.setDate(d.getDate() + 1);
+  if (made.dish && made.dish.id !== r.id) removeFromPlan(dayKey(d), made.dish.id, 'dinner'); // (went Back and chose another)
+  made.dish = r;
   addToPlan(dayKey(d), r.id, 'dinner');
   loadWebRecipe(r.id).then((full) => { if (full) keepWebRecipe(entryOf(full)); }).catch(() => { /* its page asks again */ });
 }
 
-let outside = null, outsideAsked = false; // { place, f }: the weather where this screen is
+let outside = null, outsideAsked = false, outsideFailed = false; // { place, f }: the weather where this screen is
 function fetchOutside() {
   if (outsideAsked) return;
   outsideAsked = true;
-  getLocation().then((loc) => getForecast(loc).then((f) => { outside = { place: loc.town || '', f }; })).catch(() => { /* the beat has plain words */ });
+  getLocation().then((loc) => getForecast(loc).then((f) => { outside = { place: loc.town || '', f }; })).catch(() => { outsideFailed = true; /* the beat is left out */ });
 }
 
 const WHY = {
@@ -133,11 +136,12 @@ const KITCHEN = [
       <div class="tu-dishes">${dinnersComing() ? '<div class="tu-line">Finding something good…</div>' : threeDinners().map((r) => `<button class="tu-dish" data-tu="dish" data-id="${esc(r.id)}" style="background-image:url('${encodeURI(r.pic.src)}')"><span>${esc(r.title)}${r.minutes ? `<i>${r.minutes} min</i>` : ''}<b>Make this</b></span></button>`).join('')}</div>` },
   { route: /^dish\//, go: () => `dish/${made.dish.id}`, skipIf: () => !made.dish, next: 'Yum. What else?',
     say: () => ({ eye: 'Dinner is decided', title: `It’s on for ${late() ? 'tomorrow' : 'tonight'}`, line: 'It walks you through every step, times it, and sends the shopping list to your phone.' }) },
-  { route: /^forecast/, go: 'forecast', next: 'Handy',
+  { route: /^forecast/, go: 'forecast', next: 'Handy', skipIf: () => !outside && (outsideFailed || !connected()),
     say: () => {
-      const a = outside && advice(outside.f);
+      // (The headline is one row: the advice's first sentence goes there, the rest starts the line.)
+      const a = outside && advice(outside.f), cut = a ? a.indexOf('. ') : -1;
       return { eye: outside && outside.place ? `${esc(outside.place)}, right now` : 'Before you head out',
-        title: a ? esc(a) : 'Do I need a jacket?', line: `${outside && outside.f.temp != null ? `${deg(outside.f.temp)} out there. ` : ''}Just look over on your way to the door.` };
+        title: a ? esc(cut < 0 ? a : a.slice(0, cut + 1)) : 'Do I need a jacket?', line: `${cut < 0 ? '' : `${esc(a.slice(cut + 2))} `}${outside && outside.f.temp != null ? `${deg(outside.f.temp)} out there. ` : ''}Just look over on your way to the door.` };
     } },
   { next: () => ((made.picks || []).length ? `Add ${made.picks.length === 1 ? 'it' : `these ${made.picks.length}`}` : 'None of these'),
     leave: () => pickExtras(made.picks || []),
@@ -148,7 +152,7 @@ const KITCHEN = [
     say: () => {
       const did = [made.photo && 'your photo is up', made.dish && 'dinner is picked', (made.picks || []).length && 'your apps are in the Menu'].filter(Boolean);
       const list = did.length > 1 ? `${did.slice(0, -1).join(', ')} and ${did[did.length - 1]}` : did[0] || '';
-      return { eye: 'All set', title: `It’s yours${who() ? `, ${who()}` : ''}`,
+      return { eye: 'All set', title: `It’s yours${who() && householdName().length <= 30 ? `, ${who()}` : ''}`,
         line: `${list ? `${list.charAt(0).toUpperCase()}${list.slice(1)}. ` : ''}Touch the screen any time and the buttons appear.` };
     } },
 ];
@@ -171,11 +175,11 @@ const TOM = [
     } },
   { route: /^missions/, go: 'missions', next: 'Next',
     say: () => {
-      const count = textOf('[data-l-count]'), name = textOf('[data-l-name]'), live = /\d/.test(count) && !/EXAMPLE/.test(textOf('[data-l-label]'));
+      const count = textOf('[data-l-count]'), name = textOf('[data-l-name]'), live = /\d:\d/.test(count) && !/EXAMPLE/.test(textOf('[data-l-label]'));
       return { eye: 'Somewhere on Earth, a rocket is ready', title: live ? `Liftoff in ${esc(count)}` : 'The next launch, to the second', line: live ? `${esc(calm(name))}. The clock runs all the way to zero.` : 'A real countdown to every launch.' };
     } },
   { route: /^deepimage/, go: 'deepimage', next: 'One more thing',
-    say: () => ({ eye: 'From NASA, new every day', title: esc(textOf('[data-title]')) || 'Today’s picture of the universe', line: 'There’s a different one waiting every morning.' }) },
+    say: () => ({ eye: 'From NASA, new every day', title: (textOf('[data-title]').length <= 38 && esc(textOf('[data-title]'))) || 'Today’s picture of the universe', line: 'There’s a different one waiting every morning.' }) },
   { route: /^alert/, go: () => { startTest(); return 'alert'; }, next: 'Stand down',
     say: () => ({ eye: 'A drill', title: 'And when it’s worth running outside', line: 'The space station overhead, a rare plane, the northern lights: the whole deck goes red and tells you where to look.' }) },
   { route: /^bridge/, go: 'bridge', next: 'Take the deck', last: true,
@@ -188,8 +192,8 @@ const TOM = [
 // begins by itself once it is connected.
 const WIFI_FIRST = {
   wifi: true, next: 'Later: show me around first', quiet: true, wait: () => connected(),
-  stage: () => page(profile === 'tom' ? 'First, the Wi-Fi' : 'First, let’s get it on your Wi-Fi',
-    `${canOpenWifi() ? 'Tap the button and pick your Wi-Fi.' : 'Hold the top-left corner of the screen for 5 seconds and choose Wi-Fi settings.'} The rest starts by itself the moment it is connected.`),
+  stage: () => page(profile === 'tom' ? 'First, the Wi-Fi' : 'First, let’s get it on your <span style="white-space:nowrap">Wi-Fi</span>',
+    `${profile === 'tom' ? 'The planes overhead, the rockets and each day’s picture all arrive over it.' : 'The weather, dinner ideas and photos from your phone won’t work without it.'} ${canOpenWifi() ? 'Tap the button and pick your Wi-Fi.' : 'Hold the top-left corner of the screen for 5 seconds and choose Wi-Fi settings.'} The rest starts by itself the moment it is connected.`),
 };
 
 // ---------------- Drawing ----------------
@@ -215,7 +219,7 @@ function styles() {
   .tu-eye{font-size:18px;font-weight:600;letter-spacing:${t ? '3px' : '.5px'};${t ? 'text-transform:uppercase;' : ''}color:${hot}}
   .tu-title{font:500 38px/1.12 ${head};margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .tu-line{font-size:21px;line-height:1.35;margin-top:7px;color:rgba(255,255,255,.88)}
-  .tu-page{position:absolute;left:120px;top:210px;width:980px}
+  .tu-page{position:absolute;left:120px;bottom:262px;width:980px}
   .tu-huge{font:${t ? 500 : 300} 84px/1.04 ${head};letter-spacing:-1px}
   .tu-page .tu-line{font-size:27px;margin-top:24px;max-width:820px}
   .tu-ask{position:absolute;left:64px;top:94px}
@@ -244,6 +248,7 @@ function styles() {
   .tu-swipe{position:absolute;left:431px;top:-300px;width:290px;height:44px}
   .tu-swipe i{position:absolute;right:0;width:44px;height:44px;border-radius:22px;background:rgba(255,181,71,.9);animation:tu-swipe 2.2s ease-in-out infinite}
   @keyframes tu-swipe{0%{opacity:.4;transform:translate3d(0,0,0)}20%{opacity:1}70%{opacity:1;transform:translate3d(-230px,0,0)}100%{opacity:.4;transform:translate3d(-230px,0,0)}}
+  #screen.x-still .tu-swipe{display:none}
   @media (prefers-reduced-motion:reduce){.tu-swipe i{animation:none}}`;
 }
 
@@ -255,7 +260,7 @@ function shrink(on) {
   if (on && !document.getElementById('tu-show')) {
     const st = document.createElement('style');
     st.id = 'tu-show';
-    st.textContent = `#screen.touring{background:${tom() ? '#04060C' : '#151827'}}#screen.touring>div:first-child{transform:translate(${SHOW.left}px,${SHOW.top}px) scale(${SHOW.k});transform-origin:0 0;border-radius:20px;overflow:hidden}`;
+    st.textContent = `#screen.touring{background:${tom() ? '#04060C' : '#151827'}}#screen.touring>div:first-child{transform:translate(${SHOW.left}px,${SHOW.top}px) scale(${SHOW.k});transform-origin:0 0;border-radius:20px;overflow:hidden}#screen.touring>[data-notice],#screen.touring>[data-spotted]{display:none!important}`;
     document.head.appendChild(st);
   }
   screen.classList.toggle('touring', on);
@@ -317,6 +322,9 @@ function onClick(e) {
   const b = e.target.closest('[data-tu]');
   if (!b) return;
   const a = b.dataset.tu;
+  // These screens take a third of a second to answer a tap, so people tap again: the next
+  // step's button is already under the finger then, and must not be pressed by that tap.
+  if ((a === 'dish' || a === 'next' || a === 'back' || a === 'done') && Date.now() - movedAt < 700) return;
   if (a === 'end' || a === 'done') { stop(true); const home = homeScreen(); if (hash() !== home) location.hash = `#/${home}`; return; }
   if (a === 'wifi') { try { window.TabletNative.wifiSettings(); } catch (err) { /* older app: the card says how */ } return; }
   if (a === 'dish') { pickDinner(b.dataset.id); move(1); }
@@ -331,6 +339,7 @@ function onClick(e) {
 
 /** On to the next beat (or back one), past those that have nothing to show here. */
 function move(by) {
+  movedAt = Date.now();
   const was = script[idx];
   if (by > 0 && was.leave) was.leave();
   if (tom()) stopTest(); // the drill ends with its beat
@@ -377,6 +386,11 @@ export function startTutorial() {
   lastTouch = Date.now();
   removeEventListener('pointerdown', touched, true);
   addEventListener('pointerdown', touched, true);
+  if (watching) watching.disconnect();
+  // Every change of screen empties #screen, the tour with it: put it back before the next
+  // picture is drawn, not at the next look (the bare screen and its live buttons showed between).
+  watching = new MutationObserver(() => { if (script && root && !root.isConnected) update(); });
+  watching.observe(document.getElementById('screen'), { childList: true });
   clearInterval(tick);
   tick = setInterval(() => { if (script && !tom() && idx >= firstBeat() && connected()) { fetchDinners(); fetchOutside(); } update(); }, 200);
   update();
@@ -386,6 +400,7 @@ export function stop(markDone) {
   if (markDone) setWelcomeDone(true);
   if (tom()) stopTest();
   script = null;
+  if (watching) { watching.disconnect(); watching = null; }
   clearInterval(tick);
   removeEventListener('pointerdown', touched, true);
   if (root) root.remove();

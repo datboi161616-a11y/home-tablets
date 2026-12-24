@@ -628,7 +628,7 @@ ${fmtAlt(c)}${trend(c) ? ' ' + trend(c) : ''} · ${fmtMiles(c.dst)} ${compassSho
   async function watchAlerts() {
     try {
       const a = await checkAlerts(loc);
-      if (!live() || !a || wasSeen(a.id)) return;
+      if (!live() || !a || wasSeen(a.id) || tutorialRunning()) return; // (the tour is up: it would be marked seen, unseen)
       // A plane right over the house can be frequent near airports: at most every 30 min.
       if (a.kind === 'overhead') {
         const last = Number(localStorage.getItem('skyalert.lastOverhead') || 0);

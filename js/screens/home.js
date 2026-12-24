@@ -372,12 +372,13 @@ export function mount(el) {
   const root = $('[data-home]');
 
   // ---- Left alone, only the photo and the time are left; a touch brings the rest back ----
-  // (A word from the screen itself, "No Wi-Fi", waits with the buttons.)
+  // (A word from the screen itself waits with the buttons. Not "Not on Wi-Fi": that one is
+  // for whoever walks past, and stays up.)
   const noticeBar = () => document.querySelector('#screen > [data-notice]');
   rest = restful(root, {
     after: hideAfter,
     stay: () => tutorialRunning(),
-    onChange: (resting) => { const bar = noticeBar(); if (bar) bar.style.visibility = resting ? 'hidden' : ''; makeRoom(); },
+    onChange: () => makeRoom(),
   });
 
   // The timer chip sits in the bottom-left corner while a timer runs, and so does a word
@@ -385,6 +386,7 @@ export function mount(el) {
   let fitClock = () => {}; // (see "Where the clock sits")
   function makeRoom() {
     const bar = noticeBar();
+    if (bar) bar.style.visibility = rest && rest.resting() && bar.dataset.kind !== 'nowifi' ? 'hidden' : '';
     const notice = !!bar && bar.style.display !== 'none';
     const chip = chipShowsOn('home');
     const bottom = `${36 + (chip ? 80 : 0) + (notice ? 60 : 0)}px`;
