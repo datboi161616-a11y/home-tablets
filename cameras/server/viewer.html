@@ -1,360 +1,1001 @@
 <!DOCTYPE html>
 <html lang="en">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#161b1a">
 <title>Home cameras</title>
 <style>
-  :root{color-scheme:dark}
+  :root{
+    color-scheme:dark;
+    --bg:#161b1a; --panel:#1e2524; --raised:#293231; --line:#34403d; --well:#0e1211;
+    --text:#e9efec; --muted:#a3b3ad;
+    --mint:#8fd0b5; --mint-dim:#57977d; --mint-ink:#0f221a;
+    --red:#ff6a5e; --red-ink:#2b0805;
+    --r:10px;
+  }
   *{box-sizing:border-box}
-  body{margin:0;background:#0d0f12;color:#e8eced;font:16px/1.4 system-ui,sans-serif}
-  main{max-width:1040px;margin:0 auto;padding:16px}
-  header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
-  h1{font-size:19px;margin:0;font-weight:650}
-  button,select,input{font:inherit;color:inherit;background:#1b2027;border:1px solid #2c333d;border-radius:9px;padding:9px 13px}
-  button{cursor:pointer}
-  button:hover:not(:disabled){border-color:#3d4650}
-  button:disabled{opacity:.4;cursor:default}
-  .pill{background:#2f6fed;border-color:#2f6fed}
-  .spacer{flex:1}
-
-  /* camera chooser */
-  #cambar{display:flex;gap:8px;flex-wrap:wrap}
-  #cambar button{padding:7px 12px;font-size:14px}
-
-  /* waiting-tablet banner */
-  #waiting:empty{display:none}
-  #waiting{margin:0 0 12px}
-  #waiting form{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#172033;border:1px solid #294066;border-radius:11px;padding:10px 12px;margin-bottom:8px}
-
-  /* the player */
-  #player{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:16/9;max-height:72vh;margin:auto;user-select:none;touch-action:none}
-  #player video,#player img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:0 0;transform:translate(var(--x,0px),var(--y,0px)) scale(var(--z,1))}
-  #player.grab{cursor:grab}
-  #player:fullscreen{max-height:none;border-radius:0;aspect-ratio:auto;width:100vw;height:100vh}
-
-  #hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;color:#c3ccd6;pointer-events:none;font-size:15px}
-  #hint:empty{display:none}
-
-  /* overlay controls */
-  #hud{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .2s}
-  #player.show #hud,#player:not(.playing) #hud{opacity:1}
-  #hud>*{pointer-events:auto}
-  #badge{position:absolute;top:10px;left:12px;display:none;align-items:center;gap:7px;background:rgba(0,0,0,.45);padding:5px 10px;border-radius:20px;font-size:12px;font-weight:600;letter-spacing:.04em}
-  #player[data-mode=live] #badge{display:flex}
-  #badge i{width:8px;height:8px;border-radius:50%;background:#ff4d4d;box-shadow:0 0 0 0 rgba(255,77,77,.6);animation:pulse 2s infinite}
-  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(255,77,77,.6)}70%{box-shadow:0 0 0 7px rgba(255,77,77,0)}100%{box-shadow:0 0 0 0 rgba(255,77,77,0)}}
-
-  #bottom{position:absolute;left:0;right:0;bottom:0;padding:26px 12px 10px;background:linear-gradient(to top,rgba(0,0,0,.72),transparent)}
-  #seek{width:100%;margin:0 0 6px;height:5px;-webkit-appearance:none;appearance:none;background:rgba(255,255,255,.25);border:0;border-radius:3px;padding:0;cursor:pointer}
-  #seek::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#fff}
-  #seek::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:#fff}
-  #player[data-mode=live] #seek,#player[data-mode=live] #play,#player[data-mode=live] #time{display:none}
-  #bar{display:flex;align-items:center;gap:6px}
-  #bar .ic{background:rgba(255,255,255,.08);border:0;border-radius:9px;width:40px;height:40px;padding:0;font-size:17px;display:inline-flex;align-items:center;justify-content:center}
-  #bar .ic:hover{background:rgba(255,255,255,.2)}
-  #bar .ic.active{color:#ff5a5a}
-  #zlabel{min-width:44px;text-align:center;font-size:13px;color:#cdd5de;font-variant-numeric:tabular-nums}
-  #time{font-size:13px;color:#dde3ea;font-variant-numeric:tabular-nums;padding:0 4px}
-
-  /* footage */
-  #footage{margin-top:14px}
-  .frow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
-  #timeline{position:relative;height:58px;background:#11161d;border:1px solid #243247;border-radius:9px;overflow:hidden;cursor:pointer;user-select:none;touch-action:none}
-  #timeline .band{position:absolute;top:17px;height:22px;background:#2f6fed;border-radius:3px}
-  #timeline .tick{position:absolute;top:0;bottom:0;width:1px;background:#243247}
-  #timeline .tick span{position:absolute;bottom:3px;left:3px;font-size:10px;color:#8c97a4;font-variant-numeric:tabular-nums}
-  #timeline #head{position:absolute;top:0;bottom:0;width:2px;background:#ff5a5a;pointer-events:none}
-  #timeline.empty::before{content:'No footage for this day yet.';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#8c97a4;font-size:14px}
-
-  /* settings */
-  details{margin-top:14px;border:1px solid #232a33;border-radius:11px;background:#121620}
-  summary{padding:11px 14px;cursor:pointer;font-weight:550;list-style:none}
-  summary::-webkit-details-marker{display:none}
-  summary::before{content:'⚙  '}
-  details[open] summary{border-bottom:1px solid #232a33}
-  .setbody{padding:12px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-  #said{color:#9aa6b3;min-height:1.4em;margin:12px 2px 0}
   [hidden]{display:none!important}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 "Segoe UI Variable Text",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  h1,h2,p{margin:0}
+  button,select,input{font:inherit;color:inherit}
+  button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+  button:disabled{opacity:.35;cursor:default}
+  :focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+  .i{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  symbol .f,symbol text{fill:currentColor;stroke:none}
+
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 14px;border:0;border-radius:var(--r);background:var(--raised);white-space:nowrap}
+  .btn:hover:not(:disabled){background:#35403e}
+  .btn.main{background:var(--mint);color:var(--mint-ink);font-weight:600}
+  .btn.main:hover:not(:disabled){background:#a6dec6}
+  .btn.danger{color:var(--red)}
+  .btn.danger.main{background:var(--red);color:var(--red-ink)}
+  .ic{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;padding:0;border:0;border-radius:var(--r);background:none;color:var(--text)}
+  .ic:hover:not(:disabled){background:var(--raised)}
+  .ic[aria-pressed=true]{background:var(--raised);color:var(--mint)}
+  #rec[aria-pressed=true]{color:var(--red)}
+  .field{min-height:40px;padding:0 12px;background:var(--well);border:1px solid var(--line);border-radius:var(--r);min-width:0}
+  select.field{padding-right:6px;cursor:pointer}
+
+  /* sign in, loading, can't reach the server */
+  #gate{min-height:100dvh;display:grid;place-items:center;padding:20px}
+  #gate>div{width:min(340px,100%);display:grid;gap:16px}
+  #gate h1{font-size:26px;font-weight:650;letter-spacing:-.01em}
+  #gate p{color:var(--muted)}
+  #login{display:grid;gap:10px}
+  #loginbad{color:var(--red)!important}
+
+  /* page */
+  #app{display:flex;flex-direction:column;min-height:100dvh}
+  #rail{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px 12px;padding:10px 12px;padding-top:max(10px,env(safe-area-inset-top))}
+  #rail h1{font-size:17px;font-weight:650}
+  #tools{display:flex;gap:4px;grid-column:2;grid-row:1}
+  #tools span{display:none}
+  #cams{grid-column:1/-1;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -12px;padding:2px 12px}
+  .cam{flex:none;display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:9px;padding:7px 14px 7px 11px;min-height:48px;border:0;border-radius:var(--r);background:var(--panel);text-align:left}
+  .cam:hover{background:var(--raised)}
+  .cam[aria-current=true]{background:var(--mint);color:var(--mint-ink)}
+  .cam b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cam small{grid-column:2;font-size:12.5px;color:var(--muted);white-space:nowrap}
+  .cam[aria-current=true] small{color:inherit}
+  .cam .i{grid-row:1/3;width:18px;height:18px;margin-left:-3px}
+  .dot{width:9px;height:9px;border-radius:50%;border:2px solid currentColor;opacity:.55}
+  .cam .dot{grid-row:1/3}
+  .dot.on{background:var(--mint);border-color:var(--mint);opacity:1}
+  .cam[aria-current=true] .dot.on{background:var(--mint-ink);border-color:var(--mint-ink)}
+  #lost{grid-column:1/-1;color:var(--red);font-size:13.5px}
+  #waiting{grid-column:1/-1;display:grid;gap:8px}
+  #waiting:empty{display:none}
+  #waiting form{display:grid;gap:8px;padding:12px;border:1px solid var(--mint-dim);border-radius:var(--r);background:var(--panel)}
+  #waiting p{font-size:13.5px;color:var(--muted)}
+  #waiting p b{display:block;font-size:15px;color:var(--text);font-weight:600}
+
+  #stage{position:relative;display:flex;flex-direction:column;flex:1;min-width:0;min-height:0}
+  #player{position:relative;overflow:hidden;background:var(--well);aspect-ratio:var(--ar,16/9);max-height:62dvh;width:100%;user-select:none;-webkit-user-select:none;touch-action:pan-y;cursor:zoom-in}
+  #player.zoomed{touch-action:none;cursor:grab}
+  #player video,#live{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:0 0;transform:translate(var(--x,0px),var(--y,0px)) scale(var(--z,1))}
+  #hint{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;background:rgba(14,18,17,.72);pointer-events:none}
+  #hint p{max-width:38ch;text-wrap:balance}
+  #hint button{pointer-events:auto}
+  .spin{width:26px;height:26px;border-radius:50%;border:3px solid rgba(255,255,255,.2);border-top-color:var(--mint);animation:spin .9s linear infinite}
+  @keyframes spin{to{transform:rotate(1turn)}}
+  #busy{position:absolute;inset:0;margin:auto;pointer-events:none;opacity:0}
+  #stage.busy #busy{opacity:1;transition:opacity .15s .35s}
+  #recpill{position:absolute;top:12px;right:12px;display:flex;align-items:center;gap:8px;padding:5px 11px;border-radius:20px;background:var(--red);color:var(--red-ink);font-weight:600;font-size:13.5px;font-variant-numeric:tabular-nums;pointer-events:none}
+  #zoom{position:absolute;right:12px;bottom:12px;display:flex;align-items:center;border-radius:var(--r);background:rgba(22,27,26,.82);opacity:0;transition:opacity .15s}
+  #player:hover #zoom,#zoom:focus-within,#player.zoomed #zoom{opacity:1}
+  @media (hover:none){#zoom{opacity:1}}
+  #player:not(.zoomed) :is(#zoomout,#zlabel){display:none}
+  #zoom #zlabel{width:46px;font-size:13.5px;font-variant-numeric:tabular-nums}
+  #flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+  #flash.go{animation:flash .35s ease-out}
+  @keyframes flash{from{opacity:.7}to{opacity:0}}
+  #toast{position:absolute;left:50%;bottom:calc(100% + 14px);transform:translateX(-50%);z-index:5;width:max-content;max-width:min(90%,440px);padding:9px 15px;border-radius:var(--r);background:var(--text);color:#17201d;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.4);pointer-events:none}
+  #toast:empty{display:none}
+
+  /* every camera at once */
+  #wall{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));grid-auto-rows:max-content;align-items:start;align-content:start;gap:10px;padding:4px 12px 12px;flex:1;min-height:0;overflow:auto}
+  .tile{position:relative;width:100%;aspect-ratio:16/9;padding:0;border:0;border-radius:var(--r);overflow:hidden;background:var(--well)}
+  .tile:hover{box-shadow:0 0 0 2px var(--mint)}
+  .tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+  .tile p{position:absolute;inset:0;display:grid;place-items:center;padding:16px 16px 40px;background:rgba(14,18,17,.72);color:var(--muted)}
+  .tile span{position:absolute;left:10px;bottom:10px;padding:4px 10px;border-radius:7px;background:rgba(22,27,26,.82);font-size:14px}
+
+  /* the dock: transport and timeline */
+  #foot{position:relative}
+  #dock{display:grid;gap:12px;padding:12px;padding-bottom:max(14px,env(safe-area-inset-bottom))}
+  #stage[data-mode=wall] #dock,#stage[data-mode=wall] #player,#stage[data-mode=none] #dock,#stage:not([data-mode=wall]) #wall{display:none}
+  #transport{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px}
+  #now{display:flex;align-items:center;gap:12px;min-width:0}
+  #clock{font-size:23px;line-height:1.15;font-weight:600;letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap}
+  #where{font-size:13.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #stage.streaming #clock::before{content:'';display:inline-block;width:11px;height:11px;margin-right:9px;border-radius:50%;background:var(--red);vertical-align:.06em}
+  #keys{grid-column:1/-1;grid-row:2;display:flex;align-items:center;justify-content:center;gap:6px}
+  #keys .ic{width:46px;height:46px}
+  #keys .i{width:27px;height:27px}
+  #play{background:var(--raised);border-radius:50%!important}
+  #acts{grid-column:1/-1;grid-row:3;display:flex;align-items:center;justify-content:space-between;gap:2px}
+  #golive .dot{background:var(--red);border:0;opacity:1}
+  #days{display:flex;align-items:center;justify-content:space-between;gap:8px 14px;flex-wrap:wrap}
+  #daypick{display:flex;align-items:center;gap:2px}
+  #sum{flex:1;color:var(--muted);font-size:13.5px}
+  .seg{display:inline-flex;padding:3px;border-radius:var(--r);background:var(--well)}
+  .seg button{min-height:34px;padding:0 12px;border:0;border-radius:7px;background:none;color:var(--muted);font-size:14px}
+  .seg button:hover{color:var(--text)}
+  .seg [aria-pressed=true]{background:var(--raised);color:var(--text)}
+
+  #tl{position:relative}
+  #track{position:relative;height:58px;overflow:hidden;border-radius:var(--r);background:var(--well);cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:pan-y}
+  #marks,#marks div{position:absolute}
+  #marks{inset:0}
+  #marks .tick{top:0;bottom:0;width:1px;background:rgba(255,255,255,.08)}
+  #marks .tick span{position:absolute;left:5px;bottom:4px;font-size:11.5px;line-height:1.2;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+  #marks .band{top:9px;height:23px;background:var(--mint-dim);border-radius:3px}
+  #marks .band.sel{background:var(--mint);min-width:3px}
+  #marks .later{top:0;bottom:0;background:repeating-linear-gradient(135deg,transparent 0 5px,rgba(255,255,255,.035) 5px 10px)}
+  #head{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:#fff;pointer-events:none}
+  #head::before{content:'';position:absolute;top:0;left:-4px;border:5px solid transparent;border-top-color:#fff}
+  #stage[data-mode=live] #head{background:var(--red)}
+  #stage[data-mode=live] #head::before{border-top-color:var(--red)}
+  #notrack{position:absolute;inset:0 0 14px;display:grid;place-items:center;color:var(--muted);font-size:14px;pointer-events:none}
+  #whole{position:relative;height:12px;margin-top:6px;border-radius:4px;overflow:hidden;background:var(--well);cursor:grab;touch-action:none}
+  #whole.idle{visibility:hidden}
+  #whole i{position:absolute;top:4px;height:4px;background:var(--mint-dim)}
+  #win{position:absolute;top:0;bottom:0;min-width:8px;border:2px solid var(--text);border-radius:4px;background:rgba(255,255,255,.12)}
+  #tip{position:absolute;bottom:calc(100% + 8px);z-index:4;width:176px;margin-left:-88px;border-radius:var(--r);overflow:hidden;background:var(--raised);box-shadow:0 6px 24px rgba(0,0,0,.5);text-align:center;pointer-events:none}
+  #tip video{display:block;width:100%;aspect-ratio:16/9;background:var(--well);object-fit:contain}
+  #tip p{padding:5px 8px;font-size:13.5px;font-variant-numeric:tabular-nums}
+
+  /* dialogs */
+  dialog{width:min(440px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:20px;border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--text);box-shadow:0 20px 60px rgba(0,0,0,.5)}
+  dialog::backdrop{background:rgba(8,11,10,.66)}
+  dialog h2{font-size:19px;font-weight:650;overflow-wrap:anywhere}
+  .dhead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+  .set{display:grid;gap:7px;padding:14px 0;border-top:1px solid var(--line)}
+  .set>label,.set>b{font-weight:600}
+  .set p{font-size:13.5px;color:var(--muted)}
+  .set .seg{display:flex}
+  .set .seg button{flex:1;min-height:38px}
+  .set form{display:flex;gap:8px}
+  .set form input{flex:1}
+  #setnote{min-height:1.4em;color:var(--mint)}
+  #setnote.bad{color:var(--red)}
+  #ask p{margin:10px 0 20px;color:var(--muted)}
+  #ask form{display:flex;justify-content:flex-end;gap:8px}
+  #help dl{display:grid;grid-template-columns:auto 1fr;gap:9px 18px;margin:0;align-items:center}
+  #help dt{display:flex;gap:4px}
+  #help dd{margin:0;color:var(--muted)}
+  kbd{min-width:27px;padding:3px 7px;border-radius:6px;background:var(--raised);font:600 13px/1.4 inherit;font-family:inherit;text-align:center}
+
+  @media (max-width:699px){#spans{width:100%}#spans button{flex:1}}
+  @media (min-width:700px){
+    #transport{grid-template-columns:1fr auto 1fr}
+    #keys{grid-column:2;grid-row:1}
+    #acts{grid-column:3;grid-row:1;justify-content:flex-end}
+    #now{grid-column:1;grid-row:1}
+  }
+  @media (min-width:700px) and (max-width:1099px){
+    #transport{grid-template-columns:auto 1fr}
+    #keys{justify-content:flex-end}
+    #acts{grid-column:1/-1;grid-row:2;justify-content:flex-start}
+  }
+  @media (min-width:960px) and (min-height:560px){
+    #app{flex-direction:row;height:100dvh}
+    #rail{width:236px;flex:none;grid-template-columns:1fr;grid-template-rows:auto auto auto 1fr auto;padding:18px 12px 14px;overflow-y:auto}
+    #rail h1{font-size:19px;padding:0 10px 8px}
+    #cams{flex-direction:column;gap:3px;margin:0;padding:0;overflow:visible;grid-row:2}
+    .cam{background:none}
+    #lost{grid-row:3;padding:0 10px}
+    #waiting{grid-row:4;align-self:start}
+    #tools{grid-column:1;grid-row:5;flex-direction:column;align-items:stretch;gap:2px}
+    #tools .ic{width:auto;justify-content:flex-start;gap:10px;padding:0 10px;color:var(--muted)}
+    #tools .ic:hover:not(:disabled){color:var(--text)}
+    #tools span{display:inline}
+    #stage{padding:12px 12px 0 0}
+    #player{flex:1;min-height:0;max-height:none;aspect-ratio:auto;border-radius:14px}
+    #dock{padding:12px 2px 14px}
+    #wall{padding:0 0 12px}
+  }
+
+  /* full screen: the dock floats over the picture and steps aside when idle */
+  #stage.full{position:fixed;inset:0;z-index:10;padding:0;background:#000}
+  #stage.full #player{position:absolute;inset:0;width:100%;height:100%;max-height:none;aspect-ratio:auto;border-radius:0;background:#000}
+  #stage.full #foot{position:absolute;left:0;right:0;bottom:0;transition:opacity .2s}
+  #stage.full #dock{padding:40px 20px max(16px,env(safe-area-inset-bottom));background:linear-gradient(to top,rgba(10,14,13,.94) 55%,transparent)}
+  #stage.full #zoom{top:12px;bottom:auto;left:12px;right:auto}
+  #stage.full.idle{cursor:none}
+  #stage.full.idle #player{cursor:none}
+  #stage.full.idle #dock,#stage.full.idle #zoom{opacity:0;pointer-events:none}
+
+  @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition:none!important}.spin{animation-duration:2.5s!important}}
 </style>
-<main>
-  <header>
+
+<svg hidden>
+  <symbol id="i-play" viewBox="0 0 24 24"><path class="f" d="M8.5 5.2v13.6a.6.6 0 0 0 .9.5l10.8-6.8a.6.6 0 0 0 0-1L9.400 4.700a.6.6 0 0 0-.9.5z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect class="f" x="6.500" y="5" width="4" height="14" rx="1"/><rect class="f" x="13.500" y="5" width="4" height="14" rx="1"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M12 5a8 8 0 1 1-7.500 5.200"/><path class="f" d="M12.500 1.800v6.400L8 5z"/><text x="12" y="16" font-size="7.500" font-weight="700" text-anchor="middle">10</text></symbol>
+  <symbol id="i-fwd" viewBox="0 0 24 24"><path d="M12 5a8 8 0 1 0 7.500 5.200"/><path class="f" d="M11.500 1.800v6.400L16 5z"/><text x="12" y="16" font-size="7.500" font-weight="700" text-anchor="middle">10</text></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path class="f" d="M18 6v12l-9.500-6z"/><path d="M6 6v12"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path class="f" d="M6 6v12l9.500-6z"/><path d="M18 6v12"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500l4.500 4v-13l-4.500 4zM15.500 9.200a4 4 0 0 1 0 5.600M18.200 6.500a7.800 7.800 0 0 1 0 11"/></symbol>
+  <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500l4.500 4v-13l-4.500 4zM16 9.500l5 5M21 9.500l-5 5"/></symbol>
+  <symbol id="i-snap" viewBox="0 0 24 24"><path d="M5 8h2.500L9 5.500h6L16.500 8H19a1.500 1.500 0 0 1 1.500 1.500v8A1.500 1.500 0 0 1 19 19H5a1.500 1.500 0 0 1-1.500-1.500v-8A1.500 1.500 0 0 1 5 8z"/><circle cx="12" cy="13.200" r="3.200"/></symbol>
+  <symbol id="i-rec" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.200"/><circle class="f" cx="12" cy="12" r="4.200"/></symbol>
+  <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+  <symbol id="i-unfull" viewBox="0 0 24 24"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></symbol>
+  <symbol id="i-set" viewBox="0 0 24 24"><path d="M4 7.500h8M17 7.500h3M4 16.500h3M12 16.500h8"/><circle cx="14.500" cy="7.500" r="2.300"/><circle cx="9.500" cy="16.500" r="2.300"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.500" height="6.500" rx="1.500"/><rect x="13.500" y="4" width="6.500" height="6.500" rx="1.500"/><rect x="4" y="13.500" width="6.500" height="6.500" rx="1.500"/><rect x="13.500" y="13.500" width="6.500" height="6.500" rx="1.500"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v11M7.500 10.800l4.500 4.500 4.500-4.500M5 19.500h14"/></symbol>
+  <symbol id="i-bin" viewBox="0 0 24 24"><path d="M5 7h14M9.500 7V4.500h5V7M7 7l.8 12.500h8.400L17 7"/></symbol>
+  <symbol id="i-keys" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M10.300 10h.01M13.700 10h.01M17 10h.01M8 14h8"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M14.500 6l-6 6 6 6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M9.500 6l6 6-6 6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.500 6.500l11 11M17.500 6.500l-11 11"/></symbol>
+</svg>
+
+<section id="gate">
+  <div>
     <h1>Home cameras</h1>
-    <div id="cambar"></div>
-  </header>
+    <p id="gatesay">Loading your cameras…</p>
+    <button id="retry" class="btn main" hidden>Try again</button>
+    <form id="login" hidden>
+      <input id="password" class="field" type="password" placeholder="Password" aria-label="Password" autocomplete="current-password" required>
+      <button class="btn main">Sign in</button>
+      <p id="loginbad" role="alert"></p>
+    </form>
+  </div>
+</section>
 
-  <form id="login" class="frow" hidden>
-    <input id="password" type="password" placeholder="Password" aria-label="Password" autocomplete="current-password">
-    <button class="pill">Sign in</button>
-  </form>
-
-  <div id="app" hidden>
+<div id="app" hidden>
+  <aside id="rail">
+    <h1>Home cameras</h1>
+    <nav id="cams" aria-label="Cameras"></nav>
+    <p id="lost" role="status" hidden>Lost the camera server. Trying again…</p>
     <div id="waiting"></div>
+    <div id="tools">
+      <button id="openset" class="ic" title="Camera settings" aria-label="Camera settings"><svg class="i"><use href="#i-set"/></svg><span>Camera settings</span></button>
+      <button id="openhelp" class="ic" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"><svg class="i"><use href="#i-keys"/></svg><span>Keyboard shortcuts</span></button>
+    </div>
+  </aside>
 
-    <div id="player" data-mode="live">
-      <video id="video" playsinline muted></video>
-      <img id="live" alt="Live picture" hidden>
-      <div id="hint"></div>
-      <div id="hud">
-        <div id="badge"><i></i>LIVE</div>
-        <div id="bottom">
-          <input id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Seek">
-          <div id="bar">
-            <button id="play" class="ic" title="Play / pause">▶</button>
-            <span id="time">0:00</span>
-            <span class="spacer"></span>
-            <button id="zoomout" class="ic" title="Zoom out" disabled>−</button>
-            <span id="zlabel">1.0×</span>
-            <button id="zoomin" class="ic" title="Zoom in">+</button>
-            <button id="sound" class="ic" title="Sound on/off">🔇</button>
-            <button id="snap" class="ic" title="Save picture">⬇</button>
-            <button id="rec" class="ic" title="Record">⏺</button>
-            <button id="full" class="ic" title="Full screen">⛶</button>
+  <main id="stage" data-mode="none">
+    <div id="player">
+      <video playsinline muted></video>
+      <video playsinline muted hidden></video>
+      <img id="live" alt="Live picture" draggable="false" hidden>
+      <div id="busy" class="spin"></div>
+      <div id="hint" hidden></div>
+      <div id="recpill" hidden></div>
+      <div id="zoom">
+        <button id="zoomout" class="ic" title="Zoom out (−)" aria-label="Zoom out"><svg class="i"><use href="#i-minus"/></svg></button>
+        <button id="zlabel" class="ic" title="Reset zoom (0)" aria-label="Reset zoom">1.0×</button>
+        <button id="zoomin" class="ic" title="Zoom in (+)" aria-label="Zoom in"><svg class="i"><use href="#i-plus"/></svg></button>
+      </div>
+      <div id="flash"></div>
+    </div>
+    <div id="wall"></div>
+
+    <div id="foot">
+      <p id="toast" role="status"></p>
+      <section id="dock" aria-label="Playback">
+        <div id="transport">
+          <div id="now">
+            <div style="min-width:0"><div id="clock"></div><div id="where"></div></div>
+            <button id="golive" class="btn" title="Go live (L)"><span class="dot"></span>Go live</button>
+          </div>
+          <div id="keys">
+            <button id="prev" class="ic" title="Earlier clip (,)" aria-label="Earlier clip"><svg class="i"><use href="#i-prev"/></svg></button>
+            <button id="back" class="ic" title="Back 10 seconds (←)" aria-label="Back 10 seconds"><svg class="i"><use href="#i-back"/></svg></button>
+            <button id="play" class="ic" title="Play / pause (space)" aria-label="Play"><svg class="i"><use href="#i-play"/></svg></button>
+            <button id="fwd" class="ic" title="Forward 10 seconds (→)" aria-label="Forward 10 seconds"><svg class="i"><use href="#i-fwd"/></svg></button>
+            <button id="next" class="ic" title="Later clip (.)" aria-label="Later clip"><svg class="i"><use href="#i-next"/></svg></button>
+          </div>
+          <div id="acts">
+            <select id="speed" class="field" title="Playback speed" aria-label="Playback speed">
+              <option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option>
+            </select>
+            <button id="sound" class="ic" title="Sound (M)" aria-label="Sound" aria-pressed="false"><svg class="i"><use href="#i-mute"/></svg></button>
+            <button id="snap" class="ic" title="Save a picture (S)" aria-label="Save a picture"><svg class="i"><use href="#i-snap"/></svg></button>
+            <button id="rec" class="ic" title="Record what’s showing (R)" aria-label="Record what’s showing" aria-pressed="false"><svg class="i"><use href="#i-rec"/></svg></button>
+            <button id="saveclip" class="ic" title="Download this clip" aria-label="Download this clip"><svg class="i"><use href="#i-save"/></svg></button>
+            <button id="delclip" class="ic" title="Delete this clip" aria-label="Delete this clip"><svg class="i"><use href="#i-bin"/></svg></button>
+            <button id="full" class="ic" title="Full screen (F)" aria-label="Full screen"><svg class="i"><use href="#i-full"/></svg></button>
           </div>
         </div>
-      </div>
+        <div id="days">
+          <div id="daypick">
+            <button id="dayback" class="ic" title="Day before" aria-label="Day before"><svg class="i"><use href="#i-left"/></svg></button>
+            <select id="day" class="field" aria-label="Day"></select>
+            <button id="dayon" class="ic" title="Day after" aria-label="Day after"><svg class="i"><use href="#i-right"/></svg></button>
+          </div>
+          <span id="sum"></span>
+          <div id="spans" class="seg" role="group" aria-label="How much of the day the timeline shows">
+            <button data-min="0">Day</button><button data-min="360">6 h</button><button data-min="60">1 h</button><button data-min="10">10 min</button>
+          </div>
+        </div>
+        <div id="tl">
+          <div id="track" role="slider" tabindex="0" aria-label="Timeline" aria-valuemin="0" aria-valuemax="1440" aria-valuenow="0">
+            <div id="marks"></div>
+            <div id="notrack" hidden>No footage for this day yet</div>
+            <div id="head" hidden></div>
+          </div>
+          <div id="whole" title="Drag to move along the day"><div id="bits"></div><div id="win"></div></div>
+          <div id="tip" hidden><video muted playsinline preload="auto"></video><p></p></div>
+        </div>
+      </section>
     </div>
+  </main>
+</div>
 
-    <div id="footage">
-      <div class="frow">
-        <button id="golive" class="pill">● Live</button>
-        <select id="day" aria-label="Day"></select>
-        <button id="prev" title="Earlier piece">‹</button>
-        <button id="next" title="Later piece">›</button>
-        <span class="spacer"></span>
-        <button id="saveclip">⬇ Download piece</button>
-        <button id="delclip">Delete piece</button>
-      </div>
-      <div id="timeline"><div id="head" hidden></div></div>
-    </div>
-
-    <details id="settings">
-      <summary>Camera settings</summary>
-      <div class="setbody">
-        <label>This tablet uses
-          <select id="which" aria-label="What this tablet uses">
-            <option value="front">front camera</option>
-            <option value="back">back camera</option>
-            <option value="off">camera off</option>
-          </select>
-        </label>
-        <label>Resolution
-          <select id="quality" aria-label="Live picture resolution">
-            <option value="low">Low — easy on battery</option>
-            <option value="medium">Medium</option>
-            <option value="high">High — sharper, more battery &amp; data</option>
-          </select>
-        </label>
-        <button id="rename">Rename this camera</button>
-        <button id="delcam">Delete this camera</button>
-      </div>
-    </details>
+<dialog id="settings" aria-labelledby="setname">
+  <div class="dhead"><h2 id="setname"></h2><button class="ic" data-close aria-label="Close"><svg class="i"><use href="#i-close"/></svg></button></div>
+  <div class="set"><b>This tablet uses</b>
+    <div id="which" class="seg" role="group" aria-label="What this tablet uses"><button data-v="front">Front camera</button><button data-v="back">Back camera</button><button data-v="off">Off</button></div>
   </div>
+  <div class="set"><b>Resolution</b>
+    <div id="quality" class="seg" role="group" aria-label="Live picture resolution"><button data-v="low">Low</button><button data-v="medium">Medium</button><button data-v="high">High</button></div>
+    <p>Low is easy on the battery. High is sharper but uses more battery and data.</p>
+  </div>
+  <div class="set"><label for="newname">Name</label>
+    <form id="rename"><input id="newname" class="field" required pattern="[A-Za-z0-9_\-]{1,40}" title="Letters, numbers, - and _" autocomplete="off"><button class="btn">Rename</button></form>
+    <p>Letters, numbers, - and _</p>
+  </div>
+  <div class="set"><p id="setnote" role="status"></p><div><button id="delcam" class="btn danger"><svg class="i"><use href="#i-bin"/></svg>Delete this camera</button></div></div>
+</dialog>
 
-  <p id="said" role="status"></p>
-</main>
+<dialog id="ask" aria-labelledby="asktitle">
+  <h2 id="asktitle"></h2><p id="askbody"></p>
+  <form method="dialog"><button class="btn" value="" autofocus>Cancel</button><button id="askyes" class="btn danger main" value="yes"></button></form>
+</dialog>
+
+<dialog id="help" aria-labelledby="helptitle">
+  <div class="dhead"><h2 id="helptitle">Keyboard shortcuts</h2><button class="ic" data-close aria-label="Close"><svg class="i"><use href="#i-close"/></svg></button></div>
+  <dl>
+    <dt><kbd>Space</kbd></dt><dd>Play or pause</dd>
+    <dt><kbd>←</kbd><kbd>→</kbd></dt><dd>Back or forward 10 seconds</dd>
+    <dt><kbd>,</kbd><kbd>.</kbd></dt><dd>Earlier or later clip</dd>
+    <dt><kbd>L</kbd></dt><dd>Go live</dd>
+    <dt><kbd>1</kbd>–<kbd>9</kbd></dt><dd>Switch camera</dd>
+    <dt><kbd>A</kbd></dt><dd>All cameras</dd>
+    <dt><kbd>+</kbd><kbd>−</kbd><kbd>0</kbd></dt><dd>Zoom in, out, reset</dd>
+    <dt><kbd>M</kbd></dt><dd>Sound on or off</dd>
+    <dt><kbd>S</kbd></dt><dd>Save a picture</dd>
+    <dt><kbd>R</kbd></dt><dd>Start or stop recording</dd>
+    <dt><kbd>F</kbd></dt><dd>Full screen</dd>
+  </dl>
+</dialog>
 
 <script>
 const $ = (id) => document.getElementById(id);
-const say = (t) => { $('said').textContent = t || ''; };
-const hint = (t) => { $('hint').textContent = t || ''; };
-let cams = [], cam = null, clips = [], at = -1;
+const stage = $('stage'), player = $('player');
+const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const icon = (btn, name) => btn.querySelector('use').setAttribute('href', '#i-' + name);
+const mode = () => stage.dataset.mode; // none | live | clip | wall
+let cams = [], cam = null, clips = [], clip = null; // clip: start time of the piece on screen
 
-async function get(url) {
-  const r = await fetch(url);
-  if (r.status === 401) { $('login').hidden = false; $('app').hidden = true; throw new Error('Sign in to see the cameras.'); }
-  if (!r.ok) throw new Error('The server had a problem (' + r.status + ').');
-  return r.json();
+let sayTimer = 0;
+function say(t) {
+  clearTimeout(sayTimer);
+  $('toast').textContent = t || '';
+  if (t) sayTimer = setTimeout(() => { $('toast').textContent = ''; }, 2500 + t.length * 45);
+}
+function hint(text, { busy, act, fn } = {}) {
+  $('hint').hidden = !text;
+  $('hint').replaceChildren();
+  if (!text) return;
+  if (busy) $('hint').append(el('div', { className: 'spin' }));
+  $('hint').append(el('p', { textContent: text }));
+  if (act) $('hint').append(el('button', { className: 'btn main', textContent: act, onclick: fn }));
 }
 const guard = (fn) => (...a) => fn(...a).catch((e) => say(e.message));
 
-const start = guard(async () => {
-  cams = await get('/api/cameras');
-  $('login').hidden = true; $('app').hidden = false;
-  showWaiting();
-  $('cambar').replaceChildren(...cams.map((x) => {
-    const b = document.createElement('button');
-    b.textContent = x.device + ' · ' + x.camera;
-    b.onclick = guard(() => pickCam(x));
+function ask(title, body, yes) {
+  $('asktitle').textContent = title; $('askbody').textContent = body; $('askyes').textContent = yes;
+  const d = $('ask'); d.returnValue = ''; d.showModal();
+  return new Promise((done) => { d.onclose = () => done(d.returnValue === 'yes'); });
+}
+document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => b.closest('dialog').close(); });
+document.querySelectorAll('dialog').forEach((d) => d.addEventListener('pointerdown', (e) => {
+  const r = d.getBoundingClientRect();
+  if (e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) d.close();
+}));
+
+/* ---------- talking to the server ---------- */
+async function api(url, opts) {
+  let r;
+  try { r = await fetch(url, opts); } catch (e) { throw new Error('Can’t reach the camera server. Check that it’s running and that you’re on the right network.'); }
+  if (r.status === 401) { showLogin(); throw new Error('Sign in to see the cameras.'); }
+  if (!r.ok) {
+    const why = (await r.text()).trim();
+    throw new Error(why && why.length < 200 && why[0] !== '<' ? why : 'The server had a problem (' + r.status + ').');
+  }
+  return r;
+}
+const get = async (url) => (await api(url)).json();
+const set = (tablet, change) => api('/api/tablet/' + encodeURIComponent(tablet), { method: 'POST', body: JSON.stringify(change) });
+const key = (c) => c.device + '/' + c.camera;
+const path = (c) => encodeURIComponent(c.device) + '/' + encodeURIComponent(c.camera);
+const clipUrl = (ms) => `/video/${path(cam)}/${ms}.mp4`;
+
+/* ---------- sign in and first load ---------- */
+function gate(text, { retry, login } = {}) {
+  $('gate').hidden = false; $('app').hidden = true;
+  $('gatesay').textContent = text;
+  $('retry').hidden = !retry; $('login').hidden = !login;
+}
+function showLogin() {
+  if (!$('login').hidden) return;
+  document.querySelectorAll('dialog[open]').forEach((d) => d.close());
+  enter('none');
+  gate('Sign in to see the cameras.', { login: true });
+  $('password').focus();
+}
+$('login').onsubmit = async (e) => {
+  e.preventDefault();
+  $('loginbad').textContent = '';
+  try {
+    const r = await fetch('/login', { method: 'POST', body: $('password').value });
+    if (!r.ok) { $('loginbad').textContent = 'That password isn’t right.'; return $('password').select(); }
+  } catch (err) { $('loginbad').textContent = 'Can’t reach the camera server.'; return; }
+  $('password').value = '';
+  start();
+};
+$('retry').onclick = () => start();
+
+async function start() {
+  try { cams = await get('/api/cameras'); }
+  catch (e) { if ($('login').hidden) gate(e.message, { retry: true }); return; }
+  $('gate').hidden = true; $('login').hidden = true; $('app').hidden = false;
+  drawRail(); showWaiting();
+  if (!cams.length) {
+    cam = null; enter('none');
+    return hint('No cameras yet. A tablet at home shows up here by itself once its app has updated.');
+  }
+  const last = cam ? key(cam) : localStorage.getItem('cam');
+  if (!cam && cams.length > 1 && localStorage.getItem('view') === 'wall') return openWall();
+  await pickCam(cams.find((c) => key(c) === last) || cams.find(canLive) || cams[0]);
+}
+
+/* ---------- the camera list ---------- */
+const lens = (c) => ({ front: 'Front camera', back: 'Back camera' }[c.camera] || c.camera);
+const otherLens = (c) => ['front', 'back'].includes(c.which) && ['front', 'back'].includes(c.camera) && c.which !== c.camera;
+const canLive = (c) => c.on && c.which !== 'off' && !otherLens(c);
+const status = (c) => c.which === 'off' ? 'Off' : !c.on ? 'Not connected' : otherLens(c) ? 'Not in use' : 'Connected';
+
+let railSig = '';
+function drawRail() {
+  const sig = JSON.stringify([cams.map((c) => [key(c), status(c)]), mode() === 'wall', cam && key(cam)]);
+  $('openset').hidden = !cam || mode() === 'wall';
+  if (sig === railSig) return;
+  railSig = sig;
+  const rows = cams.map((c) => {
+    const b = el('button', { className: 'cam', onclick: () => { if (mode() === 'wall' || !cam || key(cam) !== key(c)) pickCam(c); } },
+      el('span', { className: 'dot' + (canLive(c) ? ' on' : '') }), el('b', { textContent: c.device }), el('small', { textContent: lens(c) + ' · ' + status(c) }));
+    if (mode() !== 'wall' && cam && key(cam) === key(c)) b.setAttribute('aria-current', 'true');
     return b;
-  }));
-  if (!cams.length) { $('player').style.display = 'none'; $('footage').style.display = 'none'; return say('No cameras yet. A tablet at home shows up here by itself once its app has updated.'); }
-  $('player').style.display = ''; $('footage').style.display = '';
-  await pickCam(cams.find((c) => cam && c.device === cam.device && c.camera === cam.camera) || cams[0]);
+  });
+  if (cams.length > 1) {
+    const all = el('button', { className: 'cam', onclick: openWall });
+    all.innerHTML = '<svg class="i"><use href="#i-grid"/></svg><b>All cameras</b><small></small>';
+    all.lastChild.textContent = cams.filter(canLive).length + ' connected';
+    if (mode() === 'wall') all.setAttribute('aria-current', 'true');
+    rows.unshift(all);
+  }
+  const had = $('cams').contains(document.activeElement);
+  $('cams').replaceChildren(...rows);
+  const now = $('cams').querySelector('[aria-current]');
+  if (now) { if (had) now.focus(); const end = now.offsetLeft + now.offsetWidth + 12; $('cams').scrollLeft = end > $('cams').clientWidth ? now.offsetLeft - 60 : 0; }
+}
+
+// Pick up tablets connecting, dropping off, or changing camera.
+async function refresh() {
+  const before = JSON.stringify(cams.map((c) => [key(c), c.which, c.on]));
+  cams = await get('/api/cameras');
+  const changed = before !== JSON.stringify(cams.map((c) => [key(c), c.which, c.on]));
+  if (mode() === 'none') { if (cams.length) await start(); return; }
+  if (mode() === 'wall') { if (!cams.length) return start(); drawRail(); if (changed) drawWall(); return; }
+  const was = cam, now = cams.find((c) => key(c) === key(cam));
+  if (!now) return start();
+  cam = now;
+  drawRail(); fillDays();
+  if (mode() === 'live' && (was.on !== now.on || was.which !== now.which)) connect();
+}
+
+const pickCam = guard(async (c) => {
+  const t = mode() === 'clip' && clip ? moment() : null, day = $('day').value;
+  if (rec) rec.stop();
+  if (mode() === 'wall') enter('none');
+  cam = c; clips = []; clip = null;
+  localStorage.setItem('cam', key(c)); localStorage.setItem('view', 'one');
+  resetZoom(); fillDays();
+  // Watching footage? Show the same moment from the other camera.
+  if (t && c.days.includes(day)) {
+    $('day').value = day; drawRail();
+    if (!await loadClips()) return;
+    if (clips.length) return seekTo(t);
+  }
+  if (canLive(c)) return goLive();
+  $('day').value = newestDay(); drawRail();
+  if (!await loadClips()) return;
+  if (!clips.length) return goLive(); // explains why there's no picture
+  playAt(clips.at(-1));
+  say(`${c.device}: ${status(c).toLowerCase()}. Showing the newest footage.`);
 });
 
-async function pickCam(c) {
-  const wasLive = !$('live').hidden;
-  stopLive();
-  cam = c;
-  [...$('cambar').children].forEach((b, i) => b.classList.toggle('pill', cams[i] === c));
-  $('which').value = c.which;
-  $('quality').value = c.quality || 'low';
-  $('day').replaceChildren(...[...c.days].reverse().map((d) => new Option(d, d)));
-  resetZoom();
-  if (wasLive) goLive(); else await pickDay();
-}
-
 /* ---------- tablets waiting to be allowed ---------- */
-async function set(tablet, change) {
-  const r = await fetch('/api/tablet/' + encodeURIComponent(tablet), { method: 'POST', body: JSON.stringify(change) });
-  if (!r.ok) throw new Error(await r.text());
-}
-const showWaiting = guard(async () => {
+async function pollWaiting() {
   const ids = await get('/api/waiting');
   const have = [...$('waiting').children];
   have.filter((row) => !ids.includes(row.dataset.id)).forEach((row) => row.remove());
   for (const id of ids.filter((x) => !have.some((row) => row.dataset.id === x))) {
-    const row = document.createElement('form');
-    row.dataset.id = id;
-    const name = Object.assign(document.createElement('input'), { placeholder: 'Room, e.g. kitchen', required: true, pattern: '[A-Za-z0-9_\\-]{1,40}', title: 'Letters, numbers, - and _' });
+    const name = el('input', { className: 'field', placeholder: 'Room, e.g. kitchen', required: true, pattern: '[A-Za-z0-9_\\-]{1,40}', title: 'Letters, numbers, - and _', autocomplete: 'off' });
     name.setAttribute('aria-label', 'Name for the new tablet');
-    row.append('New tablet (' + id.slice(0, 4) + '):', name, Object.assign(document.createElement('button'), { className: 'pill', textContent: 'Allow as camera' }));
+    const row = el('form', {}, el('p', {}, el('b', { textContent: 'New tablet ' + id.slice(0, 4) }), 'wants to be a camera'), name, el('button', { className: 'btn main', textContent: 'Allow as camera' }));
+    row.dataset.id = id;
     row.onsubmit = guard(async (e) => {
       e.preventDefault();
-      await set(id, { name: name.value.trim(), which: 'front' });
-      say(name.value.trim() + ' is a camera now.');
+      const as = name.value.trim();
+      await set(id, { name: as, which: 'front' });
       row.remove();
-      await start();
+      say(as + ' is a camera now.');
+      await refresh();
     });
     $('waiting').append(row);
   }
-});
-setInterval(() => { if (!document.hidden && !$('app').hidden) showWaiting(); }, 10000);
+}
+const showWaiting = guard(pollWaiting);
+
+let beat = 0;
+async function tick() {
+  if (document.hidden || $('app').hidden) return;
+  try {
+    await pollWaiting();
+    if (++beat % 3 === 0) {
+      await refresh();
+      if (cam && ['live', 'clip'].includes(mode()) && $('day').value === newestDay()) await loadClips();
+    }
+    $('lost').hidden = true;
+  } catch (e) { $('lost').hidden = $('app').hidden; }
+}
+setInterval(tick, 10000);
+
+/* ---------- changing what's on screen ---------- */
+function enter(m) {
+  clearTimeout(caughtUp);
+  stage.dataset.mode = m;
+  if (m !== 'live') dropLive();
+  if (m !== 'clip') { videos.forEach(unload); clip = null; stage.classList.remove('busy'); }
+  if (m !== 'wall') clearWall();
+  hint(''); paint();
+}
+function paint() { // clock, playhead and which buttons apply
+  const live = mode() === 'live', on = clip != null;
+  $('golive').hidden = live;
+  for (const id of ['play', 'fwd', 'next', 'speed', 'saveclip', 'delclip']) $(id).disabled = !on;
+  for (const id of ['prev', 'back']) $(id).disabled = !clips.length;
+  if (live) {
+    $('clock').textContent = streaming ? 'Live now' : 'Live';
+    $('where').textContent = `${cam.device}, ${lens(cam).toLowerCase()}`;
+    moveHead(Date.now());
+  } else if (on) {
+    const t = moment();
+    $('clock').textContent = F.sec.format(t);
+    $('where').textContent = `${dayName($('day').value)}, ${cam.device}`;
+    moveHead(t);
+  } else {
+    $('clock').textContent = '–:––'; $('where').textContent = cam ? cam.device : '';
+    $('head').hidden = true;
+  }
+}
 
 /* ---------- live view (a stream of pictures) ---------- */
 const NOTHING = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
-let liveWait = 0;
-function goLive() {
+const tiny = el('canvas', { width: 64, height: 36 }).getContext('2d', { willReadFrequently: true });
+const print = (img) => { try { tiny.drawImage(img, 0, 0, 64, 36); } catch (e) {} return tiny.canvas.toDataURL(); };
+
+// Shows a camera's live pictures in img, and returns a way to stop. When a stream dies the browser
+// says nothing and just leaves the last picture up. So a picture that hasn't changed for a while is
+// quietly asked for again (it may only be a dark, still room), and is down if nothing new comes.
+function stream(c, img, up, down) {
+  let timer = 0, again = 0, tries = 0;
+  const fail = () => {
+    clearInterval(timer); img.onload = img.onerror = null;
+    down();
+    again = setTimeout(open, Math.min(15000, 2000 * 2 ** tries++));
+  };
+  const open = (quiet) => {
+    clearInterval(timer);
+    if (!quiet) img.src = NOTHING;
+    let ok = false, last = print(img), at = Date.now();
+    const good = () => { ok = true; tries = 0; at = Date.now(); up(); };
+    img.onload = () => { if (!ok && img.naturalWidth > 1) good(); };
+    img.onerror = fail;
+    img.src = `/live/${path(c)}?${at}`;
+    timer = setInterval(() => {
+      if (!ok && !quiet && img.naturalWidth > 1) good();
+      const now = print(img);
+      if (now !== last) { if (!ok && quiet) good(); last = now; at = Date.now(); }
+      if (document.hidden) at = Date.now();
+      if (ok && Date.now() - at > 8000) open(true);
+      else if (!ok && quiet && Date.now() - at > 5000) fail();
+    }, 500);
+  };
+  open();
+  return () => { clearInterval(timer); clearTimeout(again); img.onload = img.onerror = null; img.src = NOTHING; };
+}
+
+let stopLive = null, streaming = false;
+const goLive = guard(async () => {
   if (!cam) return;
-  mode('live'); resetZoom(); $('head').hidden = true; unlisten();
-  $('video').pause(); $('video').hidden = true; $('live').hidden = false; $('golive').classList.add('pill');
-  if (cam.which === 'off') return hint(`${cam.device}’s camera is switched off.`);
-  if (!cam.on) return hint(`${cam.device} isn’t connected right now, or has another app open.`);
-  hint('Connecting…'); say('');
+  if (mode() !== 'live') enter('live');
+  drawRail(); connect();
+  if ($('day').value !== newestDay() || !clips.length) { $('day').value = newestDay(); await loadClips(); }
+  headIn = true; paint();
+});
+function setStreaming(on) { streaming = on; stage.classList.toggle('streaming', on); if (mode() === 'live') paint(); }
+function connect() {
+  dropLive();
+  const watch = clips.length ? { act: 'Watch the newest footage', fn: () => playAt(clips.at(-1)) } : {};
+  if (cam.which === 'off') return hint(`${cam.device}’s camera is switched off.`, watch);
+  if (!cam.on) return hint(`${cam.device} isn’t connected right now, or has another app open. The picture comes back by itself.`, watch);
+  hint('Connecting…', { busy: true });
   const img = $('live');
-  img.onload = () => { clearInterval(liveWait); hint(''); say(`Live: ${cam.device}, ${cam.camera} camera`); };
-  img.onerror = () => hint('The live picture stopped. Press Live to try again.');
-  img.src = `/live/${cam.device}/${cam.camera}?${Date.now()}`;
-  clearInterval(liveWait);
-  liveWait = setInterval(() => { if (img.naturalWidth > 1) img.onload(); }, 500);
+  img.hidden = false;
+  stopLive = stream(cam, img, () => {
+    shape(img.naturalWidth, img.naturalHeight); hint(''); setStreaming(true);
+    if (!hear) listen();
+  }, () => { setStreaming(false); unlisten(); hint('Lost the picture. Trying again…', { busy: true }); });
   listen();
 }
-function stopLive() {
-  clearInterval(liveWait); unlisten();
-  $('live').onload = $('live').onerror = null;
-  $('live').src = NOTHING; $('live').hidden = true;
-  $('video').hidden = false; $('golive').classList.remove('pill');
+function dropLive() {
+  if (stopLive) stopLive();
+  stopLive = null; $('live').hidden = true;
+  unlisten(); setStreaming(false);
 }
 // Live keeps running while the tab is hidden (the camera stays watched); when the tab comes
 // back, reconnect so the picture is the current moment, not a frozen one.
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('live').hidden) goLive(); });
+document.addEventListener('visibilitychange', () => {
+  if (mode() === 'wall') return document.hidden ? clearWall() : drawWall();
+  if (document.hidden) return;
+  if (mode() === 'live') connect();
+  tick();
+});
 
-/* ---------- footage: a scrubbable timeline of the day ---------- */
-const DAY_MS = 86400000, SEG_MS = 30000;
-function dayStart() {
-  const d = $('day').value; if (!d) return 0;
-  const [y, m, day] = d.split('-').map(Number);
-  return new Date(y, m - 1, day).getTime();
+/* ---------- every camera at once ---------- */
+const AT_ONCE = 4; // a browser allows about six connections to one server; leave room for the rest
+function openWall() {
+  if (rec) rec.stop();
+  if (stage.classList.contains('full')) toggleFull();
+  enter('wall'); localStorage.setItem('view', 'wall');
+  drawRail(); drawWall();
 }
-const pct = (t) => (t - dayStart()) / DAY_MS * 100;
+let wallStops = [];
+function clearWall() {
+  wallStops.forEach((stop) => stop()); wallStops = [];
+  $('wall').replaceChildren();
+}
+function drawWall() {
+  clearWall();
+  const streamed = cams.filter(canLive).slice(0, AT_ONCE);
+  // Live ones first. A tablet's other camera is left out: it has footage, but no picture now.
+  const tiles = cams.filter((c) => !otherLens(c)).sort((a, b) => canLive(b) - canLive(a));
+  $('wall').append(...tiles.map((c) => {
+    const note = el('p', { textContent: streamed.includes(c) ? 'Connecting…' : canLive(c) ? 'Open to watch' : status(c) });
+    const t = el('button', { className: 'tile', onclick: () => pickCam(c) }, note);
+    if (streamed.includes(c)) {
+      const img = el('img', { alt: '', draggable: false });
+      t.prepend(img);
+      wallStops.push(stream(c, img, () => { note.hidden = true; }, () => { note.hidden = false; note.textContent = 'Lost the picture. Trying again…'; }));
+    }
+    t.append(el('span', { textContent: `${c.device}, ${lens(c).toLowerCase()}` }));
+    return t;
+  }));
+}
+
+/* ---------- days ---------- */
+const SEG_MS = 30000, MIN = 60000;
+const F = {
+  sec: new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit', second: '2-digit' }),
+  min: new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit' }),
+  hour: new Intl.DateTimeFormat([], { hour: 'numeric' }),
+  day: new Intl.DateTimeFormat([], { weekday: 'short', month: 'short', day: 'numeric' }),
+};
+const midnight = (day, plus = 0) => { const [y, m, d] = day.split('-').map(Number); return new Date(y, m - 1, d + plus).getTime(); };
+const dayStart = () => $('day').value ? midnight($('day').value) : new Date().setHours(0, 0, 0, 0);
+const dayEnd = () => $('day').value ? midnight($('day').value, 1) : dayStart() + 1440 * MIN;
+const newestDay = () => cam.days.at(-1) || '';
+function dayName(day) {
+  if (!day) return '';
+  const back = Math.round((new Date().setHours(0, 0, 0, 0) - midnight(day)) / (1440 * MIN));
+  return back === 0 ? 'Today' : back === 1 ? 'Yesterday' : F.day.format(midnight(day));
+}
+function fillDays() {
+  const want = [...cam.days].reverse(), sel = $('day'), was = sel.value;
+  const same = [...sel.options].map((o) => o.value + o.text).join() === want.map((d) => d + dayName(d)).join();
+  if (!same) sel.replaceChildren(...want.map((d) => new Option(dayName(d), d)));
+  if (want.includes(was)) sel.value = was;
+  dayButtons();
+}
+function dayButtons() {
+  const i = cam.days.indexOf($('day').value);
+  $('dayback').disabled = i < 1; $('dayon').disabled = i < 0 || i >= cam.days.length - 1;
+}
+// Changing the day keeps the time of day, so "same time yesterday" is one press.
+const goDay = guard(async (day) => {
+  const t = clip ? moment() : Date.now(), into = t - new Date(t).setHours(0, 0, 0, 0);
+  $('day').value = day;
+  if (!await loadClips()) return;
+  if (clips.length) return seekTo(dayStart() + into);
+  enter('clip'); clip = null; videos.forEach(unload); paint();
+  hint('No footage that day.');
+});
+$('day').onchange = () => { $('day').blur(); goDay($('day').value); };
+$('dayback').onclick = () => goDay(cam.days[cam.days.indexOf($('day').value) - 1]);
+$('dayon').onclick = () => goDay(cam.days[cam.days.indexOf($('day').value) + 1]);
 
 async function loadClips() {
-  const from = cam, day = $('day').value;
-  const list = day ? await get(`/api/clips/${from.device}/${from.camera}/${day}`) : [];
-  if (cam !== from || $('day').value !== day) return false;
+  const from = key(cam), day = $('day').value;
+  const list = day ? await get(`/api/clips/${path(cam)}/${day}`) : [];
+  if (!cam || key(cam) !== from || $('day').value !== day) return false;
   clips = list;
-  drawTimeline();
+  dayButtons(); drawTimeline(); paint();
   return true;
 }
-async function pickDay() { if (await loadClips()) play(clips.length - 1); }
 
-function drawTimeline() {
-  const tl = $('timeline');
-  tl.querySelectorAll('.band,.tick').forEach((e) => e.remove());
-  tl.classList.toggle('empty', !clips.length);
-  for (let h = 0; h <= 24; h += 3) {
-    const tick = document.createElement('div'); tick.className = 'tick'; tick.style.left = (h / 24 * 100) + '%';
-    if (h && h < 24) { const s = document.createElement('span'); s.textContent = ((h % 12) || 12) + (h < 12 ? 'a' : 'p'); tick.append(s); }
-    tl.append(tick);
+/* ---------- footage playback: two players take turns, so clips join without a black flash ---------- */
+const videos = [...player.querySelectorAll('video')];
+let [video, spare] = videos;
+let wanted = 0, caughtUp = 0, speed = 1; // wanted: seconds into the clip to start at, until it has loaded
+const moment = () => clip + (video.readyState ? video.currentTime : wanted) * 1000;
+function unload(v) { v.pause(); v.onloadedmetadata = null; if (v.getAttribute('src')) { v.removeAttribute('src'); v.load(); } }
+
+function playAt(ms, offset = 0) {
+  if (mode() !== 'clip') { enter('clip'); drawRail(); }
+  clearTimeout(caughtUp); hint('');
+  const url = clipUrl(ms);
+  const place = () => { if (wanted) video.currentTime = Math.min(wanted, (video.duration || 30) - 0.1); };
+  wanted = offset;
+  if (spare.getAttribute('src') === url && spare.readyState > 1) {
+    [video, spare] = [spare, video];
+    video.hidden = false; spare.hidden = true; unload(spare);
+    place();
+  } else if (clip === ms && video.readyState) {
+    video.currentTime = Math.min(offset, (video.duration || 30) - 0.1);
+  } else {
+    unload(spare);
+    video.src = url; video.onloadedmetadata = place;
   }
-  for (let i = 0; i < clips.length; ) {          // one bar per run of back-to-back pieces
-    let j = i; while (j + 1 < clips.length && clips[j + 1] - clips[j] <= SEG_MS + 5000) j++;
-    const band = document.createElement('div'); band.className = 'band';
-    const L = pct(clips[i]); band.style.left = L + '%'; band.style.width = Math.max(0.3, pct(clips[j] + SEG_MS) - L) + '%';
-    tl.append(band); i = j + 1;
-  }
-  tl.append($('head'));
+  clip = ms;
+  video.defaultPlaybackRate = video.playbackRate = speed;
+  video.play().catch(() => {});
+  headIn = true;
+  drawTimeline(); paint();
 }
 
-function play(i, offset) {
-  stopLive(); resetZoom();
-  if (!clips[i]) { mode('live'); $('head').hidden = true; return hint(cam.days.length ? 'No footage that day.' : 'No footage yet. Recording starts once a tablet is set up as a camera.'); }
-  mode('clip'); hint('');
-  at = i;
-  const v = $('video');
-  v.src = `/video/${cam.device}/${cam.camera}/${clips[i]}.mp4`;
-  if (offset) v.onloadedmetadata = () => { try { v.currentTime = Math.min(offset, v.duration || offset); } catch (e) {} v.onloadedmetadata = null; };
-  v.play().catch(() => {});
-  $('head').hidden = false;
-  say(`${cam.device}, ${cam.camera} camera · ${new Date(clips[i]).toLocaleString()}`);
-}
-
-// Jump to a moment: the piece covering it, else the nearest one.
-function seekTo(t) {
+// Jump to a moment: the clip covering it, else the nearest one in the direction of travel.
+function seekTo(t, dir = 1) {
   if (!clips.length) return;
   let i = -1; for (const ms of clips) { if (ms <= t) i++; else break; }
-  if (i >= 0 && t < clips[i] + SEG_MS) return play(i, (t - clips[i]) / 1000);
-  const after = clips.find((ms) => ms >= t);
-  play(after != null ? clips.indexOf(after) : clips.length - 1);
+  if (i >= 0 && t < clips[i] + SEG_MS) return playAt(clips[i], (t - clips[i]) / 1000);
+  if (dir < 0) return i < 0 ? playAt(clips[0]) : playAt(clips[i], 20);
+  const to = clips[i + 1] ?? clips.at(-1);
+  playAt(to);
+  if (Math.abs(to - t) > 2 * MIN) say(`No footage at ${F.min.format(t)}. Showing ${F.min.format(to)}.`);
 }
-const timeAt = (x) => { const r = $('timeline').getBoundingClientRect(); return dayStart() + Math.min(1, Math.max(0, (x - r.left) / r.width)) * DAY_MS; };
-let scrub = false, scrubT = 0;
-$('timeline').addEventListener('pointerdown', (e) => { if (!clips.length) return; scrub = true; $('timeline').setPointerCapture(e.pointerId); scrubT = timeAt(e.clientX); $('head').hidden = false; $('head').style.left = pct(scrubT) + '%'; });
-$('timeline').addEventListener('pointermove', (e) => { if (scrub) { scrubT = timeAt(e.clientX); $('head').style.left = pct(scrubT) + '%'; } });
-$('timeline').addEventListener('pointerup', () => { if (scrub) { scrub = false; seekTo(scrubT); } });
+function skip(s) {
+  if (mode() === 'live') return s < 0 && seekTo(Date.now() + s * 1000, -1);
+  if (clip == null) return;
+  const t = moment() + s * 1000;
+  if (s > 0 && t >= clips.at(-1) + SEG_MS) return advance();
+  seekTo(t, s);
+}
+const long = (ms) => { const m = Math.round(ms / MIN), h = Math.floor(m / 60); return (h ? h + ' h ' : '') + (m % 60 || !h ? m % 60 + ' min' : ''); };
 
-let waiting = 0;
-const later = guard(async () => {
-  clearTimeout(waiting);
-  if (!clips[at + 1]) { const ms = clips[at]; if (!await loadClips()) return; at = clips.indexOf(ms); }
-  if (clips[at + 1]) return play(at + 1);
-  say('Caught up to the newest footage. The next piece starts by itself.');
-  waiting = setTimeout(() => { if ($('video').ended && $('live').hidden) later(); }, 10000);
+const advance = guard(async () => {
+  clearTimeout(caughtUp);
+  if (clip == null) return;
+  const from = clip, c = key(cam), day = $('day').value;
+  const still = () => mode() === 'clip' && clip === from && cam && key(cam) === c && $('day').value === day;
+  const later = () => clips.find((ms) => ms > from);
+  let to = later();
+  if (to == null) { if (!await loadClips() || !still()) return; to = later(); }
+  if (to == null) {
+    await refresh(); if (!still()) return;
+    const nextDay = cam.days.find((d) => d > day);
+    if (nextDay) { $('day').value = nextDay; if (!await loadClips()) return; to = clips[0]; }
+  }
+  if (to != null) {
+    playAt(to);
+    const gap = to - from - SEG_MS;
+    if (gap > MIN) say(`Skipped ${long(gap)} with no footage.`);
+    return;
+  }
+  if (!video.ended) return say('This is the newest clip.');
+  hint('You’re caught up. The next clip starts by itself.', { act: 'Go live', fn: goLive });
+  caughtUp = setTimeout(() => { if (mode() === 'clip' && video.ended) advance(); }, 10000);
 });
-$('next').onclick = later;
-$('prev').onclick = () => { if (at > 0) play(at - 1); };
-$('day').onchange = guard(pickDay);
-$('golive').onclick = () => goLive();
-$('saveclip').onclick = () => {
-  if (!clips[at]) return say('Pick a moment on the timeline first.');
-  grab(`/video/${cam.device}/${cam.camera}/${clips[at]}.mp4`, stamp('mp4'));
-};
+const earlier = guard(async () => {
+  if (mode() === 'live') return playAt(clips.at(-1));
+  const to = clips.findLast((ms) => ms < clip);
+  if (to != null) return playAt(to);
+  const day = cam.days[cam.days.indexOf($('day').value) - 1];
+  if (!day) return say('This is the oldest clip.');
+  $('day').value = day;
+  if (await loadClips() && clips.length) playAt(clips.at(-1));
+});
+
+const mine = (fn) => (e) => { if (e.target === video && clip != null) fn(); };
+const playIcon = () => { icon($('play'), video.paused ? 'play' : 'pause'); $('play').setAttribute('aria-label', video.paused ? 'Play' : 'Pause'); };
+for (const v of videos) {
+  v.addEventListener('play', mine(() => { playIcon(); hint(''); wake(); }));
+  v.addEventListener('pause', mine(() => { playIcon(); wake(); }));
+  for (const n of ['loadstart', 'waiting', 'seeking']) v.addEventListener(n, mine(() => stage.classList.add('busy')));
+  for (const n of ['playing', 'canplay', 'seeked', 'error']) v.addEventListener(n, mine(() => stage.classList.remove('busy')));
+  v.addEventListener('loadedmetadata', mine(() => shape(video.videoWidth, video.videoHeight)));
+  v.addEventListener('timeupdate', mine(() => {
+    paint();
+    if ((video.duration - video.currentTime) / speed < 8) {
+      const next = clips[clips.indexOf(clip) + 1];
+      if (next && spare.getAttribute('src') !== clipUrl(next)) { spare.preload = 'auto'; spare.src = clipUrl(next); }
+    }
+  }));
+  v.addEventListener('ended', mine(() => advance()));
+  v.addEventListener('error', mine(() => { if (video.getAttribute('src')) hint('This clip can’t be played.', { act: 'Next clip', fn: advance }); }));
+}
+const toggle = () => { if (clip != null) video.paused ? video.play().catch(() => {}) : video.pause(); };
+$('play').onclick = toggle;
+$('back').onclick = () => skip(-10);
+$('fwd').onclick = () => skip(10);
+$('next').onclick = advance;
+$('prev').onclick = earlier;
+$('golive').onclick = goLive;
+$('speed').onchange = () => { speed = Number($('speed').value); video.defaultPlaybackRate = video.playbackRate = speed; $('speed').blur(); };
+$('saveclip').onclick = () => grab(clipUrl(clip), stamp('mp4', clip));
 $('delclip').onclick = guard(async () => {
-  if (!clips[at]) return say('Pick a moment on the timeline first.');
-  if (!confirm('Delete this 30-second piece for good? This can’t be undone.')) return;
-  const want = at;
-  const r = await fetch(`/video/${cam.device}/${cam.camera}/${clips[at]}.mp4`, { method: 'DELETE' });
-  if (!r.ok) throw new Error('Could not delete that piece.');
+  const ms = clip, c = key(cam);
+  if (!await ask('Delete this clip?', `The 30 seconds from ${F.sec.format(ms)} on ${cam.device} will be gone for good. This can’t be undone.`, 'Delete clip')) return;
+  if (key(cam) !== c) return;
+  await api(clipUrl(ms), { method: 'DELETE' });
   if (!await loadClips()) return;
-  if (clips.length) play(Math.min(want, clips.length - 1));
-  else { $('video').removeAttribute('src'); $('video').load(); mode('live'); hint('No footage left for this day.'); }
+  if (clip === ms) {
+    if (clips.length) playAt(clips.find((x) => x > ms) ?? clips.at(-1));
+    else { videos.forEach(unload); clip = null; paint(); hint('No footage left for this day.'); }
+  }
+  say('Clip deleted.');
 });
 
-/* ---------- custom player controls ---------- */
-function mode(m) { $('player').dataset.mode = m; }
-const fmt = (s) => (s && isFinite(s)) ? Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') : '0:00';
-const video = $('video');
-video.addEventListener('play', () => { $('play').textContent = '⏸'; $('player').classList.add('playing'); });
-video.addEventListener('pause', () => { $('play').textContent = '▶'; $('player').classList.remove('playing'); });
-video.addEventListener('timeupdate', () => {
-  if (!seeking && video.duration) $('seek').value = Math.round(video.currentTime / video.duration * 1000);
-  $('time').textContent = fmt(video.currentTime) + ' / ' + fmt(video.duration);
-  if ($('player').dataset.mode === 'clip' && clips[at] != null) $('head').style.left = pct(clips[at] + video.currentTime * 1000) + '%';
+/* ---------- timeline ---------- */
+let off = 0, span = Infinity, headIn = false; // the part of the day on show: how far in, and how much
+const MIN_SPAN = 5 * MIN;
+const from = () => dayStart() + off;
+const width = () => Math.min(span, dayEnd() - dayStart());
+const pos = (t) => (t - from()) / width() * 100;
+function look(newOff, newSpan = span) {
+  const day = dayEnd() - dayStart();
+  span = newSpan >= day ? Infinity : Math.max(MIN_SPAN, newSpan);
+  off = Math.min(day - width(), Math.max(0, newOff));
+  drawTimeline();
+  headIn = shownAt(headAt); placeHead();
+}
+function runs(split) { // back-to-back clips as one stretch, unless split
+  const out = [];
+  for (const ms of clips) {
+    const last = out.at(-1);
+    if (last && !split && ms - last[1] <= 5000) last[1] = ms + SEG_MS; else out.push([ms, ms + SEG_MS]);
+  }
+  return out;
+}
+function drawTimeline() {
+  const ds = dayStart(), de = dayEnd(), a = from(), w = width(), b = a + w, px = $('track').clientWidth || 800;
+  const bar = (cls, s, e, trim = '0px') => { const d = el('div', { className: cls }); d.style.left = pos(s) + '%'; d.style.width = `max(1.5px, calc(${(e - s) / w * 100}% - ${trim}))`; return d; };
+  const out = [];
+  if (Date.now() < b && Date.now() > ds) out.push(bar('later', Math.max(a, Date.now()), b));
+  const split = w <= 65 * MIN;
+  for (const [s, e] of runs(split)) if (e > a && s < b) out.push(bar('band', s, e, split ? '1px' : '0px'));
+  if (clip != null) out.push(bar('band sel', clip, clip + SEG_MS, split ? '1px' : '0px'));
+  const step = [1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360].find((m) => m * MIN / w * px >= 68) || 720;
+  const d0 = new Date(ds);
+  for (let m = 0; m < 1440; m += step) {
+    const t = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate(), 0, m).getTime();
+    if (t <= a || t >= b) continue;
+    const k = el('div', { className: 'tick' }, el('span', { textContent: (step >= 60 ? F.hour : F.min).format(t) }));
+    k.style.left = pos(t) + '%'; out.push(k);
+  }
+  $('marks').replaceChildren(...out);
+  $('notrack').hidden = !!clips.length;
+  $('sum').textContent = clips.length ? long(clips.length * SEG_MS) + ' recorded' : '';
+  // the whole day in miniature, once zoomed in
+  $('whole').classList.toggle('idle', span === Infinity);
+  $('bits').replaceChildren(...runs(false).map(([s, e]) => { const i = el('i'); i.style.left = (s - ds) / (de - ds) * 100 + '%'; i.style.width = `max(1px, ${(e - s) / (de - ds) * 100}%)`; return i; }));
+  $('win').style.left = off / (de - ds) * 100 + '%'; $('win').style.width = w / (de - ds) * 100 + '%';
+  for (const s of $('spans').children) s.setAttribute('aria-pressed', String((Number(s.dataset.min) * MIN || Infinity) === span));
+}
+let headAt = 0;
+const shownAt = (t) => t >= from() && t <= from() + width();
+function placeHead() {
+  $('head').hidden = !(clip != null || mode() === 'live' || scrub) || !shownAt(headAt);
+  $('head').style.left = pos(headAt) + '%';
+}
+// Follows the playhead along, unless you've moved the timeline somewhere else yourself.
+function moveHead(t) {
+  if (scrub) return;
+  headAt = t;
+  const inDay = t >= dayStart() && t < dayEnd();
+  if (headIn && inDay && !shownAt(t)) look(t - dayStart() - width() * (t < from() || t > from() + width() * 1.5 ? 0.5 : 0.1));
+  headIn = shownAt(t);
+  placeHead();
+  $('track').setAttribute('aria-valuenow', Math.max(0, Math.min(1440, Math.round((t - dayStart()) / MIN))));
+  $('track').setAttribute('aria-valuetext', F.min.format(t));
+}
+$('spans').onclick = (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  const s = Number(b.dataset.min) * MIN || Infinity;
+  const mid = headAt >= dayStart() && headAt < dayEnd() ? headAt - dayStart() : off + width() / 2;
+  look(mid - s / 2 || 0, s);
+};
+const timeAt = (x) => { const r = $('track').getBoundingClientRect(); return from() + Math.min(1, Math.max(0, (x - r.left) / r.width)) * width(); };
+$('track').addEventListener('wheel', (e) => {
+  e.preventDefault();
+  if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return look(off + (e.deltaX || e.deltaY) / $('track').clientWidth * width());
+  const t = timeAt(e.clientX) - dayStart(), part = (t - off) / width();
+  const s = Math.max(MIN_SPAN, width() * (e.deltaY < 0 ? 1 / 1.25 : 1.25));
+  look(t - part * s, s);
+}, { passive: false });
+
+let scrub = false;
+$('track').addEventListener('pointerdown', (e) => {
+  if (!clips.length || e.button) return;
+  scrub = true; $('track').setPointerCapture(e.pointerId);
+  headAt = timeAt(e.clientX); placeHead(); peek(e.clientX);
 });
-video.addEventListener('ended', later);
-video.onerror = () => { if (video.getAttribute('src')) hint('That clip can’t be played.'); };
-$('play').onclick = () => { video.paused ? video.play() : video.pause(); };
-// Sound: one button for both the recorded clip (video.muted) and the live stream (its own PCM
+$('track').addEventListener('pointermove', (e) => {
+  if (scrub) { headAt = timeAt(e.clientX); placeHead(); }
+  if (scrub || e.pointerType === 'mouse') peek(e.clientX);
+});
+$('track').addEventListener('pointerup', (e) => {
+  if (!scrub) return;
+  scrub = false; if (e.pointerType !== 'mouse') unpeek();
+  seekTo(timeAt(e.clientX));
+});
+$('track').addEventListener('pointercancel', () => { scrub = false; unpeek(); paint(); });
+$('track').addEventListener('pointerleave', () => { if (!scrub) unpeek(); });
+
+let panX = null;
+$('whole').addEventListener('pointerdown', (e) => {
+  const r = $('whole').getBoundingClientRect(), day = dayEnd() - dayStart(), t = (e.clientX - r.left) / r.width * day;
+  if (t < off || t > off + width()) look(t - width() / 2);
+  panX = t - off; $('whole').setPointerCapture(e.pointerId);
+});
+$('whole').addEventListener('pointermove', (e) => {
+  if (panX == null) return;
+  const r = $('whole').getBoundingClientRect();
+  look((e.clientX - r.left) / r.width * (dayEnd() - dayStart()) - panX);
+});
+for (const n of ['pointerup', 'pointercancel']) $('whole').addEventListener(n, () => { panX = null; });
+
+/* a peek at the footage under the pointer */
+let peekTimer = 0, peekFor = null;
+const peekVideo = $('tip').querySelector('video');
+function peek(x) {
+  const t = timeAt(x), r = $('track').getBoundingClientRect(), ms = clips.findLast((c) => c <= t), hit = ms != null && t < ms + SEG_MS ? ms : null;
+  $('tip').hidden = false;
+  $('tip').style.left = Math.min(r.width - 88, Math.max(88, x - r.left)) + 'px';
+  $('tip').querySelector('p').textContent = F.sec.format(t) + (hit == null ? ' · no footage' : '');
+  peekVideo.hidden = hit == null;
+  clearTimeout(peekTimer);
+  if (hit != null) peekTimer = setTimeout(() => {
+    const go = () => { peekVideo.currentTime = Math.min((t - hit) / 1000, (peekVideo.duration || 30) - 0.1); };
+    if (peekFor === clipUrl(hit) && peekVideo.readyState) return go();
+    peekFor = clipUrl(hit); peekVideo.onloadedmetadata = go; peekVideo.src = peekFor;
+  }, 120);
+}
+function unpeek() { clearTimeout(peekTimer); $('tip').hidden = true; peekFor = null; unload(peekVideo); }
+
+/* ---------- sound ---------- */
+// One button for both the recorded clip (video.muted) and the live stream (its own PCM
 // connection, played through Web Audio). Off by default; the click is the gesture the browser
 // needs before it will make sound.
 const LIVE_RATE = 11025; // the tablet sends live sound decimated to this
@@ -363,19 +1004,20 @@ $('sound').onclick = () => {
   if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
   actx.resume();
   soundOn = !soundOn;
-  $('sound').textContent = soundOn ? '🔊' : '🔇';
-  video.muted = !soundOn;
-  if (!$('live').hidden) soundOn ? listen() : unlisten();
+  icon($('sound'), soundOn ? 'sound' : 'mute');
+  $('sound').setAttribute('aria-pressed', String(soundOn));
+  videos.forEach((v) => { v.muted = !soundOn; });
+  if (mode() === 'live') soundOn ? listen() : unlisten();
 };
 function unlisten() { if (hear) { hear.abort(); hear = null; } }
 async function listen() {
   unlisten();
-  if (!soundOn || !actx || $('live').hidden || !cam || cam.which === 'off' || !cam.on) return;
+  if (!soundOn || !actx || mode() !== 'live' || !cam || cam.which === 'off' || !cam.on) return;
   const me = new AbortController(); hear = me;
-  const device = cam.device, camera = cam.camera;
   let next = 0, rem = new Uint8Array(0);
   try {
-    const res = await fetch(`/live-audio/${device}/${camera}`, { signal: me.signal });
+    const res = await fetch(`/live-audio/${path(cam)}`, { signal: me.signal });
+    if (!res.ok) return;
     const reader = res.body.getReader();
     while (hear === me) {
       const { done, value } = await reader.read();
@@ -399,32 +1041,24 @@ async function listen() {
     }
   } catch (e) { /* aborted, muted, or the stream ended: just stop */ }
 }
-let seeking = false;
-$('seek').addEventListener('input', () => { seeking = true; if (video.duration) video.currentTime = $('seek').value / 1000 * video.duration; });
-$('seek').addEventListener('change', () => { seeking = false; });
 
-/* auto-hide the controls while playing */
-let hideAt = 0;
-const wake = () => { $('player').classList.add('show'); hideAt = Date.now() + 2500; };
-$('player').addEventListener('pointermove', wake);
-setInterval(() => { if (hideAt && Date.now() > hideAt && $('player').dataset.mode === 'clip' && !video.paused) { $('player').classList.remove('show'); hideAt = 0; } }, 500);
-
-/* ---------- zoom & pan (tap where you want to zoom) ---------- */
-let z = 1, zx = 0, zy = 0, drag = null, tapTimer = 0;
+/* ---------- zoom and pan (tap where you want to zoom) ---------- */
+let z = 1, zx = 0, zy = 0, tap = null, tapTimer = 0;
+const fingers = new Map();
+function shape(w, h) { if (w && h) player.style.setProperty('--ar', w + '/' + h); }
 function applyZoom() {
-  const r = $('player').getBoundingClientRect();
-  zx = Math.min(0, Math.max(r.width * (1 - z), zx));
-  zy = Math.min(0, Math.max(r.height * (1 - z), zy));
-  const s = $('player').style;
+  const w = player.clientWidth, h = player.clientHeight, s = player.style;
+  zx = Math.min(0, Math.max(w * (1 - z), zx));
+  zy = Math.min(0, Math.max(h * (1 - z), zy));
   s.setProperty('--z', z); s.setProperty('--x', zx + 'px'); s.setProperty('--y', zy + 'px');
-  $('player').classList.toggle('grab', z > 1);
+  player.classList.toggle('zoomed', z > 1);
   $('zlabel').textContent = z.toFixed(1) + '×';
-  $('zoomout').disabled = z <= 1;
+  $('zoomout').disabled = $('zlabel').disabled = z <= 1;
 }
 function resetZoom() { z = 1; zx = 0; zy = 0; applyZoom(); }
 // Zoom toward a point given in client coords (or the centre when omitted).
 function zoomTo(factor, clientX, clientY) {
-  const r = $('player').getBoundingClientRect();
+  const r = player.getBoundingClientRect();
   const ox = clientX == null ? r.width / 2 : clientX - r.left;
   const oy = clientY == null ? r.height / 2 : clientY - r.top;
   const nz = Math.min(8, Math.max(1, z * factor));
@@ -435,55 +1069,81 @@ function zoomTo(factor, clientX, clientY) {
 }
 $('zoomin').onclick = () => zoomTo(1.6);
 $('zoomout').onclick = () => zoomTo(1 / 1.6);
-$('player').addEventListener('wheel', (e) => { e.preventDefault(); zoomTo(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.clientX, e.clientY); }, { passive: false });
+$('zlabel').onclick = resetZoom;
+player.addEventListener('wheel', (e) => { e.preventDefault(); zoomTo(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.clientX, e.clientY); }, { passive: false });
+new ResizeObserver(() => { applyZoom(); if (cam) { drawTimeline(); placeHead(); } }).observe(stage);
 
-$('player').addEventListener('pointerdown', (e) => {
-  if (e.target.closest('#hud')) return;           // let the controls handle their own clicks
-  drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false };
-  $('player').setPointerCapture(e.pointerId);
+const spread = () => { const [a, b] = [...fingers.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+player.addEventListener('pointerdown', (e) => {
+  if (e.target.closest('button')) return;      // let the controls handle their own clicks
+  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  player.setPointerCapture(e.pointerId);
+  // In full screen, the first touch only brings the controls back.
+  tap = fingers.size === 1 && !stage.classList.contains('idle') ? { x: e.clientX, y: e.clientY } : null;
 });
-$('player').addEventListener('pointermove', (e) => {
-  if (!drag) return;
-  if (Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) > 6) drag.moved = true;
-  if (z > 1) { zx += e.clientX - drag.x; zy += e.clientY - drag.y; applyZoom(); }
-  drag.x = e.clientX; drag.y = e.clientY;
+player.addEventListener('pointermove', (e) => {
+  const f = fingers.get(e.pointerId);
+  if (!f) return;
+  if (tap && Math.abs(e.clientX - tap.x) + Math.abs(e.clientY - tap.y) > 6) tap = null;
+  if (fingers.size === 2) {
+    const was = spread(); f.x = e.clientX; f.y = e.clientY; const now = spread();
+    zx += now.x - was.x; zy += now.y - was.y;
+    return zoomTo(now.d / was.d, now.x, now.y);
+  }
+  if (z > 1) { zx += e.clientX - f.x; zy += e.clientY - f.y; applyZoom(); }
+  f.x = e.clientX; f.y = e.clientY;
 });
-$('player').addEventListener('pointerup', (e) => {
-  if (!drag) return;
-  const tap = !drag.moved; drag = null;
-  if (!tap || e.target.closest('#hud')) return;
-  // A clean tap: zoom in toward it — but wait briefly in case it's a double-tap (fullscreen).
+player.addEventListener('pointerup', (e) => {
+  if (!fingers.delete(e.pointerId) || !tap || mode() === 'none') return;
+  tap = null;
+  // A clean tap: zoom in toward it, but wait briefly in case it's a double-tap (full screen).
   clearTimeout(tapTimer);
   tapTimer = setTimeout(() => zoomTo(z >= 8 ? 1 / 8 : 1.8, e.clientX, e.clientY), 230);
 });
-$('player').addEventListener('dblclick', (e) => {
-  if (e.target.closest('#hud')) return;
+player.addEventListener('pointercancel', (e) => { fingers.delete(e.pointerId); tap = null; });
+player.addEventListener('dblclick', (e) => {
+  if (e.target.closest('button')) return;
   clearTimeout(tapTimer);
   toggleFull();
 });
 
 /* ---------- full screen (button, double-click, or "f") ---------- */
+function setFull(on) {
+  stage.classList.toggle('full', on);
+  icon($('full'), on ? 'unfull' : 'full');
+  $('full').setAttribute('aria-label', on ? 'Leave full screen' : 'Full screen');
+  wake();
+}
 function toggleFull() {
   if (document.fullscreenElement) return document.exitFullscreen();
-  const p = $('player');
-  (p.requestFullscreen ? p.requestFullscreen() : Promise.reject()).catch(() => say('Full screen isn’t available here.'));
+  if (stage.classList.contains('full')) return setFull(false);
+  // Phones that can't do real full screen get the picture filling the page instead.
+  if (!stage.requestFullscreen) return setFull(true);
+  stage.requestFullscreen().catch(() => setFull(true));
 }
 $('full').onclick = toggleFull;
-document.addEventListener('keydown', (e) => {
-  if (/input|select|textarea/i.test(e.target.tagName)) return;
-  if (e.key === 'f') toggleFull();
-  else if (e.key === ' ' && $('player').dataset.mode === 'clip') { e.preventDefault(); video.paused ? video.play() : video.pause(); }
-});
+document.addEventListener('fullscreenchange', () => setFull(!!document.fullscreenElement));
+
+let idleTimer = 0;
+function wake() {
+  stage.classList.remove('idle'); clearTimeout(idleTimer);
+  if (!stage.classList.contains('full')) return;
+  idleTimer = setTimeout(() => {
+    const busy = scrub || panX != null || $('dock').matches(':hover,:focus-within') || (mode() === 'clip' && video.paused);
+    if (busy) wake(); else stage.classList.add('idle');
+  }, 2500);
+}
+for (const n of ['pointermove', 'pointerup', 'keydown']) stage.addEventListener(n, wake);
 
 /* ---------- the picture now: save / record ---------- */
-const shown = () => $('live').hidden ? video : $('live');
-const size = (el) => [el.naturalWidth || el.videoWidth || 0, el.naturalHeight || el.videoHeight || 0];
-function stamp(ext) {
-  const t = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-  return `${cam ? cam.device + '-' + cam.camera : 'camera'}-${t}.${ext}`;
+const shown = () => mode() === 'live' ? $('live') : video;
+const size = (e) => { const s = [e.naturalWidth || e.videoWidth || 0, e.naturalHeight || e.videoHeight || 0]; return s[0] > 1 ? s : [0, 0]; };
+function stamp(ext, t = clip != null ? moment() : Date.now()) { // named for the moment in the picture
+  const d = new Date(t), p = (n) => String(n).padStart(2, '0');
+  return `${cam.device}-${cam.camera}-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}.${ext}`;
 }
 function grab(href, filename) {
-  const a = Object.assign(document.createElement('a'), { href, download: filename });
+  const a = el('a', { href, download: filename });
   document.body.append(a); a.click(); a.remove();
 }
 function download(blob, filename) {
@@ -492,71 +1152,113 @@ function download(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(u), 10000);
 }
 $('snap').onclick = () => {
-  const el = shown(), [w, h] = size(el);
-  if (!w) return say('Nothing to save yet.');
-  const c = Object.assign(document.createElement('canvas'), { width: w, height: h });
-  c.getContext('2d').drawImage(el, 0, 0, w, h);
-  c.toBlob((b) => { if (b) { download(b, stamp('jpg')); say('Saved a picture.'); } }, 'image/jpeg', 0.92);
+  const src = shown(), [w, h] = size(src), name = cam && stamp('jpg');
+  if (!w) return say('There’s no picture to save yet.');
+  const c = el('canvas', { width: w, height: h });
+  c.getContext('2d').drawImage(src, 0, 0, w, h);
+  c.toBlob((b) => { if (b) { download(b, name); say('Picture saved.'); } }, 'image/jpeg', 0.92);
+  $('flash').classList.remove('go'); void $('flash').offsetWidth; $('flash').classList.add('go');
 };
-let rec = null, recStop = 0;
+let rec = null;
 $('rec').onclick = () => {
-  if (rec) { rec.stop(); return; }
-  const el = shown(), [w, h] = size(el);
-  if (!w) return say('Start the live view or a clip first.');
-  if (typeof MediaRecorder === 'undefined') return say('This browser can’t record. Try Save picture, or Download clip.');
-  const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h });
-  const ctx = canvas.getContext('2d');
-  const paint = setInterval(() => { try { ctx.drawImage(shown(), 0, 0, w, h); } catch (e) {} }, 100);
-  const chunks = [];
-  try { rec = new MediaRecorder(canvas.captureStream(10), { mimeType: 'video/webm' }); }
-  catch (e) { clearInterval(paint); return say('This browser can’t record video.'); }
+  if (rec) return rec.stop();
+  const [w, h] = size(shown());
+  if (!w) return say('There’s no picture to record yet.');
+  const ext = typeof MediaRecorder === 'undefined' ? null : ['webm', 'mp4'].find((x) => MediaRecorder.isTypeSupported('video/' + x));
+  if (!ext) return say('This browser can’t record. You can still save pictures and download clips.');
+  const canvas = el('canvas', { width: w, height: h }), ctx = canvas.getContext('2d');
+  const draw = () => { const s = shown(); if (size(s)[0]) try { ctx.drawImage(s, 0, 0, w, h); } catch (e) {} };
+  draw();
+  const chunks = [], name = stamp(ext), began = Date.now();
+  try { rec = new MediaRecorder(canvas.captureStream(10), { mimeType: 'video/' + ext }); }
+  catch (e) { return say('This browser can’t record video.'); }
+  const paintTimer = setInterval(draw, 100);
+  const count = () => { const s = Math.floor((Date.now() - began) / 1000); $('recpill').textContent = `Recording ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  const countTimer = setInterval(count, 500), limit = setTimeout(() => rec && rec.stop(), 10 * MIN);
   rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
   rec.onstop = () => {
-    clearInterval(paint); clearTimeout(recStop);
-    download(new Blob(chunks, { type: 'video/webm' }), stamp('webm'));
-    rec = null; $('rec').classList.remove('active'); say('Saved the recording.');
+    clearInterval(paintTimer); clearInterval(countTimer); clearTimeout(limit);
+    rec = null; $('rec').setAttribute('aria-pressed', 'false'); $('recpill').hidden = true;
+    download(new Blob(chunks, { type: 'video/' + ext }), name);
+    say('Recording saved.');
   };
   rec.start();
-  $('rec').classList.add('active'); say('Recording… press ⏺ again to stop.');
-  recStop = setTimeout(() => { if (rec) rec.stop(); }, 10 * 60 * 1000);
+  count(); $('recpill').hidden = false; $('rec').setAttribute('aria-pressed', 'true');
 };
 
 /* ---------- settings ---------- */
-$('which').onchange = guard(async () => {
-  const v = $('which').value; await set(cam.device, { which: v });
-  cams.forEach((c) => { if (c.device === cam.device) c.which = v; });
-  if (!$('live').hidden) goLive();
-  say(v === 'off' ? cam.device + '’s camera is off.' : cam.device + ' now watches with its ' + v + ' camera.');
-});
-$('quality').onchange = guard(async () => {
-  const q = $('quality').value;
-  await set(cam.device, { which: cam.which, quality: q });
-  cams.forEach((c) => { if (c.device === cam.device) c.quality = q; });
-  say('Resolution set to ' + q + '. It takes a few seconds to change on the tablet.');
-});
-$('rename').onclick = guard(async () => {
-  const name = (prompt('New name for ' + cam.device + ' (letters, numbers, - and _)', cam.device) || '').trim();
+function fillSettings() {
+  $('setname').textContent = cam.device; $('newname').value = cam.device;
+  for (const id of ['which', 'quality']) for (const b of $(id).children) b.setAttribute('aria-pressed', String(b.dataset.v === (cam[id] || 'low')));
+}
+const note = (t, bad) => { $('setnote').textContent = t; $('setnote').classList.toggle('bad', !!bad); };
+$('openset').onclick = () => { fillSettings(); note(''); $('settings').showModal(); };
+const change = async (body, done) => {
+  const device = cam.device;
+  try { await set(device, body); await done(device); } catch (e) { note(e.message, true); }
+  if (cam) fillSettings();
+};
+$('which').onclick = (e) => {
+  const v = e.target.dataset.v; if (!v || v === cam.which) return;
+  change({ which: v }, async (device) => {
+    cams.forEach((c) => { if (c.device === device) c.which = v; });
+    note(v === 'off' ? device + '’s camera is off.' : device + ' now watches with its ' + v + ' camera.');
+    const live = mode() === 'live';
+    await refresh(); drawRail();
+    const now = cams.find((c) => c.device === device && c.camera === v);
+    if (live && now && key(now) !== key(cam)) await pickCam(now); else if (live) connect();
+  });
+};
+$('quality').onclick = (e) => {
+  const q = e.target.dataset.v; if (!q || q === cam.quality) return;
+  change({ which: cam.which, quality: q }, async (device) => {
+    cams.forEach((c) => { if (c.device === device) c.quality = q; });
+    note('Resolution set to ' + q + '. It takes a few seconds to change on the tablet.');
+  });
+};
+$('rename').onsubmit = (e) => {
+  e.preventDefault();
+  const name = $('newname').value.trim();
   if (!name || name === cam.device) return;
-  await set(cam.device, { name, which: cam.which });
-  cam = { ...cam, device: name };
-  await start();
-});
+  change({ name, which: cam.which }, async () => {
+    cam = { ...cam, device: name };
+    await start();
+    note('Renamed to ' + name + '.');
+  });
+};
 $('delcam').onclick = guard(async () => {
-  if (!confirm('Delete ' + cam.device + ' and all its footage for good? This can’t be undone. If it’s a real tablet, it will come back as a new one waiting to be allowed.')) return;
-  const r = await fetch('/api/tablet/' + encodeURIComponent(cam.device), { method: 'DELETE' });
-  if (!r.ok) throw new Error((await r.text()) || 'Could not delete that camera.');
-  say(cam.device + ' deleted.');
-  cam = null;
+  const device = cam.device;
+  if (!await ask(`Delete ${device} and all its footage?`, 'Everything it recorded will be gone for good. This can’t be undone. If it’s a real tablet, it will come back as a new one waiting to be allowed.', 'Delete camera')) return;
+  try { await api('/api/tablet/' + encodeURIComponent(device), { method: 'DELETE' }); } catch (e) { return note(e.message, true); }
+  $('settings').close();
+  if (rec) rec.stop();
+  cam = null; enter('none');
   await start();
+  say(device + ' deleted.');
 });
 
-$('login').onsubmit = guard(async (e) => {
-  e.preventDefault();
-  const r = await fetch('/login', { method: 'POST', body: $('password').value });
-  if (!r.ok) return say('That password isn’t right.');
-  $('password').value = ''; say('');
-  await start();
+/* ---------- keyboard ---------- */
+$('openhelp').onclick = () => $('help').showModal();
+// After a mouse click, let go of the button so space means play/pause again, not "press it once more".
+stage.addEventListener('click', (e) => { if (e.detail) e.target.closest('button')?.blur(); });
+document.addEventListener('keydown', (e) => {
+  if ($('app').hidden || document.querySelector('dialog[open]') || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (/input|select|textarea/i.test(e.target.tagName)) return;
+  if (e.key === ' ' && e.target.closest('button')) return;
+  const one = mode() === 'live' || mode() === 'clip', press = (id) => () => { if (one && !$(id).disabled) $(id).click(); };
+  const keys = {
+    ' ': press('play'), arrowleft: press('back'), arrowright: press('fwd'), ',': press('prev'), '.': press('next'),
+    l: () => one && goLive(), m: press('sound'), s: press('snap'), r: press('rec'), f: press('full'),
+    '+': press('zoomin'), '=': press('zoomin'), '-': press('zoomout'), 0: press('zlabel'),
+    a: () => cams.length > 1 && mode() !== 'wall' && openWall(), '?': () => $('help').showModal(),
+    escape: () => stage.classList.contains('full') && !document.fullscreenElement && setFull(false),
+  };
+  const n = Number(e.key);
+  if (n >= 1 && n <= cams.length) { if (mode() === 'wall' || key(cams[n - 1]) !== key(cam)) pickCam(cams[n - 1]); return; }
+  const go = keys[e.key.toLowerCase()];
+  if (go) { e.preventDefault(); go(); }
 });
+
 applyZoom();
 start();
 </script>
