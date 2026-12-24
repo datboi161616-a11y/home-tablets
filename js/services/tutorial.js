@@ -12,7 +12,6 @@
 // true when done by itself, skipIf: fn -> true to leave the beat out, leave: fn.
 import { profile, settings } from '../config.js';
 import { setWelcomeDone } from './welcome-state.js';
-import { markSeen as newThingsSeen } from './whatsnew.js';
 import { householdName } from './family.js';
 import { getPhotos, uploadUrl } from './tablet-photos.js';
 import { mealRecipes, loadWebRecipe, keepWebRecipe, entryOf } from './web-recipes.js';
@@ -364,8 +363,7 @@ export function startTutorial() {
 }
 
 export function stop(markDone) {
-  // (Whoever has just had the tour doesn't need a "new things have arrived" on top of it.)
-  if (markDone) { setWelcomeDone(true); newThingsSeen(); }
+  if (markDone) setWelcomeDone(true);
   if (tom()) stopTest();
   script = null;
   clearInterval(tick);

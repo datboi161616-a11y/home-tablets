@@ -372,7 +372,7 @@ export function mount(el) {
   const root = $('[data-home]');
 
   // ---- Left alone, only the photo and the time are left; a touch brings the rest back ----
-  // (A word from the screen itself, "New things have arrived", waits with the buttons.)
+  // (A word from the screen itself, "No Wi-Fi", waits with the buttons.)
   const noticeBar = () => document.querySelector('#screen > [data-notice]');
   rest = restful(root, {
     after: hideAfter,
