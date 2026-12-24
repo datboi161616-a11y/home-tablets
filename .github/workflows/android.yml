@@ -163,9 +163,9 @@ jobs:
           curl -sf -D part.txt -H "Range: bytes=1000-1999" "http://127.0.0.1:8080/api/photo/$VIDEO_ID?k=ci-test-key" -o part.bin
           grep -q "206 Partial Content" part.txt
           tail -c +1001 clip.mp4 | head -c 1000 | cmp - part.bin
-          SUM=$(tail -c +1001 clip.mp4 | head -c 1000 | python3 -c "import sys; print(sum(sys.stdin.buffer.read()))")
-          node tools/sim/device-eval.mjs "(async () => { const u = '/home-tablets/__tablet/photos/$VIDEO_ID'; const r = await fetch(u, { headers: { Range: 'bytes=1000-1999' } }); const b = new Uint8Array(await r.arrayBuffer()); const v = document.createElement('video'); v.muted = true; v.src = u; const plays = await new Promise((d) => { v.onloadeddata = () => d('yes ' + v.videoWidth + 'x' + v.videoHeight + ' ' + v.duration.toFixed(1) + 's'); v.onerror = () => d('no: ' + (v.error && v.error.message)); setTimeout(() => d('no answer'), 15000); v.load(); }); return 'part ' + r.status + ' ' + b.length + ' ' + b.reduce((a, x) => a + x, 0) + ' plays ' + plays; })()" | tee video-page.txt
-          grep -q "part 206 1000 $SUM " video-page.txt
+          REST=$(tail -c +1001 clip.mp4 | python3 -c "import sys; b = sys.stdin.buffer.read(); print(len(b), sum(b))")
+          node tools/sim/device-eval.mjs "(async () => { const u = '/home-tablets/__tablet/photos/$VIDEO_ID'; const r = await fetch(u, { headers: { Range: 'bytes=1000-' } }); const b = new Uint8Array(await r.arrayBuffer()); const v = document.createElement('video'); v.muted = true; v.src = u; const plays = await new Promise((d) => { v.onloadeddata = () => d('yes ' + v.videoWidth + 'x' + v.videoHeight + ' ' + v.duration.toFixed(1) + 's'); v.onerror = () => d('no: ' + (v.error && v.error.message)); setTimeout(() => d('no answer'), 15000); v.load(); }); return 'part ' + r.status + ' ' + b.length + ' ' + b.reduce((a, x) => a + x, 0) + ' plays ' + plays; })()" | tee video-page.txt
+          grep -q "part 206 $REST plays yes" video-page.txt
           adb shell am start -n com.hometablets.launcher/.MainActivity --es screen photos
           sleep 15
           adb exec-out screencap -p > shot-photos.png

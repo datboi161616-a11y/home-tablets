@@ -349,13 +349,13 @@ public class MainActivity extends Activity {
                 try {
                     String type = photos.contentType(mediaId);
                     // A video is asked for in parts: a phone keeps the index of its videos at the
-                    // very end. The answer says which part it is; the WebView itself then skips to
-                    // it in the stream, so the stream must be the whole file, from the start.
+                    // very end. The WebView itself skips to where the part starts, so the stream must be
+                    // the whole file; it then sends all the rest, so that is what the answer says.
                     long[] part = f == null || !type.startsWith("video/") ? null : PhotoServer.range(req.getRequestHeaders().get("Range"), f.length());
                     if (part != null) {
                         java.util.Map<String, String> h = new java.util.HashMap<>();
                         h.put("Accept-Ranges", "bytes");
-                        h.put("Content-Range", "bytes " + part[0] + "-" + part[1] + "/" + f.length());
+                        h.put("Content-Range", "bytes " + part[0] + "-" + (f.length() - 1) + "/" + f.length());
                         return new WebResourceResponse(type, null, 206, "Partial Content", h, new java.io.FileInputStream(f));
                     }
                     if (f != null) return new WebResourceResponse(type, null, new java.io.FileInputStream(f));
