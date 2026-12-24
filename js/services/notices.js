@@ -69,17 +69,35 @@ function render() {
   makeRoom();
 }
 
+// Where it sits: the bottom-left corner, unless one of the screen's own buttons is there (the
+// Menu's bottom row, say) and the bottom-right corner is free: then there. (Not along the top:
+// that is where a screen's title is.) Home keeps the bottom-left corner free for it (screens/home.js).
+const SPOTS = [
+  { left: '24px', right: 'auto', top: 'auto', bottom: '24px' },
+  { left: 'auto', right: '24px', top: 'auto', bottom: '24px' },
+];
+function onAButton() {
+  const r = bar.getBoundingClientRect();
+  const els = bar.parentNode.querySelectorAll('button,a[href],input,select,textarea,[data-tap],[role="button"]');
+  for (let i = 0; i < els.length; i++) {
+    const b = els[i].getBoundingClientRect();
+    if (els[i] === bar || !b.width || !b.height || els[i].hasAttribute('data-timer-chip')) continue;
+    if (b.left < r.right - 4 && b.right > r.left + 4 && b.top < r.bottom - 4 && b.bottom > r.top + 4) return true;
+  }
+  return false;
+}
 // The timer chip sometimes sits in this corner too (it moves away from buttons): go above it.
 // Tom's deck has its clock and a row of buttons along the bottom: there it sits at the top
 // (clear of the corner that is held for the hidden menu, and of the title of its At a glance page).
 function makeRoom() {
   if (!bar || bar.style.display === 'none') return;
   bar.style.zIndex = document.querySelector('#screen [data-kb]') ? '6' : '50'; // under the keys while somebody types
-  const deck = !!document.querySelector('#screen .fd-dock');
-  bar.style.top = deck ? '24px' : '';
-  bar.style.left = deck ? '240px' : '24px';
-  bar.style.bottom = deck ? 'auto' : '24px';
-  if (deck) return;
+  if (document.querySelector('#screen .fd-dock')) { Object.assign(bar.style, { left: '240px', right: 'auto', top: '24px', bottom: 'auto' }); return; }
+  Object.assign(bar.style, SPOTS[0]);
+  if (route !== 'home' && bar.isConnected && onAButton()) {
+    Object.assign(bar.style, SPOTS[1]);
+    if (onAButton()) Object.assign(bar.style, SPOTS[0]); // (both taken: the usual corner)
+  }
   const chip = document.querySelector('[data-timer-chip]');
   if (!chip || chip.style.display === 'none') return;
   const a = bar.getBoundingClientRect();

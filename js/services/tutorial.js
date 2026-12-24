@@ -138,8 +138,8 @@ const KITCHEN = [
     say: () => ({ eye: 'Dinner is decided', title: `It’s on for ${late() ? 'tomorrow' : 'tonight'}`, line: 'It walks you through every step, times it, and sends the shopping list to your phone.' }) },
   { route: /^forecast/, go: 'forecast', next: 'Handy', skipIf: () => !outside && (outsideFailed || !connected()),
     say: () => {
-      // (The headline is one row: the advice's first sentence goes there, the rest starts the line.)
-      const a = outside && advice(outside.f), cut = a ? a.indexOf('. ') : -1;
+      // (The headline is one row: the advice's last sentence starts the line below instead.)
+      const a = outside && advice(outside.f), cut = a ? a.lastIndexOf('. ') : -1;
       return { eye: outside && outside.place ? `${esc(outside.place)}, right now` : 'Before you head out',
         title: a ? esc(cut < 0 ? a : a.slice(0, cut + 1)) : 'Do I need a jacket?', line: `${cut < 0 ? '' : `${esc(a.slice(cut + 2))} `}${outside && outside.f.temp != null ? `${deg(outside.f.temp)} out there. ` : ''}Just look over on your way to the door.` };
     } },
@@ -179,7 +179,7 @@ const TOM = [
       return { eye: 'Somewhere on Earth, a rocket is ready', title: live ? `Liftoff in ${esc(count)}` : 'The next launch, to the second', line: live ? `${esc(calm(name))}. The clock runs all the way to zero.` : 'A real countdown to every launch.' };
     } },
   { route: /^deepimage/, go: 'deepimage', next: 'One more thing',
-    say: () => ({ eye: 'From NASA, new every day', title: (textOf('[data-title]').length <= 38 && esc(textOf('[data-title]'))) || 'Today’s picture of the universe', line: 'There’s a different one waiting every morning.' }) },
+    say: () => ({ eye: 'From NASA, new every day', title: (textOf('[data-title]').length <= 34 && esc(textOf('[data-title]'))) || 'Today’s picture of the universe', line: 'There’s a different one waiting every morning.' }) },
   { route: /^alert/, go: () => { startTest(); return 'alert'; }, next: 'Stand down',
     say: () => ({ eye: 'A drill', title: 'And when it’s worth running outside', line: 'The space station overhead, a rare plane, the northern lights: the whole deck goes red and tells you where to look.' }) },
   { route: /^bridge/, go: 'bridge', next: 'Take the deck', last: true,
@@ -219,7 +219,7 @@ function styles() {
   .tu-eye{font-size:18px;font-weight:600;letter-spacing:${t ? '3px' : '.5px'};${t ? 'text-transform:uppercase;' : ''}color:${hot}}
   .tu-title{font:500 38px/1.12 ${head};margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .tu-line{font-size:21px;line-height:1.35;margin-top:7px;color:rgba(255,255,255,.88)}
-  .tu-page{position:absolute;left:120px;bottom:262px;width:980px}
+  .tu-page{position:absolute;left:120px;top:210px;width:980px;max-height:328px;display:flex;flex-direction:column;justify-content:flex-end}
   .tu-huge{font:${t ? 500 : 300} 84px/1.04 ${head};letter-spacing:-1px}
   .tu-page .tu-line{font-size:27px;margin-top:24px;max-width:820px}
   .tu-ask{position:absolute;left:64px;top:94px}
@@ -252,7 +252,7 @@ function styles() {
   @media (prefers-reduced-motion:reduce){.tu-swipe i{animation:none}}`;
 }
 
-let drawnBody = '', drawnWords = '', drawnActs = '';
+let drawnBody = '', drawnWords = '', drawnActs = '', drawnIdx = -1;
 // The screens themselves are put away and rebuilt as the tour goes: this rule outlives them.
 function shrink(on) {
   const screen = document.getElementById('screen');
@@ -286,6 +286,7 @@ const part = (s) => root.querySelector(`[data-tu-${s}]`);
 // the tablet redraw the whole screen, for nothing.
 function draw(step) {
   shrink(!step.stage);
+  if (drawnIdx !== idx) { drawnIdx = idx; movedAt = Date.now(); } // (a tap counts again 0.7 s after the step is up)
   const key = `${idx}|${step.stage ? 'stage' : 'words'}`;
   if (step.stage) {
     const html = step.stage();
@@ -379,6 +380,7 @@ export function startTutorial() {
   script = tom() ? TOM : KITCHEN;
   if (!connected()) script = [WIFI_FIRST].concat(script);
   idx = 0;
+  drawnIdx = -1;
   goneFor = -1;
  
   made = {};
