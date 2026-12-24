@@ -92,6 +92,19 @@ jobs:
           done
           echo "::notice::Site not redeployed for this commit (Android-only change?); testing the current site."
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Test videos (one that plays, two the screen can't)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          SRC="-loglevel error -f lavfi -i testsrc=size"
+          ffmpeg $SRC=1280x720:rate=30 -t 6 -c:v libx264 -pix_fmt yuv420p clip.mp4
+          ffmpeg $SRC=640x360:rate=30 -t 1 -c:v libx265 -pix_fmt yuv420p -tag:v hvc1 clip-hevc.mp4
+          ffmpeg $SRC=3840x2160:rate=5 -t 1 -c:v libx264 -preset ultrafast -pix_fmt yuv420p clip-4k.mp4
+          ls -l clip*.mp4
+
       - name: Write test script
         run: |
           cat > test.sh <<'EOF'
@@ -138,6 +151,21 @@ jobs:
           ls -l photo-full.bin photo-small.jpg
           [ "$(head -c 3 photo-small.jpg | od -An -tx1 | tr -d ' \n')" = "ffd8ff" ]
           [ "$(stat -c %s photo-small.jpg)" -lt "$(stat -c %s photo-full.bin)" ]
+          # A video from a phone, its index at the very end as phones leave it: taken in, and
+          # handed out in parts, both to phones and to the screen's own page (or it can't play).
+          curl -sf -X POST --data-binary @clip.mp4 -H "Content-Type: video/mp4" "http://127.0.0.1:8080/api/upload?k=ci-test-key&name=CI%20video" | tee video.json
+          grep -q '"ok":true' video.json
+          for bad in clip-hevc.mp4 clip-4k.mp4 shot-family.png; do
+            curl -s -X POST --data-binary @$bad -H "Content-Type: video/mp4" "http://127.0.0.1:8080/api/upload?k=ci-test-key" | tee bad.json
+            grep -q '"ok":false' bad.json
+          done
+          VIDEO_ID=$(python3 -c "import json; print(json.load(open('video.json'))['id'])")
+          curl -sf -D part.txt -H "Range: bytes=1000-1999" "http://127.0.0.1:8080/api/photo/$VIDEO_ID?k=ci-test-key" -o part.bin
+          grep -q "206 Partial Content" part.txt
+          tail -c +1001 clip.mp4 | head -c 1000 | cmp - part.bin
+          SUM=$(tail -c +1001 clip.mp4 | head -c 1000 | python3 -c "import sys; print(sum(sys.stdin.buffer.read()))")
+          node tools/sim/device-eval.mjs "(async () => { const u = '/home-tablets/__tablet/photos/$VIDEO_ID'; const r = await fetch(u, { headers: { Range: 'bytes=1000-1999' } }); const b = new Uint8Array(await r.arrayBuffer()); const v = document.createElement('video'); v.muted = true; v.src = u; const plays = await new Promise((d) => { v.onloadeddata = () => d('yes ' + v.videoWidth + 'x' + v.videoHeight + ' ' + v.duration.toFixed(1) + 's'); v.onerror = () => d('no: ' + (v.error && v.error.message)); setTimeout(() => d('no answer'), 15000); v.load(); }); return 'part ' + r.status + ' ' + b.length + ' ' + b.reduce((a, x) => a + x, 0) + ' plays ' + plays; })()" | tee video-page.txt
+          grep -q "part 206 1000 $SUM " video-page.txt
           adb shell am start -n com.hometablets.launcher/.MainActivity --es screen photos
           sleep 15
           adb exec-out screencap -p > shot-photos.png
@@ -300,6 +328,8 @@ jobs:
             webview-version.txt
             upload.json
             photos.json
+            video.json
+            video-page.txt
             calcheck.json
             settings-saved.json
             note.json

@@ -1,6 +1,8 @@
 package com.hometablets.launcher;
 
 import android.content.Context;
+import android.media.MediaExtractor;
+import android.media.MediaFormat;
 import android.util.Base64;
 
 import org.json.JSONArray;
@@ -23,7 +25,9 @@ import java.util.Arrays;
 final class PhotoStore {
     static final int MAX_ITEMS = 500;
     static final long MAX_PHOTO_BYTES = 15L * 1024 * 1024;
-    static final long MAX_VIDEO_BYTES = 60L * 1024 * 1024; // short family clips
+    static final long MAX_VIDEO_BYTES = 60L * 1024 * 1024; // short family clips (from this screen's own camera)
+    static final long MAX_SENT_VIDEO_BYTES = 300L * 1024 * 1024; // from a phone: about 3 minutes at 1080p
+    private static final long KEEP_FREE_BYTES = 1024L * 1024 * 1024; // Android itself needs room to work
 
     private final File dir;
 
@@ -31,6 +35,9 @@ final class PhotoStore {
         dir = new File(c.getFilesDir(), "photos");
         //noinspection ResultOfMethodCallIgnored
         dir.mkdirs();
+        // What is left of uploads that never finished (the app was closed half-way).
+        File[] cut = dir.listFiles((d, n) -> n.endsWith(".part"));
+        if (cut != null) for (File f : cut) if (System.currentTimeMillis() - f.lastModified() > 24 * 3600 * 1000L) f.delete();
     }
 
     /** Newest first: each item's meta plus id. */
@@ -61,9 +68,10 @@ final class PhotoStore {
         return n == null ? 0 : n.length;
     }
 
-    /** Photo upload from a phone (streamed, exact length). Returns the new id. */
-    String save(InputStream in, long length, String name, String caption) throws Exception {
-        if (length <= 0 || length > MAX_PHOTO_BYTES) throw new Exception("Photo too large");
+    /** Photo or video upload from a phone (streamed, exact length). Returns the new id. */
+    String save(InputStream in, long length, boolean video, String name, String caption) throws Exception {
+        if (length <= 0 || length > (video ? MAX_SENT_VIDEO_BYTES : MAX_PHOTO_BYTES)) throw new Exception((video ? "Video" : "Photo") + " too large");
+        if (dir.getUsableSpace() - length < KEEP_FREE_BYTES) throw new Exception("No room left");
         if (count() >= MAX_ITEMS) throw new Exception("Album is full (" + MAX_ITEMS + " items). Delete some first.");
         String id = newId();
         File tmp = new File(dir, id + ".part");
@@ -76,9 +84,12 @@ final class PhotoStore {
                 out.write(buf, 0, n);
                 left -= n;
             }
-        }
-        if (!looksLikeImage(tmp)) { tmp.delete(); throw new Exception("Not a photo"); }
-        commit(id, tmp, "jpg", false, name, caption);
+        } catch (Exception e) { tmp.delete(); throw e; }
+        try {
+            if (video) checkVideo(tmp);
+            else if (!looksLikeImage(tmp)) throw new Exception("Not a photo");
+        } catch (Exception e) { tmp.delete(); throw e; }
+        commit(id, tmp, video ? guessVideoExt(start(tmp)) : "jpg", video, name, caption);
         return id;
     }
 
@@ -154,12 +165,32 @@ final class PhotoStore {
         }
     }
 
-    private static boolean looksLikeImage(File f) {
+    private static boolean looksLikeImage(File f) { return looksLikeImage(start(f)); }
+
+    /** The first 12 bytes, or none when the file is shorter. */
+    private static byte[] start(File f) {
         byte[] b = new byte[12];
         try (InputStream in = new java.io.FileInputStream(f)) {
-            if (in.read(b) < 12) return false;
-        } catch (Exception e) { return false; }
-        return looksLikeImage(b);
+            if (in.read(b) == 12) return b;
+        } catch (Exception ignored) { }
+        return new byte[0];
+    }
+
+    /** Only what this screen's browser can really play: refused here, the phone can say why. */
+    private static void checkVideo(File f) throws Exception {
+        MediaExtractor x = new MediaExtractor();
+        try {
+            try { x.setDataSource(f.getPath()); } catch (java.io.IOException e) { throw new Exception("Not a video"); }
+            for (int i = 0; i < x.getTrackCount(); i++) {
+                MediaFormat t = x.getTrackFormat(i);
+                String mime = t.getString(MediaFormat.KEY_MIME);
+                if (mime == null || !mime.startsWith("video/")) continue;
+                if (!mime.equals("video/avc") && !mime.equals("video/x-vnd.on2.vp8") && !mime.equals("video/x-vnd.on2.vp9")) throw new Exception("Video format");
+                if (Math.max(t.getInteger(MediaFormat.KEY_WIDTH), t.getInteger(MediaFormat.KEY_HEIGHT)) > 1920) throw new Exception("Video is 4K");
+                return;
+            }
+            throw new Exception("Not a video");
+        } finally { x.release(); }
     }
 
     /** JPEG, PNG, WebP or GIF magic bytes. */
