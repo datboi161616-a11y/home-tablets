@@ -9,7 +9,7 @@
 //   photos  real space photographs, full screen, changing slowly with a cross-fade
 //           (NASA's picture of the day, the days the Space image page has kept, and the
 //           built-in famous pictures from NASA's Image Library)
-//   moon    tonight's Moon, painted, at its real phase
+//   moon    tonight's Moon at its real phase, from NASA's pictures of it
 //   orbits  the planets where they really are around the Sun today
 // With no photograph to show (no internet, none kept) the Moon stands in.
 //
@@ -24,7 +24,8 @@ import { nextVisiblePass, getCrew, orbitStatus, brightnessWords } from '../servi
 import { getBoard } from '../services/departures.js';
 import { checkAlerts, wasSeen, markSeen, heightWords } from '../services/skyalert.js';
 import { getSpaceImage, fallbackImage, SPACE_IMAGES } from '../services/space.js';
-import { moonPhase, nextMoonPhase, planetEcliptic, sunEcliptic } from '../services/astro.js';
+import { moonPhase, nextMoonPhase } from '../services/astro.js';
+import { moonScene, orbitsScene, warmScenes } from '../services/scenes.js';
 import { display, clockTime, clockAmPm, timeText } from '../services/display.js';
 import { tutorialRunning } from '../services/tutorial.js';
 import { restful, esc } from './ui.js';
@@ -62,8 +63,6 @@ const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } ca
 const offline = () => navigator.onLine === false;
 const dayKey = (d = new Date()) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 const fmtTime = (t) => timeText(new Date(t));
-// The same "random" numbers every time, so the stars are where they were yesterday.
-const rnd = (i, salt) => { const x = Math.sin(i * 127.1 + salt * 311.7) * 43758.5453; return x - Math.floor(x); };
 
 /** "JUST NOW", "12 MIN AGO", "3 HR AGO", "2 DAYS AGO" */
 function ago(at) {
@@ -171,134 +170,6 @@ async function keep(url) {
     // Refused (this host doesn't share its pictures with pages): don't ask again for a week.
     if (!offline()) { no[host] = Date.now(); write(NOCORS_KEY, no); }
   }
-}
-
-// ---------------------------------------------------------------------------------------
-// The painted scenes
-// ---------------------------------------------------------------------------------------
-/** A few stars of varied brightness; six of them breathe slowly. Their own <svg>, so a
- *  twinkle repaints only the stars, not the Moon or the planets drawn over them. */
-function starSky(n, salt) {
-  return `<svg viewBox="0 0 1280 800" width="1280" height="800" style="position:absolute;left:0;top:0" aria-hidden="true">${stars(n, salt)}</svg>`;
-}
-function stars(n, salt) {
-  let out = '';
-  for (let i = 0; i < n; i++) {
-    const x = (rnd(i, salt) * 1280).toFixed(1);
-    const y = (rnd(i, salt + 1) * 800).toFixed(1);
-    const b = rnd(i, salt + 2);
-    const r = (b > 0.93 ? 1.5 : b > 0.7 ? 1 : 0.65).toFixed(2);
-    const a = (0.16 + b * b * 0.7).toFixed(2);
-    const tint = rnd(i, salt + 3) > 0.85 ? '#FFE9CF' : rnd(i, salt + 3) < 0.15 ? '#CFE0FF' : '#FFFFFF';
-    out += `<circle cx="${x}" cy="${y}" r="${r}" fill="${tint}" opacity="${a}"${i < 6 ? ` class="fd-tw" style="animation-delay:-${i * 3}s"` : ''}/>`;
-  }
-  return out;
-}
-
-/** Tonight's Moon: its real phase, softly shaded. south: seen from the southern half of the world. */
-function moonArt(date, south) {
-  const ph = moonPhase(date);
-  const R = 240;
-  const k = ph.fraction;
-  const tx = R * (1 - 2 * k); // where the edge of the shadow crosses the middle (+ = towards the lit limb)
-  // The shadow: the unlit limb, then the edge of the shadow back up. Several, each a little
-  // smaller, so the edge of night on the Moon is soft without any blurring.
-  let shadow = '';
-  for (let j = 0; j < 12; j++) {
-    const t = tx - j * 3.5;
-    if (t <= -R + 1) break;
-    const rx = Math.min(R, Math.abs(t)).toFixed(1);
-    shadow += `<path d="M0 ${-R - 1}A${R + 1} ${R + 1} 0 0 0 0 ${R + 1}A${rx} ${R + 1} 0 0 ${t > 0 ? 0 : 1} 0 ${-R - 1}Z" fill="#030409" opacity=".24"/>`;
-  }
-  // The seas: each one several big, faint, overlapping shapes with no edges, so none of
-  // them reads as a spot. [x, y, rx, ry, darkness, turn] in Moon radii (north up).
-  const seas = [
-    [-0.52, -0.1, 0.36, 0.42, 0.2, 10], [-0.6, 0.12, 0.26, 0.34, 0.16, -15], [-0.44, -0.3, 0.3, 0.24, 0.14, 0], // Ocean of Storms
-    [-0.24, -0.42, 0.3, 0.26, 0.24, -10], [-0.3, -0.36, 0.2, 0.2, 0.14, 0],   // Sea of Showers
-    [0.2, -0.36, 0.19, 0.17, 0.24, 0], [0.3, -0.2, 0.16, 0.12, 0.12, 30],     // Serenity
-    [0.4, -0.08, 0.24, 0.18, 0.24, -20], [0.5, 0.06, 0.2, 0.14, 0.16, 35],    // Tranquillity, Fertility
-    [0.62, 0.14, 0.12, 0.17, 0.18, 0], [0.7, -0.25, 0.1, 0.12, 0.3, 0],       // Fertility, Crises
-    [0.42, 0.27, 0.09, 0.09, 0.2, 0],                                         // Nectar
-    [-0.16, 0.36, 0.24, 0.17, 0.18, 15], [-0.3, 0.24, 0.2, 0.12, 0.12, -20],  // Clouds
-    [-0.47, 0.4, 0.1, 0.1, 0.22, 0],                                          // Moisture
-    [-0.1, -0.68, 0.3, 0.07, 0.07, 6], [0, -0.14, 0.16, 0.1, 0.1, 0],         // Cold, Vapours
-  ];
-  // Bright ground: the southern highlands, and the young craters with their pale splashes.
-  const bright = [[-0.02, 0.62, 0.42, 0.1], [-0.1, 0.72, 0.16, 0.22], [-0.1, 0.72, 0.035, 0.5], [-0.33, -0.1, 0.07, 0.2], [-0.33, -0.1, 0.02, 0.4],
-    [-0.62, -0.13, 0.04, 0.22], [-0.7, -0.4, 0.03, 0.36], [0.2, -0.02, 0.2, 0.06], [0.52, 0.42, 0.2, 0.08]];
-  // A scatter of small craters: a pale rim-light and a faint dark floor each.
-  let craters = '';
-  for (let i = 0; i < 30; i++) {
-    const a = rnd(i, 21) * Math.PI * 2, d = Math.sqrt(rnd(i, 22)) * 0.93;
-    const cx = Math.cos(a) * d * R, cy = Math.sin(a) * d * R + (rnd(i, 25) > 0.5 ? 0.12 * R : 0);
-    const cr = 1.5 + rnd(i, 23) * rnd(i, 27) * 5;
-    if (Math.hypot(cx, cy) > R * 0.95) continue;
-    craters += `<circle cx="${cx.toFixed(0)}" cy="${cy.toFixed(0)}" r="${cr.toFixed(1)}" fill="#2E323C" opacity="${(0.03 + rnd(i, 24) * 0.05).toFixed(2)}"/>`
-      + `<circle cx="${(cx - cr * 0.3).toFixed(1)}" cy="${(cy - cr * 0.3).toFixed(1)}" r="${(cr * 0.75).toFixed(1)}" fill="url(#fd-mr)" opacity="${(0.06 + rnd(i, 26) * 0.1).toFixed(2)}"/>`;
-  }
-  const flip = ph.waxing ? 1 : -1; // (seen from the south the whole disc is turned over, which swaps the sides by itself)
-  const halo = (0.05 + 0.11 * k).toFixed(3);
-  return `<div style="position:absolute;left:560px;top:20px;width:760px;height:760px;background:radial-gradient(circle,rgba(196,208,232,${halo}) 0,rgba(196,208,232,${(halo * 0.45).toFixed(3)}) 38%,rgba(196,208,232,0) 68%)"></div>
-  ${starSky(70, 3)}
-  <svg viewBox="0 0 1280 800" width="1280" height="800" style="position:absolute;left:0;top:0" aria-hidden="true">
-    <defs>
-      <radialGradient id="fd-mb" cx="46%" cy="42%" r="62%"><stop offset="0" stop-color="#E9E7E1"/><stop offset=".7" stop-color="#D9D6CF"/><stop offset="1" stop-color="#BFBCB5"/></radialGradient>
-      <radialGradient id="fd-ms"><stop offset="0" stop-color="#4A4F5A" stop-opacity="1"/><stop offset=".4" stop-color="#4A4F5A" stop-opacity=".8"/><stop offset=".75" stop-color="#4A4F5A" stop-opacity=".3"/><stop offset="1" stop-color="#4A4F5A" stop-opacity="0"/></radialGradient>
-      <radialGradient id="fd-mr"><stop offset="0" stop-color="#FFFFFF" stop-opacity="1"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient>
-      <radialGradient id="fd-ml"><stop offset=".8" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".24"/></radialGradient>
-      <clipPath id="fd-mc"><circle r="${R}"/></clipPath>
-    </defs>
-    <g transform="translate(940 400) rotate(${south ? 180 : -8})">
-      <circle r="${R}" fill="url(#fd-mb)"/>
-      <g clip-path="url(#fd-mc)">
-        ${seas.map((s) => `<ellipse cx="${(s[0] * R).toFixed(0)}" cy="${(s[1] * R).toFixed(0)}" rx="${(s[2] * R * 1.25).toFixed(0)}" ry="${(s[3] * R * 1.25).toFixed(0)}" fill="url(#fd-ms)" opacity="${(s[4] * 1.5).toFixed(2)}" transform="rotate(${s[5]} ${(s[0] * R).toFixed(0)} ${(s[1] * R).toFixed(0)})"/>`).join('')}
-        ${bright.map((s) => `<circle cx="${(s[0] * R).toFixed(0)}" cy="${(s[1] * R).toFixed(0)}" r="${(s[2] * R).toFixed(0)}" fill="url(#fd-mr)" opacity="${s[3]}"/>`).join('')}
-        ${craters}
-        <circle r="${R}" fill="url(#fd-ml)"/>
-      </g>
-      <g transform="scale(${flip} 1)">${shadow}</g>
-    </g>
-  </svg>`;
-}
-
-/** The planets where they are around the Sun today (their real directions; the spacing is evened out). */
-function orbitsArt(date) {
-  const RAD = Math.PI / 180;
-  const sun = sunEcliptic(date);
-  const eLon = sun.lon + 180;
-  const ex = sun.au * Math.cos(eLon * RAD), ey = sun.au * Math.sin(eLon * RAD);
-  const lonOf = (name) => {
-    if (name === 'earth') return eLon;
-    const p = planetEcliptic(name, date);
-    const d = p.au * Math.cos(p.lat * RAD);
-    return Math.atan2(ey + d * Math.sin(p.lon * RAD), ex + d * Math.cos(p.lon * RAD)) / RAD;
-  };
-  // [name, orbit on screen (px), size (px), light, mid, label]
-  const P = [['mercury', 74, 3.2, '#C9C3BA', '#8D877F', 'Mercury'], ['venus', 118, 5.4, '#F1E6C8', '#C2B086', 'Venus'],
-    ['earth', 168, 5.8, '#A9C6EA', '#557DB0', 'Earth'], ['mars', 224, 4.2, '#E2A283', '#A65B3D', 'Mars'],
-    ['jupiter', 330, 13, '#EBDCC2', '#B89B78', 'Jupiter'], ['saturn', 440, 10.5, '#EFE2BF', '#BFA878', 'Saturn']];
-  const CX = 770, CY = 388, TILT = 0.4;
-  let defs = '', rings = '', bodies = '', names = '';
-  P.forEach(([name, r, size, light, mid, label], i) => {
-    const lon = lonOf(name) * RAD;
-    const x = CX + r * Math.cos(lon), y = CY - r * TILT * Math.sin(lon);
-    // Lit from the Sun's side.
-    const dx = CX - x, dy = CY - y, len = Math.hypot(dx, dy) || 1;
-    defs += `<radialGradient id="fd-p${i}" cx="${(50 + 34 * (dx / len)).toFixed(0)}%" cy="${(50 + 34 * (dy / len)).toFixed(0)}%" r="78%"><stop offset="0" stop-color="${light}"/><stop offset=".5" stop-color="${mid}"/><stop offset="1" stop-color="#0B0C11"/></radialGradient>`;
-    rings += `<ellipse cx="${CX}" cy="${CY}" rx="${r}" ry="${(r * TILT).toFixed(1)}" fill="none" stroke="#FFFFFF" stroke-opacity="${(0.2 - i * 0.012).toFixed(3)}" stroke-width="1"/>`;
-    if (name === 'saturn') bodies += `<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="${size * 2.1}" ry="${size * 0.55}" fill="none" stroke="#D9CBA4" stroke-opacity=".6" stroke-width="2.2" transform="rotate(-14 ${x.toFixed(1)} ${y.toFixed(1)})"/>`;
-    bodies += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${size}" fill="url(#fd-p${i})"/>`;
-    names += `<text x="${(x + size + 12).toFixed(0)}" y="${(y + 5).toFixed(0)}">${label}</text>`;
-  });
-  return `<div style="position:absolute;left:${CX - 210}px;top:${CY - 210}px;width:420px;height:420px;background:radial-gradient(circle,rgba(255,214,150,.2) 0,rgba(255,196,120,.07) 30%,rgba(255,196,120,0) 62%)"></div>
-  ${starSky(80, 11)}
-  <svg viewBox="0 0 1280 800" width="1280" height="800" style="position:absolute;left:0;top:0" aria-hidden="true">
-    <defs>${defs}<radialGradient id="fd-sun"><stop offset="0" stop-color="#FFFDF4"/><stop offset=".55" stop-color="#FFE9B8"/><stop offset="1" stop-color="#FFC978" stop-opacity="0"/></radialGradient></defs>
-    ${rings}
-    <circle cx="${CX}" cy="${CY}" r="17" fill="url(#fd-sun)"/>
-    ${bodies}
-    <g class="x-chrome" fill="#FFFFFF" fill-opacity=".62" font-family="Inter,sans-serif" font-size="15" letter-spacing="1.5">${names}</g>
-  </svg>`;
 }
 
 // Thin line pictures for the dock.
@@ -796,9 +667,8 @@ ${fmtAlt(c)}${trend(c) ? ' ' + trend(c) : ''} · ${fmtMiles(c.dst)} ${compassSho
   function paint(what) {
     painted.dataset.art = what || '';
     if (!what) { painted.innerHTML = ''; drawQuiet(); return; }
-    try {
-      painted.innerHTML = what === 'orbits' ? orbitsArt(new Date()) : moonArt(new Date(), !!loc && loc.lat < 0);
-    } catch (e) { console.warn('scene', e); painted.innerHTML = ''; }
+    (what === 'orbits' ? orbitsScene(painted, new Date()) : moonScene(painted, new Date(), !!loc && loc.lat < 0))
+      .catch((e) => console.warn('scene', e));
     drawQuiet();
   }
 
@@ -949,6 +819,7 @@ ${fmtAlt(c)}${trend(c) ? ' ' + trend(c) : ''} · ${fmtMiles(c.dst)} ${compassSho
     setScene(to);
   });
   setScene(scene);
+  later(warmScenes, 8000);
 
   triviaBadge();
   (async () => {
