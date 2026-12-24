@@ -665,7 +665,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 /* ---------- every camera at once ---------- */
-const AT_ONCE = 4; // a browser allows about six connections to one server; leave room for the rest
+const AT_ONCE = 5; // a browser allows about six connections to one server; keep one spare for the page's own requests
 function openWall() {
   if (rec) rec.stop();
   if (stage.classList.contains('full')) toggleFull();
