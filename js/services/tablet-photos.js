@@ -39,6 +39,7 @@ export function getPhotos() {
       id: p.id,
       src: base + p.id,
       video: !!p.video,
+      pic: p.video ? (p.still ? `${base}${p.id}/still` : '') : base + p.id, // what a tile shows ('' = nothing to show)
       name: p.name,
       added: p.added,
       caption: p.caption || '',

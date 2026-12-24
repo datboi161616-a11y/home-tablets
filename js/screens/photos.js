@@ -343,8 +343,8 @@ export function mount(el, { args = [] } = {}) {
       if (!face || !p) return;
       if (!r.week) face.classList.add('quiet');
       if (!p.src) { if (p.art) face.style.background = p.art; return; }
-      if (p.video) return;
-      thumbnail(p.src, { w: 96, h: 96 }).then((url) => { if (url && face.isConnected) face.style.backgroundImage = `url(${url})`; });
+      if (!p.pic) return;
+      thumbnail(p.pic, { w: 96, h: 96 }).then((url) => { if (url && face.isConnected) face.style.backgroundImage = `url(${url})`; });
     });
   }
 
@@ -358,7 +358,7 @@ export function mount(el, { args = [] } = {}) {
         if (url === null || !b.isConnected) return; // swiped past before its turn: tried again when it's back
         b.__done = true;
         if (url) b.firstElementChild.style.backgroundImage = `url(${url})`;
-        else b.insertAdjacentHTML('beforeend', '<span class="ga-broken">This one won’t open</span>');
+        else if (!b.__video) b.insertAdjacentHTML('beforeend', '<span class="ga-broken">This one won’t open</span>');
       });
   }
 
@@ -378,9 +378,11 @@ export function mount(el, { args = [] } = {}) {
       <span class="ga-tick">✓</span>`;
     const img = b.firstElementChild;
     if (!p.src) img.style.background = p.art || '#2A3038';
-    else if (p.video) img.style.background = '#2A3038';
+    else if (!p.pic) img.style.background = '#2A3038';
     else {
-      b.__src = p.src;
+      if (p.video) img.style.backgroundColor = '#2A3038';
+      b.__video = p.video;
+      b.__src = p.pic;
       b.__w = big ? 432 : shape === 'tall' ? 216 : 252;
       b.__h = shape === 'hero' ? 492 : shape === 'wide' ? 240 : shape === 'tall' ? 506 : 288;
       if (io) io.observe(b); else { b.__seen = true; loadThumb(b); }

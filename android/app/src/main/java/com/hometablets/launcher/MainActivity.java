@@ -345,9 +345,10 @@ public class MainActivity extends Activity {
                 int at = path == null ? -1 : path.indexOf(PHOTO_PATH);
                 if (at < 0) return null;
                 String mediaId = path.substring(at + PHOTO_PATH.length());
-                java.io.File f = photos.file(mediaId);
+                boolean still = mediaId.endsWith("/still"); // a video's picture, for its tile
+                java.io.File f = still ? photos.still(mediaId.substring(0, mediaId.length() - 6)) : photos.file(mediaId);
                 try {
-                    String type = photos.contentType(mediaId);
+                    String type = still ? "image/jpeg" : photos.contentType(mediaId);
                     // A video is asked for in parts: a phone keeps the index of its videos at the
                     // very end. The WebView itself skips to where the part starts, so the stream must be
                     // the whole file; it then sends all the rest, so that is what the answer says.

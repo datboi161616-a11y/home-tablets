@@ -168,6 +168,10 @@ final class PhotoServer {
                 int w = 0;
                 try { w = Integer.parseInt(uri.getQueryParameter("w")); } catch (Exception e) { /* the picture itself */ }
                 byte[] small = f != null && w >= 64 && w <= 1024 && type.startsWith("image/") ? smaller(f, w) : null;
+                if (w > 0 && type.startsWith("video/")) { // its picture, never the whole clip
+                    f = store.still(id);
+                    type = "image/jpeg";
+                }
                 if (f == null) send(out, 404, "text/plain", "Not found".getBytes());
                 else if (small != null) send(out, 200, "image/jpeg", small);
                 else sendFile(out, f, type, headers.get("range"));

@@ -101,6 +101,7 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
           SRC="-loglevel error -f lavfi -i testsrc=size"
           ffmpeg $SRC=1280x720:rate=30 -t 6 -c:v libx264 -pix_fmt yuv420p clip.mp4
+          ffmpeg -loglevel error -display_rotation 90 -i clip.mp4 -c copy clip-tall.mp4  # filmed upright, the way phones store it
           ffmpeg $SRC=640x360:rate=30 -t 1 -c:v libx265 -pix_fmt yuv420p -tag:v hvc1 clip-hevc.mp4
           ffmpeg $SRC=3840x2160:rate=5 -t 1 -c:v libx264 -preset ultrafast -pix_fmt yuv420p clip-4k.mp4
           ls -l clip*.mp4
@@ -166,6 +167,13 @@ jobs:
           REST=$(tail -c +1001 clip.mp4 | python3 -c "import sys; b = sys.stdin.buffer.read(); print(len(b), sum(b))")
           node tools/sim/device-eval.mjs "(async () => { const u = '/home-tablets/__tablet/photos/$VIDEO_ID'; const r = await fetch(u, { headers: { Range: 'bytes=1000-' } }); const b = new Uint8Array(await r.arrayBuffer()); const v = document.createElement('video'); v.muted = true; v.src = u; const plays = await new Promise((d) => { v.onloadeddata = () => d('yes ' + v.videoWidth + 'x' + v.videoHeight + ' ' + v.duration.toFixed(1) + 's'); v.onerror = () => d('no: ' + (v.error && v.error.message)); setTimeout(() => d('no answer'), 15000); v.load(); }); return 'part ' + r.status + ' ' + b.length + ' ' + b.reduce((a, x) => a + x, 0) + ' plays ' + plays; })()" | tee video-page.txt
           grep -q "part 206 $REST plays yes" video-page.txt
+          # Its picture for the album: a JPEG, for phones and for the screen, the right way up.
+          curl -sf "http://127.0.0.1:8080/api/photo/$VIDEO_ID?k=ci-test-key&w=320" -o still.jpg
+          [ "$(head -c 3 still.jpg | od -An -tx1 | tr -d ' \n')" = "ffd8ff" ]
+          curl -sf -X POST --data-binary @clip-tall.mp4 -H "Content-Type: video/mp4" "http://127.0.0.1:8080/api/upload?k=ci-test-key&name=CI%20video" | tee tall.json
+          TALL_ID=$(python3 -c "import json; print(json.load(open('tall.json'))['id'])")
+          node tools/sim/device-eval.mjs "Promise.all(['$VIDEO_ID', '$TALL_ID'].map((id) => new Promise((d) => { const i = new Image(); i.onload = () => d(i.naturalWidth + 'x' + i.naturalHeight); i.onerror = () => d('none'); i.src = '/home-tablets/__tablet/photos/' + id + '/still'; }))).then((a) => a.join(' '))" | tee stills.txt
+          grep -q "640x360 360x640" stills.txt
           adb shell am start -n com.hometablets.launcher/.MainActivity --es screen photos
           sleep 15
           adb exec-out screencap -p > shot-photos.png
@@ -330,6 +338,8 @@ jobs:
             photos.json
             video.json
             video-page.txt
+            still.jpg
+            stills.txt
             calcheck.json
             settings-saved.json
             note.json

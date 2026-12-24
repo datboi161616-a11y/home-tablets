@@ -55,7 +55,9 @@
   .ph { position:relative; height:0; padding-bottom:100%; border-radius:12px; overflow:hidden; background:var(--ph); }
   .ph > .open { position:absolute; top:0; left:0; width:100%; height:100%; border:0; padding:0; margin:0; background:transparent; cursor:pointer; display:block; }
   .ph img { width:100%; height:100%; object-fit:cover; display:block; }
-  .ph .vid { width:100%; height:100%; display:flex; align-items:center; justify-content:center; background:#1D2430; color:#fff; font-weight:600; font-size:16px; }
+  .ph .vid span { position:relative; background:rgba(29,36,48,.72); border-radius:999px; padding:6px 12px; }
+  .ph .vid img { position:absolute; top:0; left:0; }
+  .ph .vid { position:relative; width:100%; height:100%; display:flex; align-items:center; justify-content:center; background:#1D2430; color:#fff; font-weight:600; font-size:16px; }
   .ph .del { position:absolute; top:4px; right:4px; width:44px; height:44px; border-radius:22px; border:0; background:rgba(0,0,0,.6); color:#fff; font-size:20px; cursor:pointer; }
   .ph .who { position:absolute; left:0; right:0; bottom:0; padding:14px 6px 4px; font-size:12px; font-weight:600; color:#fff; background:linear-gradient(transparent, rgba(0,0,0,.65)); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; pointer-events:none; }
   .ph.gone { opacity:.35; }
@@ -800,7 +802,7 @@
     grid.innerHTML = list.map(function (p, i) {
       var l = label(p);
       var inner = p.video
-        ? '<div class="vid">▶ Video</div>' // don't download whole clips just for a thumbnail
+        ? '<div class="vid"><img loading="lazy" decoding="async" alt="" src="' + thumbUrl(p.id) + '" onerror="this.parentNode.removeChild(this)"><span>▶ Video</span></div>'
         : '<img loading="lazy" decoding="async" alt="" src="' + thumbUrl(p.id) + '">';
       return '<div class="ph"><button class="open" data-open="' + i + '" aria-label="Open ' + (p.video ? 'video' : 'photo') + (l ? ': ' + esc(l) : '') + '">' + inner + '</button>' +
         (l ? '<div class="who">' + esc(l) + '</div>' : '') +
@@ -854,7 +856,7 @@
     var p = list[i];
     $('viewer').hidden = false; document.body.classList.add('locked');
     $('vStage').innerHTML = p.video
-      ? '<video controls playsinline preload="metadata" src="' + photoUrl(p.id) + '"></video>'
+      ? '<video controls playsinline preload="metadata" poster="' + thumbUrl(p.id) + '" src="' + photoUrl(p.id) + '"></video>'
       : '<img alt="' + esc(p.caption || 'Photo') + '" src="' + photoUrl(p.id) + '">';
     $('vPos').textContent = (i + 1) + ' of ' + list.length;
     $('vCap').textContent = p.caption || '';

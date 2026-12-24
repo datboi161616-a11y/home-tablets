@@ -180,8 +180,8 @@ export function mount(el, { args = [] } = {}) {
       return `<a class="ad-thumb${fresh[p.id] ? ' new' : ''}" data-i="${i}" href="${to}" style="${bg}" aria-label="See this photo">${p.video ? '<div class="ad-play">▶</div>' : ''}</a>`;
     }).join('');
     items.forEach((p, i) => {
-      if (!p.src || p.video) return;
-      thumbnail(p.src, { w: 96, h: 96 }).then((url) => {
+      if (!p.pic) return;
+      thumbnail(p.pic, { w: 96, h: 96 }).then((url) => {
         const t = el.isConnected && $(`[data-thumbs] [data-i="${i}"]`);
         if (t && url) t.style.backgroundImage = `url(${url})`;
       });
@@ -248,7 +248,7 @@ export function mount(el, { args = [] } = {}) {
     const pic = document.createElement('div');
     pic.className = 'ad-landed in';
     if (url) pic.style.backgroundImage = `url(${url})`;
-    else pic.textContent = job.p.video ? '▶' : '';
+    if (job.p.video) pic.textContent = '▶';
     box.appendChild(pic);
     $('[data-frame-title]').textContent = 'Arriving now';
     const name = String(job.p.name || '').trim();
@@ -268,7 +268,7 @@ export function mount(el, { args = [] } = {}) {
       const f = $('[data-flyer]');
       f.className = 'ad-flyer start';
       f.style.backgroundImage = url ? `url(${url})` : '';
-      f.textContent = url ? '' : (job.p.video ? '▶' : '');
+      f.textContent = job.p.video ? '▶' : '';
       void f.offsetWidth; // start from the phone, then set off
       f.className = 'ad-flyer go';
       clearTimeout(flyTimer);
@@ -279,7 +279,7 @@ export function mount(el, { args = [] } = {}) {
         flyTimer = setTimeout(flyNext, FLY_EVERY - FLY_MS);
       }, FLY_MS);
     };
-    if (job.p.src && !job.p.video) thumbnail(job.p.src, { w: 320, h: 200 }).then(go);
+    if (job.p.pic) thumbnail(job.p.pic, { w: 320, h: 200 }).then(go);
     else go('');
   }
   function flyIn(arrived) {

@@ -1,8 +1,10 @@
 package com.hometablets.launcher;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
+import android.media.MediaMetadataRetriever;
 import android.util.Base64;
 
 import org.json.JSONArray;
@@ -20,7 +22,8 @@ import java.util.Arrays;
  * Media never leaves the tablet: each tablet has its own album.
  *
  * Each item is <id>.json ({ name, caption, added, ext, video }) plus the media
- * file <id>.<ext> (jpg for photos, webm/mp4 for videos).
+ * file <id>.<ext> (jpg for photos, webm/mp4 for videos). A video also gets <id>.still,
+ * a small JPEG of one of its frames, the first time somebody looks at the album.
  */
 final class PhotoStore {
     static final int MAX_ITEMS = 500;
@@ -57,6 +60,7 @@ final class PhotoStore {
                         .put("caption", meta.optString("caption", ""))
                         .put("added", meta.optLong("added", f.lastModified()))
                         .put("video", meta.optBoolean("video", false))
+                        .put("still", meta.optBoolean("video", false)) // it can be asked for: see still()
                         .put("ext", meta.optString("ext", "jpg")));
             } catch (Exception ignored) { }
         }
@@ -125,6 +129,7 @@ final class PhotoStore {
         if (!validId(id)) return false;
         File media = file(id);
         new File(dir, id + ".json").delete();
+        new File(dir, id + ".still").delete();
         return media != null && media.delete();
     }
 
@@ -136,6 +141,33 @@ final class PhotoStore {
             if (f.isFile()) return f;
         }
         return null;
+    }
+
+    private final Object stillLock = new Object(); // one at a time: each opens a video decoder
+
+    /** A small JPEG of a frame about a second into a video (made once, then kept), or null. */
+    File still(String id) {
+        File video = file(id);
+        if (video == null || !contentType(id).startsWith("video/")) return null;
+        File out = new File(dir, id + ".still");
+        synchronized (stillLock) {
+            if (out.isFile()) return out;
+            File tmp = new File(dir, id + ".still.part");
+            MediaMetadataRetriever r = new MediaMetadataRetriever();
+            try {
+                r.setDataSource(video.getPath());
+                Bitmap b = r.getScaledFrameAtTime(1000000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 640, 640);
+                if (b == null) return null;
+                try (OutputStream o = new FileOutputStream(tmp)) { b.compress(Bitmap.CompressFormat.JPEG, 82, o); }
+                b.recycle();
+                return tmp.renameTo(out) ? out : null;
+            } catch (Throwable t) { // out of memory included: the tile stays plain
+                tmp.delete();
+                return null;
+            } finally {
+                try { r.release(); } catch (Exception ignored) { }
+            }
+        }
     }
 
     String contentType(String id) {
