@@ -15,7 +15,9 @@ step, no frameworks, free to host.
   showcase tour. Nothing in the wording assumes a family, and there are no child
   controls: the 5-second corner hold opens the owner's menu (no PIN).
 - **Tom's tablet:** flight deck, planes overhead, departures, trivia, sky alert, space
-  missions, tonight's sky, space image, starfield, and its own showcase tour.
+  missions, tonight's sky, his astro scrapbook (a slot for each thing he photographs, his
+  own pictures in them, and a countdown to the next good night for each), space image,
+  starfield, and its own showcase tour.
 
 Each tablet stands alone: its photos, notes, lists and settings stay on that tablet.
 
@@ -111,7 +113,7 @@ it is stored on the device after that.
 
 ## Data sources (all free)
 
-Open-Meteo (weather), BigDataCloud (town name), Launch Library 2 (launches),
+Open-Meteo (weather, and the week's cloud forecast for Tom's scrapbook), BigDataCloud (town name), Launch Library 2 (launches),
 NASA APOD + NASA Image Library, CelesTrak (space station orbit), adsb.lol / adsb.fi
 (aircraft; need a small relay because they don't allow browser requests),
 adsbdb (flight routes), NOAA SWPC (northern lights).

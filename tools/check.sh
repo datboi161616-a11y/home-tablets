@@ -10,7 +10,8 @@
 #   4. A lint for mistakes, not style (eslint.config.mjs): names that don't exist, things
 #      declared twice, comparisons that can never be true.
 #   5. The tests with known answers: every screen named in js/app.js has its file (and the
-#      other way round), the calendar-file reader, the sky maths, the kitchen conversions,
+#      other way round), the calendar-file reader, the sky maths, when Tom's scrapbook says
+#      to photograph what, the kitchen conversions,
 #      the budget planner's prices and choices.
 cd "$(dirname "$0")/.." || exit 1
 fail=0
@@ -38,7 +39,7 @@ echo "4. Mistakes a linter can see (a name that doesn't exist, something declare
 npx -y eslint@10.15.0 js sw.js tools --quiet || { echo "   ^ fix these"; fail=1; }
 
 echo "5. The tests with known answers..."
-for t in routes ics astro convert budget bills chores manual trips datenight question photoweek care paste; do
+for t in routes ics astro scrapbook convert budget bills chores manual trips datenight question photoweek care paste; do
   if node "tools/sim/$t-test.mjs" > "$out/$t.txt" 2>&1; then echo "   $t: $(tail -1 "$out/$t.txt")"
   else echo "   $t: FAILED"; grep -E "^FAIL" "$out/$t.txt" | head -10; fail=1; fi
 done

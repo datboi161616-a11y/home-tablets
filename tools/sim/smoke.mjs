@@ -27,7 +27,7 @@ function routesFor(profile) {
   const app = readFileSync(resolve(ROOT, 'js/app.js'), 'utf8');
   const keys = (map) => { const m = new RegExp(`const ${map} = \\{([\\s\\S]*?)\\};`).exec(app); return m ? [...m[1].matchAll(/(?:^|[\s,{])([a-z][a-z0-9]*)\s*:/gi)].map((k) => k[1]) : []; };
   const own = keys(profile === 'tom' ? 'TOM' : 'FAMILY').concat(keys('BOTH')).filter((r) => r !== 'welcome');
-  const more = profile === 'tom' ? ['overhead/abc123'] : ['recipes/american', 'recipes/favorites', 'dish/pancakes', 'recipe/pancakes', 'photos/album', 'myrecipe'];
+  const more = profile === 'tom' ? ['overhead/abc123', 'scrapbook/m31', 'scrapbook/iss', 'scrapbook/nosuchslot'] : ['recipes/american', 'recipes/favorites', 'dish/pancakes', 'recipe/pancakes', 'photos/album', 'myrecipe'];
   return own.concat(more);
 }
 

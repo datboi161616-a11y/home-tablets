@@ -14,7 +14,8 @@ inside a small Android launcher app.
 and grocery list, timers, calendar, weather, and a message board.
 
 **Flight deck:** live aircraft overhead, airport departures, rocket launches, space missions,
-tonight's sky, and trivia.
+tonight's sky, trivia, and an astrophotography scrapbook that counts down to the next good
+night for each target.
 
 Photos, notes and lists stay on each tablet. There are no accounts.
 

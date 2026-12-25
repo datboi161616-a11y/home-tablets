@@ -5,8 +5,8 @@
 // through (js/app.js).
 import { timeText } from './display.js';
 
-export const VIEWS = [['bridge', 'DECK'], ['overhead', 'PLANES'], ['spotlog', 'LOG'], ['dome', 'SKY'], ['deepimage', 'IMAGE'], ['missions', 'SPACE'], ['viewscreen', 'STARS']];
-const COLORS = ['#FFB547', '#F2A07B', '#FFD23F', '#B8A1FF', '#6FA8FF', '#F2A07B', '#5CE1E6'];
+export const VIEWS = [['bridge', 'DECK'], ['overhead', 'PLANES'], ['spotlog', 'LOG'], ['dome', 'SKY'], ['scrapbook', 'BOOK'], ['deepimage', 'IMAGE'], ['missions', 'SPACE'], ['viewscreen', 'STARS']];
+const COLORS = ['#FFB547', '#F2A07B', '#FFD23F', '#B8A1FF', '#7CF29A', '#6FA8FF', '#F2A07B', '#5CE1E6'];
 
 export const FRAME_CSS = `
   .dk{position:relative;width:1280px;height:800px;background:#000;color:#D7E6F0;overflow:hidden;font-family:Oxanium,system-ui,sans-serif}

@@ -183,6 +183,28 @@ const CASES = [
       await sleep(600);`,
   },
   {
+    // Tom's scrapbook: a photo's caption and sender (typed on a phone) under his picture, and
+    // the photo's own id in the page; then the same photos in the "choose a photo" list.
+    name: 'scrapbook-photo', route: 'scrapbook/moon', tom: true, seen: [SEEN],
+    stub: NY + bridge(`{
+      photoBase: () => 'http://localhost:5173/no-such-folder/',
+      photoList: () => ${j(j([{ id: `p1${H30}`, name: H30, caption: H, added: Date.now() - 3600000, video: false }]))},
+      uploadUrl: () => '' }`) + store('scrapbook.v1', { shots: { moon: [{ p: `p1${H30}`, at: 1 }], [H30]: [{ p: H, at: 1 }] } }),
+    steps: `await sleep(900);
+      const add = document.querySelector('[data-add]');
+      if (add) add.click();
+      await sleep(600);
+      const cancel = document.querySelector('[data-cancel]');
+      if (cancel) cancel.click();
+      await sleep(300);`,
+  },
+  {
+    // ...and the book's first line names the town, which comes from a place look-up.
+    name: 'scrapbook-town', route: 'scrapbook', tom: true, seen: [SEEN30.toUpperCase()],
+    stub: store('location.manual.v1', { lat: 40.7128, lon: -74.006, town: H30, region: H30, label: H30, source: 'manual' }),
+    steps: 'await sleep(1200);',
+  },
+  {
     // Recipes from the web (web-recipes.js): a site's titles come entity-encoded, so they
     // decode into markup-looking text; the picture address tries to break out of href="".
     name: 'web-recipe-search', route: 'recipes', seen: [SEEN],

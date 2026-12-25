@@ -172,7 +172,7 @@ const TOM = {
   bridge: 'Flight deck', departures: 'Departures', trivia: 'Trivia',
   alert: 'Sky alert', missions: 'Space missions',
   deepimage: 'Space image', viewscreen: 'Starfield', settings: 'Settings',
-  overhead: 'Overhead now', spotlog: 'Spotter’s log', dome: 'Sky now',
+  overhead: 'Overhead now', spotlog: 'Spotter’s log', dome: 'Sky now', scrapbook: 'Astro scrapbook',
 };
 // Both (Tom's only when its extras are switched on)
 const BOTH = { photos: 'Gallery', apps: 'Apps', camera: 'Camera', addphotos: 'Add photos', welcome: 'Welcome' };
@@ -637,7 +637,7 @@ setInterval(() => {
 
 // ---- Tom's deck is a display piece: swipe sideways for the next view ----
 // It sits on a nightstand and shows one view until he swipes: the deck, the planes overhead, his log of them,
-// the sky above, the space picture, the missions, the starfield, and round again. A row of
+// the sky above, his astro scrapbook, the space picture, the missions, the starfield, and round again. A row of
 // dots at the top says which one is up, for a few seconds after each change.
 function watchViewSwipes() {
   const dots = document.createElement('div');

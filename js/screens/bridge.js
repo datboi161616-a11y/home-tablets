@@ -186,6 +186,7 @@ const ICONS = {
   viewscreen: ICON('<path d="M12 3.500l1.6 5 5 1.6-5 1.6-1.6 5-1.6-5-5-1.6 5-1.600z"/><path d="M18.5 15.500v4M16.5 17.500h4M5 16.500v3M3.5 18h3"/>'),
   settings: ICON('<path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/>'),
   apps: ICON('<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>'),
+  scrapbook: ICON('<path d="M5 4.500h12.500a1.500 1.500 0 0 1 1.500 1.500v13.500H6.500A1.500 1.500 0 0 1 5 18z"/><path d="M5 18a1.500 1.500 0 0 1 1.500-1.500H19"/><path d="M12 7.500l.9 2.300 2.300.9-2.300.9-.9 2.300-.9-2.300-2.300-.9 2.300-.900z"/>'),
   camera: ICON('<path d="M4 8h3.500l1.5-2h6l1.5 2H20v11H4z"/><circle cx="12" cy="13.2" r="3.3"/>'),
 };
 
@@ -207,7 +208,7 @@ export function mount(el) {
   const v = vals();
   const dock = [
     ['overhead', 'Planes'], ['departures', 'Departures'], ['missions', 'Missions'], ['dome', 'Sky'],
-    ['deepimage', 'Space image'], ['trivia', 'Trivia'], ['viewscreen', 'Starfield'],
+    ['scrapbook', 'Scrapbook'], ['deepimage', 'Space image'], ['trivia', 'Trivia'], ['viewscreen', 'Starfield'],
     feature('apps') && ['apps', 'Apps'],
     feature('camera') && ['camera', 'Camera'],
     ['settings', 'Settings'],
