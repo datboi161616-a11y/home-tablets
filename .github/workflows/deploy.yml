@@ -1,0 +1,106 @@
+name: Deploy to tablets
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+  schedule:
+    - cron: '23 * * * *'
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment2.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Stamp version
+        run: |
+          echo "{ \"version\": \"${GITHUB_SHA::7}\", \"deployed\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\" }" > version.json
+          cat version.json
+          echo "export const BUILD = '${GITHUB_SHA::7}';" > js/build.js
+          cat js/build.js
+
+      - name: Check before publishing
+        run: bash tools/check.sh
+
+      - name: Build site for older tablets
+        run: |
+          mkdir _site
+          cp -r index.html css data guide version.json .nojekyll _site/
+          npx -y esbuild@0.24.2 $(find js -name '*.js') sw.js \
+            --outdir=_site --outbase=. --target=chrome64 --log-level=warning
+          if grep -rlE '\?\.[a-zA-Z_$(\[]|\?\?' _site/js _site/sw.js; then
+            echo "::error::Modern syntax left after translation"; exit 1
+          fi
+          find _site -type f | sort
+
+      - name: Live data
+        run: node tools/live-data.mjs _site "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}"
+
+      - name: Open every screen of the built site
+        timeout-minutes: 8
+        run: |
+          python3 tools/sim/serve.py 5173 _site > /dev/null 2>&1 &
+          sleep 2
+          BROWSER="$(command -v google-chrome || command -v chromium-browser || command -v chromium)"
+          echo "Browser: $BROWSER"; "$BROWSER" --version
+          BROWSER="$BROWSER" node tools/sim/smoke.mjs
+
+      - name: Tap through every kitchen screen
+        timeout-minutes: 15
+        run: |
+          BROWSER="$(command -v google-chrome || command -v chromium-browser || command -v chromium)"
+          BROWSER="$BROWSER" node tools/sim/site-drive.mjs http://localhost:5173/ tools/sim/tap-test.mjs > tap.json || { cat tap.json; exit 1; }
+          cat tap.json
+
+      - name: The same, in the tablets' own engine (Chromium 81)
+        timeout-minutes: 8
+        run: |
+          if ! curl -sSfL -o chromium81.zip "https://commondatastorage.googleapis.com/chromium-browser-snapshots/Linux_x64/737027/chrome-linux.zip" \
+             || ! unzip -q chromium81.zip -d chromium81 || ! chromium81/chrome-linux/chrome --version; then
+            echo "::warning::Chromium 81 couldn't be fetched or started, so the site was NOT tested in the tablets' own engine this time."
+            exit 0
+          fi
+          rc=0
+          BROWSER="$PWD/chromium81/chrome-linux/chrome" HEADLESS_FLAG="--headless" node tools/sim/smoke.mjs || rc=$?
+          if [ "$rc" = 2 ]; then
+            echo "::warning::Chromium 81 didn't start, so the site was NOT tested in the tablets' own engine this time."
+            exit 0
+          fi
+          [ "$rc" = 0 ] || exit $rc
+          ROUTES= BROWSER="$PWD/chromium81/chrome-linux/chrome" HEADLESS_FLAG="--headless" node tools/sim/site-drive.mjs http://localhost:5173/ tools/sim/tap-test.mjs > tour81.json || { cat tour81.json; exit 1; }
+          cat tour81.json
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - id: deployment
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+
+      - name: Publish, second try
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 45
+      - id: deployment2
+        if: steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@v4

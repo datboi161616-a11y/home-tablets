@@ -1,0 +1,79 @@
+:root {
+  --bg: #ECEEF0;
+  --ink: #1D2430;
+  --ink-2: #4A5363;
+  --card: #FFFFFF;
+  --line: #D9DDE2;
+  --accent: #C2491F;
+  --radius: 24px;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+  font-family: Inter, system-ui, sans-serif;
+  color: var(--ink);
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+a { color: inherit; text-decoration: none; }
+
+#stage {
+  position: fixed;
+  top:0;right:0;bottom:0;left:0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#screen {
+  width: 1280px;
+  height: 800px;
+  flex: none;
+  transform-origin: center center;
+  background: var(--bg);
+  overflow: hidden;
+  position: relative;
+}
+
+.display { font-family: Outfit, system-ui, sans-serif; }
+.muted { color: var(--ink-2); }
+.card { background: var(--card); border-radius: var(--radius); }
+.eyebrow {
+  font-size: 15px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase;
+}
+.pill {
+  border-radius: 999px; padding: 12px 20px; font-size: 16px; font-weight: 600;
+  min-height: 44px; display: inline-flex; align-items: center;
+}
+.skeleton { opacity: .45; }
+
+.is-pressed { filter: brightness(.8); transition: transform 60ms ease-out, filter 60ms ease-out; }
+.is-pressed.is-pressed-dark { filter: brightness(1.7); }
+.is-pressed-small { transform: scale(.92); }
+.is-pressed-big { transform: scale(.955); }
+
+#screen.x-still *, #screen.x-still *::before, #screen.x-still *::after { animation-play-state: paused !important; }
+#screen.x-still .kb-panel,
+#screen.x-still .kc-sheet.kc-in,
+#screen.x-still .ch-sheet, #screen.x-still .ch-act, #screen.x-still .ch-ring.pop,
+#screen.x-still .cr-sheet.in, #screen.x-still .cr-tile.pop,
+#screen.x-still .dn-slip.pull, #screen.x-still .dn-jar.shake,
+#screen.x-still .pw-tile.on .pw-week,
+#screen.x-still .qd-fresh .qd-card > .in, #screen.x-still .qd-fresh .qd-opt .who,
+#screen.x-still .wl-in,
+#screen.x-still .sp-go *,
+#screen.x-still .ad-landed.in,
+#screen.x-still .bl-tick.on span,
+#screen.x-still .tp-row.pop > i,
+#screen.x-still .cam-flash.go,
+#screen.x-still .cg-stream,
+#screen.x-still .bd-find .run,
+#screen.x-still .wx-bar, #screen.x-still .wx-draw, #screen.x-still .wx-draw > svg,
+#screen.x-still .sh-plane, #screen.x-still .sh-plane i, #screen.x-still .sh-row.landed,
+#screen.x-still .sh-row.pop .sh-tick, #screen.x-still .sh-row.phoned .sh-tick,
+#screen.x-still .sh-row.phoned .sh-nm::after { animation-play-state: running !important; }

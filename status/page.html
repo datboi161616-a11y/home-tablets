@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tablets</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f4f4f2; --card: #fff; --ink: #1c1c1a; --soft: #63635e; --on: #1a8f4a; --off: #cf3a32; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #161615; --card: #242422; --ink: #f2f2ee; --soft: #a9a9a2; --on: #3ecb78; --off: #ff6b61; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 18px/1.35 system-ui, sans-serif; }
+  main { max-width: 480px; margin: 0 auto; padding: 28px 16px; }
+  h1 { font-size: 28px; margin: 0 0 18px; }
+  [hidden] { display: none !important; }
+  input, .go { width: 100%; min-height: 56px; border-radius: 14px; font: inherit; padding: 0 16px; }
+  input { border: 1px solid var(--soft); background: var(--card); color: var(--ink); margin-bottom: 12px; }
+  .go { border: 0; background: var(--ink); color: var(--bg); font-weight: 600; }
+  .row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 76px; padding: 12px 16px; margin-bottom: 10px;
+    border: 0; border-radius: 16px; background: var(--card); color: var(--ink); font: inherit; text-align: left; }
+  .dot { width: 18px; height: 18px; border-radius: 50%; flex: none; background: var(--off); }
+  .on .dot { background: var(--on); }
+  .row b { display: block; font-size: 21px; overflow-wrap: anywhere; }
+  .row span { color: var(--soft); }
+  #note { color: var(--off); min-height: 1.35em; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Tablets</h1>
+  <form id="signin" hidden>
+    <input id="password" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password">
+    <button class="go">Open</button>
+  </form>
+  <div id="list"></div>
+  <p id="note" role="status"></p>
+</main>
+<script>
+const ONLINE_MS = 15 * 60 * 1000;
+const $ = (id) => document.getElementById(id);
+const post = (url, data) => fetch(url, { method: 'POST', body: JSON.stringify(data) });
+
+function when(seen, now) {
+  const d = new Date(seen), n = new Date(now), time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  if (d.toDateString() === n.toDateString()) return `today at ${time}`;
+  n.setDate(n.getDate() - 1);
+  if (d.toDateString() === n.toDateString()) return `yesterday at ${time}`;
+  return `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })} at ${time}`;
+}
+
+function row(t, now) {
+  const on = now - t.seen < ONLINE_MS, code = t.id.slice(0, 4).toUpperCase();
+  const b = document.createElement('button');
+  b.className = on ? 'row on' : 'row';
+  b.innerHTML = '<i class="dot"></i><div><b></b><span></span></div>';
+  b.querySelector('b').textContent = t.name || `New tablet ${code}`;
+  b.querySelector('span').textContent = (on ? 'Online' : `Offline, last on ${when(t.seen, now)}`) + (t.name ? '' : '. Tap to name it');
+  b.onclick = async () => {
+    const name = prompt(`Name for tablet ${code}`, t.name);
+    if (name === null) return;
+    try { await post('/name', { id: t.id, name }); } catch { $('note').textContent = "Couldn't save the name. Try again."; return; }
+    load();
+  };
+  return b;
+}
+
+async function load() {
+  try {
+    const r = await fetch('/tablets');
+    $('signin').hidden = r.status !== 401;
+    if (r.status === 401) { $('list').textContent = ''; return; }
+    const { now, tablets } = await r.json();
+    tablets.sort((a, b) => !a.name - !b.name || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+    $('list').replaceChildren(...tablets.map((t) => row(t, now)));
+    $('note').textContent = tablets.length ? '' : 'No tablets have checked in yet.';
+  } catch {
+    $('list').textContent = '';
+    $('note').textContent = "Can't reach the server.";
+  }
+}
+
+$('signin').onsubmit = async (e) => {
+  e.preventDefault();
+  try {
+    const r = await post('/signin', { password: $('password').value });
+    $('note').textContent = r.ok ? '' : r.status === 429 ? 'Too many tries. Wait 15 minutes.' : 'Wrong password.';
+    if (r.ok) { $('password').value = ''; load(); }
+  } catch { $('note').textContent = "Can't reach the server."; }
+};
+load();
+setInterval(() => { if (!document.hidden && $('signin').hidden) load(); }, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && $('signin').hidden) load(); });
+</script>
+</body>
+</html>

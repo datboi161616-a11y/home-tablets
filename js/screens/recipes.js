@@ -1,0 +1,855 @@
+import { backHref, backLabel } from '../services/nav.js';
+import { loadKnown, fmtMinutes, cookedList, cookedWhen, cookingNow, clearLoves, cachedRecipe } from '../services/recipe-data.js';
+import { getPlan, weekDays, dayIds, favorites, toggleFavorite, act, planOnly, removeFromPlan, plannedFor, planDays, dayKey, defaultMeal, MEALS } from '../services/meal-plan.js';
+import { saveRecipe, UNDO_KEY, onMyRecipesChanged } from '../services/my-recipes.js';
+import { searchWeb, browseWeb, browsePlace, placePicture, fetchPlacePicture, webEntries, webReachable, webRetry, keepWebRecipe, isWebId, WEB_MEALS } from '../services/web-recipes.js';
+import { DIETS, flipDiet } from '../services/diets.js';
+import { esc, plateArt, tableColors } from './kitchen-ui.js';
+import { openKeyboard, keyboardStyle } from './keyboard.js';
+import { topBar, phoneCode, wirePhoneCodes } from './ui.js';
+import { ADD_DAY_KEY, pendingDay } from './dish.js';
+import { sayUndo, sayNext } from './meal-sheet.js';
+
+let searchTimer;
+let web = null;
+let picCtl = null;
+let stopCodes = null;
+let offMine = null;
+let favs = [];
+let planned = {};
+let cooking = {};
+let cookedAt = {};
+
+let diets = [];
+const fitsDiets = (r) => DIETS.every((d) => diets.indexOf(d[0]) < 0 || d[2](r));
+const dietChips = () => `<div class="rb-filters">${DIETS.map(([id, label]) => {
+  const on = diets.indexOf(id) >= 0;
+  return `<button class="rb-chip${on ? ' on' : ''}" data-diet="${id}">${on ? '✓ ' : ''}${label}</button>`;
+}).join('')}</div>`;
+const FILTERS = [
+  ...DIETS,
+  ['m30', '30 min or less', (r) => r.m > 0 && r.m <= 30],
+  ['vegetarian', 'Vegetarian'], ['slow cooker', 'Slow cooker'], ['one pot', 'One pot'],
+  ['sheet pan', 'Sheet pan'], ['air fryer', 'Air fryer'], ['instant pot', 'Instant Pot'],
+  ['kid-friendly', 'Picky eaters'], ['make ahead', 'Make ahead'], ['healthy', 'Lighter'], ['vegan', 'Vegan'],
+  ['spicy', 'Spicy'], ['grill', 'Grill'], ['crowd', 'For a crowd'],
+];
+const passes = (r, id) => {
+  const f = FILTERS.find((x) => x[0] === id);
+  if (!f) return true;
+  return f[2] ? f[2](r) : (r.g || []).indexOf(id) >= 0;
+};
+function filterChips(list, on) {
+  const chips = FILTERS.map(([id, label]) => ({ id, label, n: list.filter((r) => passes(r, id)).length }))
+    .filter((c) => c.id === on || (c.n > 0 && c.n < list.length)).slice(0, 8);
+  if (!chips.length) return '';
+  return `<div class="rb-filters">${chips.map((c) => `<button class="rb-chip${c.id === on ? ' on' : ''}" data-filter="${esc(c.id)}">${c.id === on ? '✓ ' : ''}${esc(c.label)}</button>`).join('')}</div>`;
+}
+
+const SEARCHES_KEY = 'recipes.searches.v1';
+function recentSearches() {
+  try { return (JSON.parse(localStorage.getItem(SEARCHES_KEY) || '[]') || []).filter((x) => typeof x === 'string'); } catch (e) { return []; }
+}
+function rememberSearch(q) {
+  q = String(q || '').trim().toLowerCase();
+  if (q.length < 2) return;
+  const list = [q].concat(recentSearches().filter((x) => x !== q)).slice(0, 6);
+  try { localStorage.setItem(SEARCHES_KEY, JSON.stringify(list)); } catch (e) { }
+}
+const IDEAS = ['chicken', 'pasta', 'soup', 'salmon', 'tacos', 'beef', 'curry', 'salad', 'slow cooker', 'cookies'];
+let SUGGEST_POOL = null;
+function suggestPool() {
+  if (SUGGEST_POOL) return SUGGEST_POOL;
+  const names = [];
+  const walk = (path, depth) => {
+    const p = browsePlace(path);
+    (p.choices || []).forEach((c) => {
+      if (c.id === 'any') return;
+      names.push(c.name.replace(/ & .*/, ''));
+      if (depth < 3) walk(path.concat(c.id), depth + 1);
+    });
+  };
+  walk([], 0);
+  walk(['dinner', 'any'], 2);
+  SUGGEST_POOL = names.concat(IDEAS.map((w) => w.charAt(0).toUpperCase() + w.slice(1)))
+    .filter((t, n, a) => a.indexOf(t) === n)
+    .map((t) => ({ t, k: t.toLowerCase(), w: ` ${t.toLowerCase().replace(/[^a-z0-9]+/g, ' ')}` }));
+  return SUGGEST_POOL;
+}
+
+function readBadges() {
+  cooking = {};
+  try {
+    for (let k = 0; k < localStorage.length; k++) {
+      const key = localStorage.key(k);
+      if (!key || key.indexOf('recipe.v1.') !== 0) continue;
+      const s = JSON.parse(localStorage.getItem(key) || 'null');
+      if (s && (s.step > 0 || (s.checked || []).some(Boolean))) cooking[key.slice(10)] = (s.step || 0) + 1;
+    }
+  } catch (e) { }
+  cookedAt = {};
+  cookedList().forEach((x) => { if (!cookedAt[x.id]) cookedAt[x.id] = x.at; });
+}
+
+const MEMO_KEY = 'recipes.memo';
+const MEMO_MS = 15 * 60 * 1000;
+function memo() {
+  try {
+    const m = JSON.parse(sessionStorage.getItem(MEMO_KEY) || '{}') || {};
+    return m.at && Date.now() - m.at < MEMO_MS ? m : {};
+  } catch (e) { return {}; }
+}
+function setMemo(patch) {
+  try { sessionStorage.setItem(MEMO_KEY, JSON.stringify(Object.assign(memo(), patch, { at: Date.now() }))); } catch (e) { }
+}
+
+function plannedLabels() {
+  const plan = getPlan();
+  const out = {};
+  weekDays().forEach((d) => dayIds(plan, d.key).forEach((id) => { if (!out[id]) out[id] = d.label === 'Today' ? 'Today' : d.short; }));
+  return out;
+}
+
+let pendingWas = null;
+let pendingIs = null;
+function pendingAdd() {
+  const asked = pendingDay();
+  const raw = asked ? `${asked.key}|${asked.meal}` : '';
+  const was = `${raw}@${new Date().toDateString()}`;
+  if (was === pendingWas) return pendingIs;
+  const [key, meal] = raw.split('|');
+  const day = key && planDays(0).concat(planDays(1)).find((d) => d.key === key);
+  pendingWas = was;
+  pendingIs = day ? { key, meal: meal || 'dinner', day } : null;
+  return pendingIs;
+}
+const mealWord = (m) => (MEALS.find((x) => x[0] === m) || ['', 'Dinner'])[1].toLowerCase();
+
+function recipeCard(r, cuisineName) {
+  const tags = (r.g || []).filter((t) => t !== 'kid-friendly').slice(0, cuisineName ? 1 : 2);
+  const fav = favs.indexOf(r.id) >= 0;
+  const p = pendingAdd();
+  const meta = (r.c === 'web' ? [r.m ? fmtMinutes(r.m) : ''].concat(diets.length && r.nu
+    ? [`${Math.round(r.nu.cal)} cal`, r.nu.sugar == null ? '' : `${r.nu.sugar} g sugar`] : r.site || '')
+    : [r.m ? fmtMinutes(r.m) : '', cuisineName || ''].concat(tags)).filter(Boolean).join(' · ');
+  const id = esc(r.id);
+  return `
+    <div class="rb-card" data-card="${id}">
+      <a href="#/dish/${encodeURIComponent(r.id)}" class="rb-open">
+        ${plateArt(r, 112)}
+        <span class="rb-tx">
+          ${cooking[r.id] ? `<span class="rb-badge hot">Cooking · step ${cooking[r.id]}</span>`
+            : planned[r.id] ? `<span class="rb-badge">Planned · ${esc(planned[r.id])}</span>`
+              : cookedAt[r.id] ? `<span class="rb-badge soft">Cooked ${esc(cookedWhen(cookedAt[r.id]).replace(/^on /, ''))}</span>` : ''}
+          <span class="rb-t">${esc(r.t)}</span>
+          ${r.b ? `<span class="rb-b">${esc(r.b)}</span>` : ''}
+          ${meta ? `<span class="rb-m">${esc(meta)}</span>` : ''}
+        </span>
+      </a>
+      <span class="rb-acts">
+        <button class="rb-act${fav ? ' on' : ''}" data-heart="${id}" aria-label="${fav ? 'Take out of favorites' : 'Save to favorites'}">${fav ? '♥' : '♡'}</button>
+        <button class="rb-act${planned[r.id] && !p ? ' on' : ''}" data-plan="${id}">${p ? `+ ${esc(p.day.label === 'Today' ? 'Today' : p.day.short)}` : planned[r.id] ? `✓ ${esc(planned[r.id])}` : '+ Plan'}</button>
+      </span>
+    </div>`;
+}
+
+const STYLES = `
+  <style>
+    .rb{height:100%;position:relative;overflow:hidden;color:#FFF4EA;font-family:Inter,system-ui,sans-serif;padding:28px 40px 0;display:flex;flex-direction:column;gap:16px;
+      background:radial-gradient(ellipse 1000px 620px at 22% -6%,#5B3320 0%,#2C1B14 52%,#1A110D 100%)}
+    .rb-body{flex:1 1 0;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:28px}
+    .rb-wait{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;color:#E8D3BF;font-size:22px;line-height:1.4;padding:48px 40px}
+    .rb-search{position:relative;flex:0 1 300px;min-width:0}
+    .rb-input{width:100%;min-height:64px;border-radius:999px;border:2px solid rgba(255,255,255,.3);background:rgba(16,10,8,.5);color:#FFFFFF;padding:0 60px 0 26px;
+      font:500 20px Inter,sans-serif;outline:none;cursor:pointer;text-align:left;display:flex;align-items:center;white-space:nowrap;overflow:hidden}
+    .rb-input .ph{color:#D9C3B0;overflow:hidden;text-overflow:ellipsis}
+    .rb-input .tx{overflow:hidden;text-overflow:ellipsis}
+    .rb-input.on{border-color:#FFD696}
+    .rb-input .car{display:inline-block;width:3px;height:26px;margin-left:2px;background:#FFD696;border-radius:2px;flex:none}
+    .rb-input .car.first{margin:0 2px 0 0}
+    ${keyboardStyle({ panel: '#1A110D', key: '#FFF4EA', ink: '#3A1D10', go: '#FFD696', goInk: '#3A1D10', space: '#7A5646',
+    sug: 'rgba(255,244,234,.14)', sugInk: '#FFF4EA', fn: 'rgba(255,244,234,.16)', fnInk: '#FFF4EA', line: 'rgba(255,244,234,.3)' })}
+    .rb-clear{position:absolute;right:4px;top:4px;width:56px;height:56px;border:0;border-radius:50%;background:transparent;font-size:30px;line-height:1;color:#FFF4EA;cursor:pointer;display:none}
+    .rb-crumbs{display:flex;align-items:baseline;gap:12px;overflow:hidden}
+    .rb-crumbs a{color:#D9C3B0;text-decoration:none;font-size:28px;white-space:nowrap;flex:none;padding:10px 0}
+    .rb-crumbs .sep{color:#8F7563;font-size:26px;flex:none}
+    .rb-crumbs .on{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .rb-rings{display:flex;overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -40px;padding:6px 32px 8px}
+    .rb-ring{flex:none;width:112px;text-align:center;text-decoration:none;color:#FFF4EA;position:relative;padding-top:6px}
+    .rb-ring .p{position:relative;width:96px;height:96px;margin:0 auto}
+    .rb-ring .dash{position:absolute;left:0;top:0}
+    .rb-ring .disc{position:absolute;left:10px;top:10px;width:76px;height:76px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:500 32px Outfit,sans-serif;color:#FFFFFF}
+    .rb-ring .n{font:600 16px/1.2 Inter,sans-serif;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .rb-ring .c{font-size:15px;color:#D9C3B0}
+    .rb-picks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px 14px;padding:8px 0 12px}
+    .rb-pick{display:flex;flex-direction:column;align-items:center;gap:10px;text-decoration:none;color:#FFF4EA;text-align:center;min-width:0}
+    .rb-pick .p{position:relative;width:184px;height:184px}
+    .rb-pick .p>svg.k-plate{position:absolute;left:14px;top:14px}
+    .rb-pick .dash{position:absolute;left:0;top:0}
+    .rb-pick .n{font:500 26px/1.15 Outfit,sans-serif;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .rb-ring:active .p,.rb-pick:active .p,.rb-card:active{transform:scale(.97)}
+    .rb-hero{display:flex;gap:16px;margin:10px 0 8px}
+    .rb-feat{position:relative;flex:1;min-width:0;height:264px;border-radius:32px;overflow:hidden;color:#FFF4EA}
+    .rb-feat .plate{position:absolute;left:-70px;top:-38px;width:340px;height:340px;will-change:transform;animation:rb-turn 150s linear infinite}
+    @keyframes rb-turn{to{transform:rotate(360deg)}}
+    .rb-feat .tx{position:absolute;left:296px;right:26px;top:22px;bottom:20px;display:flex;flex-direction:column;gap:6px}
+    .rb-eyebrow{font:600 15px Inter,sans-serif;letter-spacing:2px;text-transform:uppercase;color:#FFD696}
+    .rb-feat .t{font:700 38px/1.04 Outfit,sans-serif;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+    .rb-feat .row{display:flex;gap:10px;margin-top:auto;align-items:center}
+    .rb-feat .x-btn{padding:0 22px}
+    .rb-h{display:flex;align-items:center;gap:14px;margin:22px 2px 12px;min-height:56px}
+    .rb-h .l{font:500 28px Outfit,sans-serif;flex:1;min-width:0}
+    .rb-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-content:start}
+    .rb-card{display:flex;align-items:stretch;gap:10px;min-height:148px;border-radius:26px;background:rgba(255,244,234,.09);box-shadow:inset 0 0 0 1.5px rgba(255,244,234,.1);padding:12px 12px 12px 16px}
+    .rb-open{flex:1;min-width:0;display:flex;align-items:center;gap:14px;text-decoration:none;color:#FFF4EA}
+    .rb-tx{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+    .rb-t{font:500 23px/1.14 Outfit,sans-serif;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+    .rb-b{font-size:16px;line-height:1.3;color:#E3CDBB;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .rb-m{font:600 16px Inter,sans-serif;color:#FFD696;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .rb-badge{border-radius:999px;padding:3px 12px;font:600 15px Inter,sans-serif;background:#FFD696;color:#4A2412;white-space:nowrap}
+    .rb-badge.hot{background:#FF8A3D;color:#1A0E08}
+    .rb-badge.soft{background:rgba(185,240,180,.2);color:#C9F3C4}
+    .rb-acts{flex:none;width:104px;display:flex;flex-direction:column;justify-content:center;gap:8px}
+    .rb-act{min-height:56px;border-radius:18px;border:0;background:rgba(255,244,234,.12);color:#FFF4EA;font:600 17px Inter,sans-serif;cursor:pointer;padding:0 6px;white-space:nowrap}
+    .rb-act[data-heart]{font-size:30px;line-height:1}
+    .rb-feat [data-featheart]{font-size:30px;line-height:1}
+    .rb-act.on{background:#FFF4EA;color:#B5432A}
+    .rb-act[data-plan].on{color:#2E6B45}
+    .rb-act:active,.rb-chip:active{transform:scale(.95)}
+    .rb-filters{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 16px}
+    .rb-chip{min-height:56px;padding:0 22px;border-radius:999px;border:0;background:rgba(255,244,234,.12);color:#FFF4EA;font:600 18px Inter,sans-serif;cursor:pointer;
+      display:inline-flex;align-items:center;gap:8px;text-decoration:none;white-space:nowrap;flex:none}
+    .rb-chip.on{background:#FFF4EA;color:#3A1D10}
+    .rb-seeall{display:flex;align-items:center;justify-content:center;min-height:84px;border-radius:26px;background:#FFD696;color:#3A1D10;text-decoration:none;font:600 27px Outfit,sans-serif;padding:0 28px;margin:0 0 20px;text-align:center}
+    .rb-seeall:active{transform:scale(.98)}
+    .rb-found{font:600 18px Inter,sans-serif;color:#E8D3BF;margin:2px 2px 14px}
+    .rb-bar{display:flex;align-items:center;gap:14px;border-radius:22px;background:#FFD696;color:#3A1D10;padding:8px 10px 8px 24px;font-size:19px;min-height:72px;margin-bottom:14px;flex:none}
+    .rb-bar .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .rb-suggest{display:flex;flex-direction:column;gap:14px;padding:6px 2px}
+    .rb-suggest .h{font:600 15px Inter,sans-serif;color:#FFD696;text-transform:uppercase;letter-spacing:2px}
+    .rb-sheet{position:absolute;top:0;left:0;right:0;bottom:0;z-index:3;background:rgba(14,8,5,.7);display:flex;align-items:flex-end}
+    .rb-panel{width:100%;background:#FFF4EA;color:#3A1D10;border-radius:32px 32px 0 0;padding:26px 40px 32px;display:flex;flex-direction:column;gap:14px}
+    .rb-panel h2{font:500 30px Outfit,sans-serif;margin:0;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .rb-row{display:flex;align-items:center;gap:10px}
+    .rb-pbtn{min-height:56px;padding:0 24px;border-radius:999px;border:0;background:#F4DCCB;color:#5A2412;font:600 18px Inter,sans-serif;cursor:pointer;flex:none}
+    .rb-pbtn.on{background:#5A2412;color:#FFF4EA}
+    .rb-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px}
+    .rb-day{min-height:92px;border-radius:18px;border:0;background:#F4DCCB;color:#5A2412;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-family:Inter,sans-serif;cursor:pointer}
+    .rb-day .l{font-size:18px;font-weight:600}
+    .rb-day .s{font-size:15px;opacity:.8}
+    .rb-day.on{background:#5A2412;color:#FFF4EA}
+    .rb-pnote{font-size:17px;min-height:24px;color:#7A5646}
+    @media (prefers-reduced-motion: reduce){.rb-feat .plate{animation:none}}
+  </style>`;
+
+const DASH = (color, size = 96) => `<svg class="dash" width="${size}" height="${size}" viewBox="0 0 96 96" aria-hidden="true"><circle cx="48" cy="48" r="45" fill="none" stroke="${color}" stroke-width="${size > 120 ? 2.4 : 3.5}" stroke-dasharray="40 14"/></svg>`;
+const RING_COLORS = ['#E9806A', '#7CC3B2', '#FFD696', '#9DB5E0', '#D9A3C4', '#B8D98A', '#E8B07A', '#A9C7C0'];
+const recipesHref = (path) => `#/recipes${path && path.length ? `/${path.map(encodeURIComponent).join('/')}` : ''}`;
+
+export function mount(el, { args = [] } = {}) {
+  const first = String(args[0] || '');
+  const saved = first === 'favorites' || first === 'recent';
+  const mineView = first === 'mine';
+  const place = saved || mineView ? null : browsePlace(args);
+
+  el.innerHTML = `${STYLES}<div class="rb" data-root></div>`;
+  const root = el.querySelector('[data-root]');
+  const here = location.hash;
+  let ixNow = null;
+  diets = memo().diets || [];
+  let cardNow = (r) => recipeCard(r);
+  let sheet = null;
+  let searching = () => false;
+
+  const codes = () => {
+    if (stopCodes) stopCodes();
+    stopCodes = root.querySelector('[data-phone-code]') ? wirePhoneCodes(root) : null;
+  };
+
+  const FIRST_CARDS = 12;
+  let moreToCome = null;
+  const cards = (list, card, spot = here) => {
+    const whole = list.length <= FIRST_CARDS || !!(memo().scroll || {})[spot];
+    moreToCome = whole ? null : { rest: list.slice(FIRST_CARDS), card };
+    return (whole ? list : list.slice(0, FIRST_CARDS)).map(card).join('');
+  };
+  const restOfCards = (box) => {
+    const more = moreToCome;
+    moreToCome = null;
+    if (!more || !box) return;
+    const add = () => {
+      if (!box.isConnected) return;
+      box.insertAdjacentHTML('beforeend', more.rest.splice(0, 30).map(more.card).join(''));
+      if (more.rest.length) setTimeout(add, 40);
+    };
+    setTimeout(add, 60);
+  };
+
+  const keptList = () => {
+    const out = webEntries().filter((e) => cachedRecipe(e.id));
+    return out.concat((ixNow ? ixNow.recipes : []).filter((r) => r.c === 'mine'));
+  };
+  const offlineHtml = () => {
+    const list = keptList();
+    const why = navigator.onLine === false ? 'No internet' : 'The recipe sites didn’t answer';
+    return list.length
+      ? `<div class="rb-found">${why} · saved recipes <button data-retry class="x-btn sm frost" style="margin-left:12px">Try again</button></div><div class="rb-cards">${list.map(cardNow).join('')}</div>`
+      : `<div class="rb-wait">${why}.<button data-retry class="x-btn white">Try again</button></div>`;
+  };
+
+  web = null;
+  const WEB_FIRST = 24;
+  const webBox = () => root.querySelector('[data-webhits]');
+  const addWeb = (w, list, pg) => {
+    list.forEach((e) => {
+      if (w.list.some((x) => x.id === e.id)) return;
+      w.list.push(Object.assign({ pg }, e));
+      if (ixNow && !ixNow.byId[e.id]) ixNow.byId[e.id] = e;
+    });
+    w.list.sort((a, b) => a.pg - b.pg || (a.x || 0) - (b.x || 0) || (b.f || 0) - (a.f || 0) || (a.n || 0) - (b.n || 0));
+  };
+  function drawWeb() {
+    const box = webBox();
+    if (!box || !web) return;
+    const chips = root.querySelector('[data-diets]');
+    if (chips) chips.innerHTML = web.failed && !web.list.length ? '' : dietChips();
+    const show = web.list.filter(fitsDiets).slice(0, web.shown);
+    const had = box.__ids || [];
+    const cards = box.firstElementChild;
+    if (cards && cards.classList.contains('rb-cards') && show.length > had.length && had.every((id, i) => show[i].id === id)) {
+      cards.insertAdjacentHTML('beforeend', show.slice(had.length).map(cardNow).join(''));
+      box.__ids = show.map((r) => r.id);
+      return;
+    }
+    box.__ids = show.length ? show.map((r) => r.id) : [];
+    if (show.length) box.innerHTML = `<div class="rb-cards">${show.map(cardNow).join('')}</div>`;
+    else if (web.list.length && !web.busy) box.innerHTML = '<div class="rb-wait">None of these match.</div>';
+    else if (web.list.length) box.innerHTML = '<div class="rb-wait">Looking for matches…</div>';
+    else if (!web.done) box.innerHTML = web.quiet ? '' : '<div class="rb-wait">Loading…</div>';
+    else box.innerHTML = web.failed ? offlineHtml() : web.quiet ? '' : '<div class="rb-wait">Nothing here yet.</div>';
+  }
+  const drawSoon = (w) => {
+    if (!w.timer) w.timer = setTimeout(() => { w.timer = 0; if (web === w) drawWeb(); }, 200);
+  };
+  function webStart(kind, arg, opts = {}) {
+    const key = `${kind}|${kind === 'b' ? arg.join('/') : arg}`;
+    if (web && web.key === key) { drawWeb(); if (opts.then && web.done) opts.then(web); return; }
+    if (web && web.ctl) web.ctl.abort();
+    const w = { key, list: [], shown: WEB_FIRST, page: 1, more: [], busy: true, done: false, failed: false, quiet: !!opts.quiet, ctl: new AbortController() };
+    w.ask = (page, sources) => {
+      const o = { page, sources, signal: w.ctl.signal, onResults: (l) => { if (web === w) { addWeb(w, l, page); drawSoon(w); } } };
+      return kind === 'b' ? browseWeb(Object.assign({ path: arg }, o)) : searchWeb(Object.assign({ q: arg }, o));
+    };
+    web = w;
+    drawWeb();
+    w.ask(1, null).then((res) => {
+      if (web !== w) return;
+      w.busy = false; w.done = true; w.more = res.more || []; w.failed = !!res.failed;
+      fillDiets();
+      drawWeb();
+      if (opts.then) opts.then(w);
+    });
+  }
+  // Few recipes match a diet, so keep fetching until the screen is full.
+  function fillDiets() {
+    if (!diets.length || !web || !web.done || web.busy || web.tries >= 15) return;
+    if (web.list.filter(fitsDiets).length >= web.shown) return;
+    web.tries = (web.tries || 0) + 1;
+    webMore(true);
+  }
+  root.addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-diet]');
+    const bar = root.querySelector('[data-dietbar]');
+    if (!chip || (!web && !bar)) return;
+    const id = chip.dataset.diet;
+    diets = flipDiet(diets, id);
+    setMemo({ diets });
+    if (bar) { bar.outerHTML = dietBar(barAt); return; }
+    web.shown = WEB_FIRST;
+    web.tries = 0;
+    const box = webBox();
+    box.innerHTML = '';
+    box.__ids = [];
+    root.querySelector('.rb-body').scrollTop = 0;
+    fillDiets();
+    drawWeb();
+  });
+  function webMore(filling) {
+    const w = web;
+    if (!w || !webBox()) return;
+    if (w.list.filter(fitsDiets).length > w.shown) { w.shown += 12; drawWeb(); return; }
+    if (!w.more.length || w.busy) return;
+    w.busy = true;
+    if (!filling) { w.shown += 12; w.tries = 0; }
+    const pg = w.page + 1;
+    w.ask(pg, w.more).then((res) => {
+      if (web !== w) return;
+      w.busy = false; w.page = pg; w.more = res.more || [];
+      if (diets.length) { fillDiets(); drawWeb(); }
+    });
+  }
+  root.addEventListener('scroll', (e) => {
+    const box = e.target;
+    if (!box.classList || !box.classList.contains('rb-body')) return;
+    if (web && box.scrollTop + box.clientHeight > box.scrollHeight - 500) webMore();
+  }, true);
+
+  const keepScroll = (box, key = () => here) => {
+    const at = (memo().scroll || {})[key()];
+    if (at) box.scrollTop = at;
+    const save = () => { const k = key(); if (k == null) return; const sc = memo().scroll || {}; sc[k] = box.scrollTop; setMemo({ scroll: sc }); };
+    let t;
+    box.addEventListener('scroll', () => { clearTimeout(t); t = setTimeout(save, 200); });
+    box.addEventListener('click', save);
+  };
+
+  let shown = null;
+  const filterOn = () => (memo().filters || {})[here] || '';
+  const drawList = (box, list, card, empty, spot) => {
+    shown = { box, list, card, empty };
+    cardNow = card;
+    const on = filterOn();
+    const pick = on ? list.filter((r) => passes(r, on)) : list;
+    box.innerHTML = `${list.length > 6 ? filterChips(list, on) : ''}${pick.length
+      ? `<div class="rb-cards">${cards(pick, card, spot)}</div>`
+      : list.length ? '<div class="rb-wait">None of these match.</div>' : empty}`;
+    restOfCards(box.querySelector('.rb-cards'));
+    codes();
+  };
+  root.addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-filter]');
+    if (!chip || !shown) return;
+    const fl = memo().filters || {};
+    fl[here] = fl[here] === chip.dataset.filter ? '' : chip.dataset.filter;
+    const sc = memo().scroll || {};
+    delete sc[here];
+    setMemo({ filters: fl, scroll: sc });
+    drawList(shown.box, shown.list, shown.card, shown.empty, '');
+    shown.box.scrollTop = 0;
+  });
+
+  root.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-pick]')) return;
+    let pick = web ? web.list.filter(fitsDiets) : [];
+    if (shown) { const on = filterOn(); pick = on ? shown.list.filter((r) => passes(r, on)) : shown.list; }
+    if (pick.length) location.hash = `#/dish/${encodeURIComponent(pick[Math.floor(Math.random() * pick.length)].id)}`;
+  });
+
+  const redrawCard = (id) => {
+    const r = ixNow && ixNow.byId[id];
+    if (!r) return;
+    root.querySelectorAll('[data-card]').forEach((n) => { if (n.dataset.card === id) n.outerHTML = cardNow(r); });
+    root.querySelectorAll('[data-featheart]').forEach((b) => {
+      if (b.dataset.featheart !== id) return;
+      const on = favs.indexOf(id) >= 0;
+      b.textContent = on ? '♥' : '♡';
+      b.className = `x-btn round ${on ? 'white' : 'frost'}`;
+    });
+  };
+  const mealFor = (r) => {
+    const c = ixNow.cuisines.find((x) => x.id === r.c) || {};
+    return defaultMeal(r.c === 'mine' || r.c === 'web' ? r.ty : c.meal);
+  };
+  const keep = (id) => { if (isWebId(id) && ixNow && ixNow.byId[id]) keepWebRecipe(ixNow.byId[id]); };
+  function drawSheet() {
+    let box = root.querySelector('[data-sheet]');
+    if (!sheet) { if (box) box.remove(); return; }
+    if (!box) { box = document.createElement('div'); box.setAttribute('data-sheet', ''); root.appendChild(box); }
+    const r = ixNow.byId[sheet.id];
+    const days = planDays(sheet.week || 0);
+    box.innerHTML = `<div class="rb-sheet" data-shut><div class="rb-panel">
+      <div class="rb-row"><h2>Plan “${esc(r.t)}”</h2><button data-shut class="rb-pbtn on">Done</button></div>
+      <div class="rb-row">${MEALS.map(([m, name]) => `<button class="rb-pbtn${m === sheet.meal ? ' on' : ''}" data-pmeal="${m}" style="flex:1">${name}</button>`).join('')}</div>
+      <div class="rb-days">${days.map((d) => {
+        const on = plannedFor(d.key, sheet.meal).indexOf(r.id) >= 0;
+        return `<button class="rb-day${on ? ' on' : ''}" data-pday="${d.key}"><span class="l">${d.label === 'Today' ? 'Today' : d.short}</span><span class="s">${on ? '✓ Planned' : d.sub}</span></button>`;
+      }).join('')}</div>
+      <div class="rb-row">
+        <div class="rb-pnote" style="flex:1;min-width:0">Pick the meal, then tap a day</div>
+        <button class="rb-pbtn" data-pweek>${sheet.week ? '◂ This week' : 'Next week ▸'}</button>
+      </div>
+    </div></div>`;
+  }
+  root.addEventListener('click', (e) => {
+    const heart = e.target.closest('[data-heart],[data-featheart]');
+    if (heart) {
+      const id = heart.dataset.heart || heart.dataset.featheart;
+      if (!toggleFavorite(id)) clearLoves(id);
+      else keep(id);
+      favs = favorites();
+      redrawCard(id);
+      return;
+    }
+    const plan = e.target.closest('[data-plan]');
+    if (plan && ixNow) {
+      const r = ixNow.byId[plan.dataset.plan];
+      if (!r) return;
+      const p = pendingAdd();
+      if (p) {
+        keep(r.id);
+        try { sessionStorage.removeItem(ADD_DAY_KEY); } catch (er) { }
+        act(() => planOnly(p.key, p.meal, r.id)).then((undo) => { sayNext('Meal changed', undo, p.key); location.hash = '#/plan'; });
+        return;
+      }
+      sheet = { id: r.id, meal: mealFor(r) };
+      drawSheet();
+      return;
+    }
+    if (!sheet) return;
+    const shut = e.target.closest('[data-shut]');
+    if (shut && (shut.tagName === 'BUTTON' || e.target === shut)) {
+      const id = sheet.id;
+      sheet = null;
+      drawSheet();
+      planned = plannedLabels();
+      redrawCard(id);
+      return;
+    }
+    const pm = e.target.closest('[data-pmeal]');
+    if (pm) { sheet.meal = pm.dataset.pmeal; drawSheet(); return; }
+    if (e.target.closest('[data-pweek]')) { sheet.week = sheet.week ? 0 : 1; drawSheet(); return; }
+    const pd = e.target.closest('[data-pday]');
+    if (!pd) return;
+    const k = pd.dataset.pday;
+    const d = planDays(0).concat(planDays(1)).find((x) => x.key === k);
+    const said = `${d ? (d.label === 'Today' ? 'today’s' : d.n >= 7 ? `${d.label} ${d.sub}’s` : `${d.label}’s`) : 'that day’s'} ${mealWord(sheet.meal)}`;
+    const { id, meal } = sheet;
+    const off = plannedFor(k, meal).indexOf(id) >= 0;
+    act(() => { if (off) removeFromPlan(k, id, meal); else { planOnly(k, meal, id); keep(id); } }).then((undo) => {
+      if (!el.isConnected) return;
+      drawSheet();
+      sayUndo(root, `${off ? 'Removed from' : 'Added to'} ${said}`, () => { undo(); if (el.isConnected) drawSheet(); });
+    });
+  });
+
+  const pendingBar = () => {
+    const p = pendingAdd();
+    return p ? `<div class="rb-bar" data-pendbar><span class="t">Picking for <b>${esc(p.day.n >= 7 ? `${p.day.label} ${p.day.sub}` : p.day.label)} ${mealWord(p.meal)}</b></span>
+      <button data-pendstop class="x-btn sm ink">Never mind</button></div>` : '';
+  };
+  root.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-pendstop]')) return;
+    try { sessionStorage.removeItem(ADD_DAY_KEY); } catch (er) { }
+    load();
+  });
+
+  // The diet buttons and a way past the menus. The path is where "See all" starts from.
+  let barAt = null;
+  const dietBar = (pl) => {
+    barAt = pl;
+    const all = pl.path.length ? pl.path.concat(pl.path[0] === 'dinner' && pl.path.length === 1 ? ['any', 'any'] : 'any') : ['all'];
+    const on = DIETS.filter((d) => diets.indexOf(d[0]) >= 0).map((d) => d[1].toLowerCase()).join(' + ');
+    const named = pl.path.length && pl.path[pl.path.length - 1] !== 'any' ? pl.crumbs[pl.crumbs.length - 1].name : pl.path.length ? 'Dinner' : '';
+    const place = pl.path[0] === 'dinner' && pl.path.length === 2 ? named : named.toLowerCase();
+    return `<div data-dietbar style="padding-top:8px">${dietChips()}<a href="${recipesHref(all)}" class="rb-seeall">See all ${esc([on, place].filter(Boolean).join(' '))} recipes</a></div>`;
+  };
+  const pickPlate = (key, name, meal) => {
+    const img = placePicture(key);
+    return plateArt({ id: key, t: name, ty: meal, c: 'web', img: img || '' }, 156);
+  };
+  const picksHtml = (pl) => `<div class="rb-picks" data-picks>${pl.choices.map((c, n) => {
+    const path = pl.path.concat(c.id);
+    const key = browsePlace(path).key;
+    return `<a href="${recipesHref(path)}" class="rb-pick" data-pickkey="${esc(key)}">
+      <div class="p">${DASH(RING_COLORS[n % RING_COLORS.length], 184)}${pickPlate(key, c.name, pl.meal || c.id)}</div>
+      <div class="n">${esc(c.name)}</div></a>`;
+  }).join('')}</div>`;
+  function fetchPictures(pl, whenDone) {
+    if (picCtl) picCtl.abort();
+    picCtl = new AbortController();
+    const ctl = picCtl;
+    const todo = pl.choices.map((c) => pl.path.concat(c.id)).filter((p) => placePicture(browsePlace(p).key) == null);
+    if (!todo.length || navigator.onLine === false) { if (whenDone) whenDone(); return; }
+    let running = 0;
+    const next = () => {
+      if (ctl.signal.aborted || !el.isConnected) return;
+      if (!todo.length) { if (!running && whenDone) whenDone(); return; }
+      const path = todo.shift();
+      running++;
+      const used = pl.choices.map((c) => placePicture(browsePlace(pl.path.concat(c.id)).key)).filter(Boolean);
+      fetchPlacePicture(path, ctl.signal, used).then((img) => {
+        running--;
+        const key = browsePlace(path).key;
+        const box = img && [].find.call(root.querySelectorAll('[data-pickkey]'), (a) => a.dataset.pickkey === key);
+        const old = box && box.querySelector('svg.k-plate');
+        if (old) old.outerHTML = pickPlate(key, box.querySelector('.n').textContent, pl.meal || path[0]);
+        next();
+      });
+    };
+    for (let k = 0; k < 3; k++) next();
+  }
+
+  const crumbTop = (pl, right = '') => {
+    const parent = pl.crumbs.length > 1 ? pl.crumbs[pl.crumbs.length - 2] : null;
+    const crumbs = pl.crumbs.map((c, i, a) => (i === a.length - 1 ? `<span class="on">${esc(c.name)}</span>`
+      : `<a href="${recipesHref(c.path)}">${esc(c.name)}</a><span class="sep" aria-hidden="true">›</span>`)).join('');
+    return topBar({ title: '', back: parent ? recipesHref(parent.path) : '#/recipes', backLabel: '← Back', tone: 'dark', right })
+      .replace('<div class="x-title"></div>', `<nav class="x-title rb-crumbs" aria-label="Choices">${crumbs}</nav>`);
+  };
+
+  const load = () => {
+  sheet = null;
+  searching = () => false;
+  if (web && web.ctl) web.ctl.abort();
+  web = null;
+  shown = null;
+  root.innerHTML = `${topBar({ title: 'Recipes', tone: 'dark' })}<div class="rb-wait rb-body" data-wait></div>`;
+
+  loadKnown().then((ix) => {
+    if (!el.isConnected) return;
+    ixNow = ix;
+    planned = plannedLabels();
+    favs = favorites();
+    readBadges();
+    const names = {};
+    ix.cuisines.forEach((c) => { names[c.id] = c.name; });
+    const card = (r) => recipeCard(r, r.c === 'web' ? '' : names[r.c]);
+    cardNow = card;
+
+    if (saved) {
+      const recent = first === 'recent';
+      const list = (recent ? cookedList().map((x) => x.id) : favs).map((id) => ix.byId[id]).filter(Boolean);
+      root.innerHTML = `
+        ${topBar({ title: recent ? 'Cooked lately' : 'Favorites', back: '#/recipes', backLabel: '← Recipes', tone: 'dark',
+          right: `<a href="#/recipes/favorites" class="x-btn sm ${recent ? 'glass' : 'white'}">♥ Favorites</a><a href="#/recipes/recent" class="x-btn sm ${recent ? 'white' : 'glass'}">Cooked lately</a>` })}
+        ${pendingBar()}
+        <div class="rb-body" data-list></div>`;
+      drawList(root.querySelector('[data-list]'), list, card,
+        recent ? '<div class="rb-wait">Nothing cooked yet.<a href="#/recipes" class="x-btn white">Browse recipes</a></div>'
+          : '<div class="rb-wait">No favorites yet.<a href="#/recipes" class="x-btn white">Browse recipes</a></div>');
+      keepScroll(root.querySelector('[data-list]'));
+      return;
+    }
+
+    if (mineView) {
+      const list = ix.recipes.filter((r) => r.c === 'mine');
+      root.innerHTML = `
+        ${topBar({ title: 'My recipes', tone: 'dark', back: '#/recipes', backLabel: '← Recipes',
+          right: `${list.length > 3 ? '<button data-pick class="x-btn sm glass">Pick one for me</button>' : ''}${list.length ? '<a href="#/myrecipe" class="x-btn sm white">+ Add a recipe</a>' : ''}` })}
+        ${undoBar()}${pendingBar()}
+        <div class="rb-body" data-list></div>`;
+      drawList(root.querySelector('[data-list]'), list, card,
+        `<div class="rb-wait" style="padding-top:20px">No recipes of your own yet.
+          <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;justify-content:center">${phoneCode({ tab: 'recipe', size: 120, sub: ' ' })}<a href="#/myrecipe" class="x-btn white">+ Type one in</a></div></div>`);
+      keepScroll(root.querySelector('[data-list]'));
+      return;
+    }
+
+    if (place.meal && place.choices) {
+      root.innerHTML = `${crumbTop(place)}${pendingBar()}<div class="rb-body" data-body>${dietBar(place)}${picksHtml(place)}</div>`;
+      keepScroll(root.querySelector('[data-body]'));
+      fetchPictures(place);
+      return;
+    }
+
+    if (place.meal) {
+      root.innerHTML = `${crumbTop(place, '<button data-pick class="x-btn sm glass">Pick one for me</button>')}${pendingBar()}
+        <div class="rb-body" data-body><div data-diets></div><div data-webhits></div></div>`;
+      webStart('b', place.path);
+      keepScroll(root.querySelector('[data-body]'));
+      return;
+    }
+
+    root.innerHTML = `
+      ${topBar({ title: 'Recipes', tone: 'dark', back: backHref(), backLabel: backLabel(),
+        right: `<div class="rb-search"><button type="button" data-search class="rb-input" aria-label="Search recipes"><span class="ph">Search recipes</span></button><button data-clear class="rb-clear" aria-label="Clear search">×</button></div>` })}
+      <div data-body class="rb-body"></div>`;
+    const body = root.querySelector('[data-body]');
+    const mineCount = ix.recipes.filter((r) => r.c === 'mine').length;
+
+    const ring = (href, name, count, glyph, bg, color) => `
+      <a href="${href}" class="rb-ring">
+        <div class="p">${DASH(color)}<div class="disc" style="background:${bg}">${glyph}</div></div>
+        <div class="n">${esc(name)}</div>${count ? `<div class="c">${count}</div>` : ''}
+      </a>`;
+    const hero = () => {
+      const now = cookingNow();
+      const nowR = now && ix.byId[now.id];
+      const tonightId = plannedFor(dayKey(new Date()), 'dinner').find((id) => ix.byId[id]);
+      const feat = nowR || (tonightId && ix.byId[tonightId]) || null;
+      if (!feat) return '';
+      const tc = tableColors(feat.table || feat.c);
+      const featFav = favs.indexOf(feat.id) >= 0;
+      return `<div class="rb-hero"><div class="rb-feat" style="background:radial-gradient(ellipse 520px 420px at 14% 50%,${tc[0]} 0%,${tc[1]} 55%,${tc[2]} 100%)">
+        <a href="#/dish/${encodeURIComponent(feat.id)}" class="plate" aria-label="${esc(feat.t)}">${plateArt(feat, 340, { detail: true })}</a>
+        <div class="tx">
+          <div class="rb-eyebrow">${nowR ? `You’re cooking · step ${now.step}` : 'Tonight'}</div>
+          <div class="t">${esc(feat.t)}</div>
+          <div class="rb-m">${esc([feat.m ? fmtMinutes(feat.m) : '', feat.c === 'web' ? feat.site || '' : names[feat.c] || ''].filter(Boolean).join(' · '))}</div>
+          <div class="row">
+            ${nowR ? `<a href="#/recipe/${encodeURIComponent(feat.id)}" class="x-btn white">Carry on cooking</a><a href="#/dish/${encodeURIComponent(feat.id)}" class="x-btn frost">The recipe</a>`
+              : `<a href="#/dish/${encodeURIComponent(feat.id)}" class="x-btn white">Open the recipe</a>`}
+            <button data-featheart="${esc(feat.id)}" class="x-btn round ${featFav ? 'white' : 'frost'}" aria-label="Favorite">${featFav ? '♥' : '♡'}</button>
+          </div>
+        </div>
+      </div></div>`;
+    };
+    const showHome = () => {
+      cardNow = card;
+      shown = null;
+      const favList = favs.map((id) => ix.byId[id]).filter(Boolean);
+      const top = `${pendingBar()}<div class="rb-rings">
+          ${ring('#/recipes/favorites', 'Favorites', favList.length, '♥', '#B5432A', '#E9806A')}
+          ${ring('#/recipes/recent', 'Cooked lately', cookedList().filter((x) => ix.byId[x.id]).length, '✓', '#3E7C6E', '#7CC3B2')}
+          ${ring(mineCount ? '#/recipes/mine' : '#/myrecipe', 'My recipes', mineCount, '+', '#6A5648', '#D9C3B0')}
+        </div>${hero()}`;
+      if (!webReachable()) { body.innerHTML = `${top}<div style="height:24px"></div>${offlineHtml()}`; return; }
+      const meals = { path: [], meal: '', choices: WEB_MEALS.map(([id, name]) => ({ id, name })) };
+      body.innerHTML = `${top}${dietBar(meals)}${picksHtml(meals)}`;
+      fetchPictures(meals, () => { if (!webReachable() && !query.trim() && el.isConnected && body.querySelector('[data-picks]')) showHome(); });
+    };
+    const box = root.querySelector('[data-search]');
+    const clearBtn = root.querySelector('[data-clear]');
+    let query = '';
+    let kb = null;
+    const drawBox = () => {
+      const q = query;
+      box.classList.toggle('on', !!kb);
+      box.innerHTML = q ? `<span class="tx">${esc(q)}</span>${kb ? '<span class="car"></span>' : ''}`
+        : `${kb ? '<span class="car first"></span>' : ''}<span class="ph">Search recipes</span>`;
+      clearBtn.style.display = q.trim() ? 'block' : 'none';
+    };
+    const suggestFor = (text) => {
+      const q = text.trim().toLowerCase().replace(/\s+/g, ' ');
+      if (!q) return [];
+      const hits = [];
+      suggestPool().forEach((x) => {
+        const r = x.k.indexOf(q) === 0 ? 0 : x.w.indexOf(` ${q}`) >= 0 ? 1 : -1;
+        if (r >= 0) hits.push({ x, r });
+      });
+      hits.sort((a, b) => a.r - b.r || a.x.k.length - b.x.k.length);
+      return hits.slice(0, 4).map((h) => h.x.t);
+    };
+    const submit = () => {
+      clearTimeout(searchTimer);
+      rememberSearch(query);
+      if (kb) kb.close(); else runSearch(false);
+    };
+    const openKb = () => {
+      if (kb) return;
+      body.style.paddingBottom = '450px';
+      kb = openKeyboard(root, {
+        go: 'Search', slots: 4, text: query, suggest: suggestFor,
+        onChange: (t) => {
+          const was = query;
+          query = t;
+          drawBox();
+          if (t === was) return;
+          clearTimeout(searchTimer);
+          searchTimer = setTimeout(() => runSearch(false), 250);
+        },
+        onGo: (pick, k) => { if (pick) { k.text = pick; query = pick; } submit(); },
+        onClose: () => { kb = null; body.style.paddingBottom = ''; drawBox(); clearTimeout(searchTimer); runSearch(false); },
+      });
+      drawBox();
+      if (!query.trim()) showSuggestions();
+    };
+    box.addEventListener('click', openKb);
+    const chipRow = (words) => `<div class="rb-filters" style="margin:0">${words.map((w) => `<button class="rb-chip" data-q="${esc(w)}">${esc(w)}</button>`).join('')}</div>`;
+    const showSuggestions = () => {
+      if (query.trim()) return;
+      const recent = recentSearches();
+      shown = null;
+      if (web && web.ctl) web.ctl.abort();
+      web = null;
+      body.innerHTML = `<div class="rb-suggest">
+        ${recent.length ? `<div class="h">Searched lately</div>${chipRow(recent)}` : ''}
+        <div class="h">Ideas</div>${chipRow(IDEAS.filter((w) => recent.indexOf(w) < 0))}
+      </div>`;
+    };
+    const nothing = (q, w) => {
+      if (query.trim() !== q || w.list.length || body.querySelector('[data-minehits] .rb-card')) return;
+      const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+      const hb = webBox();
+      if (!hb) return;
+      hb.innerHTML = w.failed ? offlineHtml() : `<div class="rb-wait">Nothing found for “${esc(q)}”.
+        ${chipRow((words.length > 1 ? words : []).concat(IDEAS.slice(0, 6)).filter((x, n, a) => a.indexOf(x) === n).slice(0, 8))}
+        <button data-clear class="x-btn frost">Clear the search</button></div>`;
+    };
+    const runSearch = (restoring) => {
+      const q = query.trim();
+      clearBtn.style.display = q ? 'block' : 'none';
+      const qs = memo().qs || {}; qs[here] = q; setMemo({ qs });
+      if (!q) { if (web && web.ctl) web.ctl.abort(); web = null; if (kb) showSuggestions(); else showHome(); return; }
+      const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+      const mine = ix.recipes.filter((r) => r.c === 'mine' && words.every((w) => `${r.t} ${r.b || ''}`.toLowerCase().indexOf(w) >= 0));
+      cardNow = card;
+      shown = null;
+      const keepWeb = web && web.key === `q|${q}`;
+      body.innerHTML = `<div data-minehits>${mine.length ? `<div class="rb-found">My recipes</div><div class="rb-cards" style="margin-bottom:22px">${mine.map(card).join('')}</div>` : ''}</div>
+        <div data-diets></div><div data-webhits></div>`;
+      if (!kb) webStart('q', q, { then: (w) => nothing(q, w) });
+      else if (keepWeb) drawWeb();
+      else { if (web && web.ctl) web.ctl.abort(); web = null; }
+      if (!restoring) body.scrollTop = 0;
+      else { const at = (memo().scroll || {})[`${here}?${q}`]; if (at) body.scrollTop = at; }
+    };
+    body.addEventListener('click', (e) => {
+      const sug = e.target.closest('[data-q]');
+      if (sug) {
+        query = sug.dataset.q;
+        if (kb) kb.set(query); else drawBox();
+        submit();
+        return;
+      }
+      if (e.target.closest('.rb-open') && query.trim()) rememberSearch(query);
+    });
+    const clearAll = () => { query = ''; if (kb) kb.set(''); drawBox(); runSearch(false); openKb(); };
+    root.querySelector('.x-top').addEventListener('click', (e) => { if (e.target.closest('[data-clear]')) clearAll(); });
+    body.addEventListener('click', (e) => { if (e.target.closest('[data-clear]')) clearAll(); });
+    keepScroll(body, () => (query.trim() ? `${here}?${query.trim()}` : null));
+    const lastQ = (memo().qs || {})[here];
+    if (lastQ) { query = lastQ; drawBox(); runSearch(true); } else { drawBox(); showHome(); }
+    searching = () => !!kb || !!query.trim();
+  }).catch((err) => {
+    console.error(err);
+    const box = el.isConnected && root.querySelector('[data-wait]');
+    if (box) box.innerHTML = '<button data-retry class="x-btn white">Try again</button>';
+  });
+  };
+  const UNDO_MS = 5 * 60 * 1000;
+  const undone = () => {
+    try {
+      const u = JSON.parse(sessionStorage.getItem(UNDO_KEY) || 'null');
+      return u && u.recipe && Date.now() - u.at < UNDO_MS ? u.recipe : null;
+    } catch (e) { return null; }
+  };
+  function undoBar() {
+    const x = undone();
+    return x ? `<div class="rb-bar" data-undobar><span class="t">“${esc(x.title)}” was deleted.</span>
+      <button data-undo class="x-btn sm ink">Undo</button><button data-undoclose class="x-btn sm round line" aria-label="Close">✕</button></div>` : '';
+  }
+  root.addEventListener('click', (e) => {
+    if (e.target.closest('[data-undoclose]')) {
+      try { sessionStorage.removeItem(UNDO_KEY); } catch (er) { }
+      const bar = root.querySelector('[data-undobar]');
+      if (bar) bar.remove();
+      return;
+    }
+    if (!e.target.closest('[data-undo]')) return;
+    const x = undone();
+    try { sessionStorage.removeItem(UNDO_KEY); } catch (er) { }
+    if (!x) return;
+    try { saveRecipe(x); } catch (er) { }
+    load();
+  });
+
+  root.addEventListener('click', (e) => { if (e.target.closest('[data-retry]')) { webRetry(); load(); } });
+
+  if (offMine) offMine();
+  offMine = onMyRecipesChanged(() => {
+    if (!el.isConnected || sheet) return;
+    if (searching()) return;
+    if (mineView || (place && !place.meal)) load();
+  });
+  load();
+}
+
+export function unmount() {
+  clearTimeout(searchTimer);
+  if (web && web.ctl) web.ctl.abort();
+  web = null;
+  if (picCtl) { picCtl.abort(); picCtl = null; }
+  if (stopCodes) { stopCodes(); stopCodes = null; }
+  if (offMine) { offMine(); offMine = null; }
+}

@@ -1,0 +1,333 @@
+name: Android app
+
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', '!android/**/*.md', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      signed: ${{ steps.key.outputs.signed }}
+    env:
+      VERSION_CODE: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Signing key
+        id: key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No signing key secret set; building a test-only APK (will not be released)."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          STATUS_SERVER: ${{ secrets.STATUS_SERVER }}
+        run: |
+          gradle -p android assembleRelease --no-daemon
+          cp android/app/build/outputs/apk/release/app-release.apk home-tablets.apk
+          ls -la home-tablets.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: home-tablets.apk
+
+  emulator-test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: ${{ matrix.api == 29 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 34]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+
+      - name: Wait for this commit's web app to be live
+        run: |
+          for i in $(seq 1 24); do
+            v=$(curl -s "https://${{ github.repository_owner }}.github.io/home-tablets/version.json?$i" || true)
+            echo "$v"
+            echo "$v" | grep -q "${GITHUB_SHA::7}" && exit 0
+            sleep 10
+          done
+          echo "::notice::Site not redeployed for this commit (Android-only change?); testing the current site."
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Test videos (one that plays, two the screen can't)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          SRC="-loglevel error -f lavfi -i testsrc=size"
+          ffmpeg $SRC=1280x720:rate=30 -t 6 -c:v libx264 -pix_fmt yuv420p clip.mp4
+          ffmpeg -loglevel error -display_rotation 90 -i clip.mp4 -c copy clip-tall.mp4
+          ffmpeg $SRC=640x360:rate=30 -t 1 -c:v libx265 -pix_fmt yuv420p -tag:v hvc1 clip-hevc.mp4
+          ffmpeg $SRC=3840x2160:rate=5 -t 1 -c:v libx264 -preset ultrafast -pix_fmt yuv420p clip-4k.mp4
+          ls -l clip*.mp4
+
+      - name: Write test script
+        run: |
+          cat > test.sh <<'EOF'
+          set -e
+          trap 'adb logcat -d > logcat-full.txt 2>/dev/null; grep -E "chromium|HomeTablet|AndroidRuntime|FATAL|DEBUG|libc|ActivityManager: (Process|Killing|Start proc).*hometablets" logcat-full.txt | tail -400 > logcat.txt' EXIT
+          adb install -r home-tablets.apk
+          for i in 1 2 3 4 5 6; do
+            adb shell dpm set-device-owner com.hometablets.launcher/.AdminReceiver && break
+            [ "$i" = 6 ] && { adb shell dumpsys account | head -30; exit 1; }
+            sleep 10
+          done
+          adb logcat -c
+          adb shell am start -n com.hometablets.launcher/.MainActivity --es profile family --es uploadKey ci-test-key
+          sleep 45
+          adb exec-out screencap -p > shot-family.png
+          adb logcat -d | grep "HomeTablet: Check-in" || echo "::warning::The tablet never checked in with the status server"
+
+          adb shell input keyevent KEYCODE_HOME
+          adb forward tcp:8080 tcp:8080
+          for i in $(seq 1 30); do
+            curl -s -o /dev/null "http://127.0.0.1:8080/?k=x" && break
+            sleep 2
+          done
+          code=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:8080/?k=wrong-key")
+          echo "wrong key -> $code"; [ "$code" = "403" ]
+          curl -s "http://127.0.0.1:8080/?k=wrong-key" | tee expired.html | grep -q "kitchen screen"
+          if grep -qi "tablet" expired.html; then echo "the expired-link page says tablet"; exit 1; fi
+          curl -sf "http://127.0.0.1:8080/?k=ci-test-key" | grep -q "Your kitchen screen</span>"
+          curl -sf -X POST --data-binary @shot-family.png -H "Content-Type: image/png" \
+            "http://127.0.0.1:8080/api/upload?k=ci-test-key&name=CI%20robot&caption=Emulator%20test" | tee upload.json
+          grep -q '"ok":true' upload.json
+          code=$(curl -s -o /dev/null -w "%{http_code}" -X POST --data-binary "not a photo" "http://127.0.0.1:8080/api/upload?k=ci-test-key")
+          echo "non-photo -> $code"; [ "$code" = "400" ]
+          curl -sf "http://127.0.0.1:8080/api/photos?k=ci-test-key" | tee photos.json
+          grep -q '"name":"CI robot"' photos.json
+          PHOTO_ID=$(python3 -c "import json; print(json.load(open('photos.json'))['photos'][0]['id'])")
+          curl -sf "http://127.0.0.1:8080/api/photo/$PHOTO_ID?k=ci-test-key" -o photo-full.bin
+          curl -sf "http://127.0.0.1:8080/api/photo/$PHOTO_ID?k=ci-test-key&w=320" -o photo-small.jpg
+          ls -l photo-full.bin photo-small.jpg
+          [ "$(head -c 3 photo-small.jpg | od -An -tx1 | tr -d ' \n')" = "ffd8ff" ]
+          [ "$(stat -c %s photo-small.jpg)" -lt "$(stat -c %s photo-full.bin)" ]
+          curl -sf -X POST --data-binary @clip.mp4 -H "Content-Type: video/mp4" "http://127.0.0.1:8080/api/upload?k=ci-test-key&name=CI%20video" | tee video.json
+          grep -q '"ok":true' video.json
+          for bad in clip-hevc.mp4 clip-4k.mp4 shot-family.png; do
+            curl -s -X POST --data-binary @$bad -H "Content-Type: video/mp4" "http://127.0.0.1:8080/api/upload?k=ci-test-key" | tee bad.json
+            grep -q '"ok":false' bad.json
+          done
+          VIDEO_ID=$(python3 -c "import json; print(json.load(open('video.json'))['id'])")
+          curl -sf -D part.txt -H "Range: bytes=1000-1999" "http://127.0.0.1:8080/api/photo/$VIDEO_ID?k=ci-test-key" -o part.bin
+          grep -q "206 Partial Content" part.txt
+          tail -c +1001 clip.mp4 | head -c 1000 | cmp - part.bin
+          REST=$(tail -c +1001 clip.mp4 | python3 -c "import sys; b = sys.stdin.buffer.read(); print(len(b), sum(b))")
+          node tools/sim/device-eval.mjs "(async () => { const u = '/home-tablets/__tablet/photos/$VIDEO_ID'; const r = await fetch(u, { headers: { Range: 'bytes=1000-' } }); const b = new Uint8Array(await r.arrayBuffer()); const v = document.createElement('video'); v.muted = true; v.src = u; const plays = await new Promise((d) => { v.onloadeddata = () => d('yes ' + v.videoWidth + 'x' + v.videoHeight + ' ' + v.duration.toFixed(1) + 's'); v.onerror = () => d('no: ' + (v.error && v.error.message)); setTimeout(() => d('no answer'), 15000); v.load(); }); return 'part ' + r.status + ' ' + b.length + ' ' + b.reduce((a, x) => a + x, 0) + ' plays ' + plays; })()" | tee video-page.txt
+          grep -q "part 206 $REST plays yes" video-page.txt
+          curl -sf "http://127.0.0.1:8080/api/photo/$VIDEO_ID?k=ci-test-key&w=320" -o still.jpg
+          [ "$(head -c 3 still.jpg | od -An -tx1 | tr -d ' \n')" = "ffd8ff" ]
+          curl -sf -X POST --data-binary @clip-tall.mp4 -H "Content-Type: video/mp4" "http://127.0.0.1:8080/api/upload?k=ci-test-key&name=CI%20video" | tee tall.json
+          TALL_ID=$(python3 -c "import json; print(json.load(open('tall.json'))['id'])")
+          node tools/sim/device-eval.mjs "Promise.all(['$VIDEO_ID', '$TALL_ID'].map((id) => new Promise((d) => { const i = new Image(); i.onload = () => d(i.naturalWidth + 'x' + i.naturalHeight); i.onerror = () => d('none'); i.src = '/home-tablets/__tablet/photos/' + id + '/still'; }))).then((a) => a.join(' '))" | tee stills.txt
+          grep -q "640x360 360x640" stills.txt
+          adb shell am start -n com.hometablets.launcher/.MainActivity --es screen photos
+          sleep 15
+          adb exec-out screencap -p > shot-photos.png
+
+          HOLIDAYS='https://calendar.google.com/calendar/ical/en.usa%23holiday%40group.v.calendar.google.com/public/basic.ics'
+          curl -sf "http://127.0.0.1:8080/api/calendar-check?k=ci-test-key&url=$(printf %s "$HOLIDAYS" | sed 's/%/%25/g; s/#/%23/g; s/@/%40/g')" | tee calcheck.json
+          grep -q '"ok":true' calcheck.json
+          printf '%s' '{"familyName":"The Test Family","units":"fahrenheit","people":["Alex","Sam"],"dates":[{"name":"Alex birthday","month":12,"day":3,"kind":"birthday","year":2015}],"calendars":[{"name":"US holidays","url":"'"$HOLIDAYS"'"}]}' > settings.json
+          curl -sf -X POST --data-binary @settings.json -H "Content-Type: application/json" "http://127.0.0.1:8080/api/settings?k=ci-test-key" | tee settings-saved.json
+          grep -q '"ok":true' settings-saved.json
+          grep -q 'The Test Family' settings-saved.json
+          curl -sf "http://127.0.0.1:8080/api/settings?k=ci-test-key" | tee settings-read.json | grep -q '"year":2015'
+          curl -sf -X POST -H "Content-Type: application/json" --data '{"who":"Sam","text":"Pizza night Friday?"}' "http://127.0.0.1:8080/api/notes?k=ci-test-key" | tee note.json
+          grep -q '"ok":true' note.json
+          curl -sf "http://127.0.0.1:8080/api/notes?k=ci-test-key" | grep -q 'Pizza night'
+          curl -sf "http://127.0.0.1:8080/api/shopping?k=ci-test-key" | tee shopping.json | grep -q '"sections"'
+          curl -sf -X POST -H "Content-Type: application/json" --data '{"act":"add","text":"CI milk"}' "http://127.0.0.1:8080/api/shopping?k=ci-test-key" | grep -q '"ok":true'
+          sleep 4
+          curl -sf "http://127.0.0.1:8080/api/shopping?k=ci-test-key" | tee shopping-after.json | grep -q 'CI milk'
+          MILK_ID=$(python3 -c "import json; print([x['id'] for x in json.load(open('shopping-after.json'))['extras'] if 'milk' in x['text'].lower()][0])")
+          curl -sf -X POST -H "Content-Type: application/json" --data '{"act":"remove","key":"'"$MILK_ID"'"}' "http://127.0.0.1:8080/api/shopping?k=ci-test-key" | grep -q '"ok":true'
+          sleep 4
+          curl -sf "http://127.0.0.1:8080/api/shopping?k=ci-test-key" | tee shopping-removed.json
+          if grep -qi 'CI milk' shopping-removed.json; then echo "the item is still on the list"; exit 1; fi
+          curl -sf -X POST -H "Content-Type: application/json" --data '{"title":"CI pot roast","meal":"dinner","serves":6,"ingredients":["3 lb chuck roast","2 cups beef broth"],"steps":["Cook on low for 8 hours."]}' "http://127.0.0.1:8080/api/recipes?k=ci-test-key" | tee myrecipe.json | grep -q '"ok":true'
+          curl -sf "http://127.0.0.1:8080/api/recipes?k=ci-test-key" | grep -q 'CI pot roast'
+          code=$(curl -s -o /dev/null -w "%{http_code}" -X POST -H "Content-Type: application/json" --data '{"title":""}' "http://127.0.0.1:8080/api/recipes?k=ci-test-key")
+          echo "recipe without a name -> $code"; [ "$code" = "400" ]
+          adb shell am start -n com.hometablets.launcher/.MainActivity --es screen calendar
+          sleep 20
+          adb exec-out screencap -p > shot-calendar.png
+          adb shell am start -n com.hometablets.launcher/.MainActivity --es screen messages
+          sleep 8
+          adb exec-out screencap -p > shot-messages.png
+          adb shell am start -n com.hometablets.launcher/.MainActivity --es screen home
+          sleep 8
+          adb exec-out screencap -p > shot-home.png
+          adb shell am start -n com.hometablets.launcher/.MainActivity --es screen recipe
+          sleep 8
+          adb exec-out screencap -p > shot-recipe.png
+          adb shell am start -n com.hometablets.launcher/.MainActivity --es screen recipes
+          sleep 8
+          adb exec-out screencap -p > shot-recipes.png
+          adb shell am start -n com.hometablets.launcher/.MainActivity --es screen plan
+          sleep 6
+          adb exec-out screencap -p > shot-plan.png
+          adb shell am start -n com.hometablets.launcher/.MainActivity --es screen shopping
+          sleep 6
+          adb exec-out screencap -p > shot-shopping.png
+          adb shell am start -n com.hometablets.launcher/.MainActivity --es screen addphotos
+          sleep 10
+          adb exec-out screencap -p > shot-addphotos.png
+
+          adb shell am start -n com.hometablets.launcher/.MainActivity --es screen camera
+          sleep 6
+          adb exec-out screencap -p > shot-camera.png
+
+          adb shell am start -n com.hometablets.launcher/.MainActivity --es screen shopping
+          sleep 6
+          pid_before=$(adb shell pidof com.hometablets.launcher)
+          adb shell am start -n com.hometablets.launcher/.MainActivity --es test page-crash
+          sleep 20
+          pid_after=$(adb shell pidof com.hometablets.launcher)
+          echo "app process before / after the page died: $pid_before / $pid_after"
+          [ -n "$pid_before" ] && [ "$pid_before" = "$pid_after" ]
+          adb logcat -d | grep "HomeTablet: Page process gone"
+          adb exec-out screencap -p > shot-after-page-died.png
+
+          adb shell am start -n com.hometablets.launcher/.MainActivity --es timezone Pacific/Honolulu
+          sleep 4
+          zone=$(adb shell getprop persist.sys.timezone | tr -d '\r')
+          echo "time zone -> $zone"; [ "$zone" = "Pacific/Honolulu" ]
+          adb shell am start -n com.hometablets.launcher/.MainActivity --es timezone "Not/A_Real_Zone"
+          sleep 2
+          zone=$(adb shell getprop persist.sys.timezone | tr -d '\r')
+          echo "nonsense zone -> still $zone"; [ "$zone" = "Pacific/Honolulu" ]
+          adb shell am start -n com.hometablets.launcher/.MainActivity --es timezone America/New_York
+          sleep 3
+
+          adb shell am start -n com.hometablets.launcher/.MainActivity --es profile tom
+          sleep 35
+          adb exec-out screencap -p > shot-tom.png
+          adb shell input keyevent KEYCODE_HOME
+          sleep 3
+          adb exec-out screencap -p > shot-after-home.png
+
+          adb logcat -d > logcat-full.txt
+          grep -E "chromium|HomeTablet|AndroidRuntime" logcat-full.txt | tail -80 > logcat.txt || true
+          adb shell dumpsys package com.google.android.webview | grep -m1 versionName > webview-version.txt || true
+          cat webview-version.txt
+          adb shell dumpsys activity activities | grep -E "ResumedActivity" | grep -q "com.hometablets.launcher"
+          if grep -E "Uncaught|FATAL EXCEPTION" logcat-full.txt; then echo "JavaScript error or crash"; exit 1; fi
+          EOF
+          chmod +x test.sh
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Emulator test (try 1)
+        id: emu1
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: default
+          profile: pixel_c
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-front emulated -camera-back emulated
+          script: ./test.sh
+
+      - name: Emulator test (try 2)
+        id: emu2
+        if: steps.emu1.outcome == 'failure'
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: default
+          profile: pixel_c
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-front emulated -camera-back emulated
+          script: ./test.sh
+
+      - name: Emulator result
+        if: steps.emu1.outcome == 'failure' && steps.emu2.outcome == 'failure'
+        run: |
+          echo "The emulator test failed on both attempts."
+          exit 1
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-api${{ matrix.api }}
+          path: |
+            shot-*.png
+            logcat.txt
+            webview-version.txt
+            upload.json
+            photos.json
+            video.json
+            video-page.txt
+            still.jpg
+            stills.txt
+            calcheck.json
+            settings-saved.json
+            note.json
+            shopping.json
+            shopping-after.json
+            myrecipe.json
+            logcat-full.txt
+
+  release:
+    needs: [build, emulator-test]
+    if: needs.build.outputs.signed == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "app-${{ github.run_number }}" home-tablets.apk \
+            --repo "${{ github.repository }}" \
+            --title "Launcher app 1.${{ github.run_number }}" \
+            --notes "Built from ${{ github.sha }}. Tablets install this automatically within 6 hours."

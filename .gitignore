@@ -1,0 +1,6 @@
+.claude/
+_site/
+node_modules/
+.DS_Store
+Thumbs.db
+setup/setup-log.txt
